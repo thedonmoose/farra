@@ -1,0 +1,101 @@
+name: PR Agent
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, synchronize]
+  issue_comment:
+    types: [created]
+
+jobs:
+  pr_agent:
+    if: >-
+      ${{
+        github.event.sender.type != 'Bot' && (
+          github.event_name == 'pull_request_target' ||
+          (
+            github.event.issue.pull_request &&
+            contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+          )
+        )
+      }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.REVIEW_APP_CLIENT_ID }}
+          private-key: ${{ secrets.REVIEW_APP_PRIVATE_KEY }}
+
+      - id: target
+        if: github.event_name == 'pull_request_target' || startsWith(github.event.comment.body, '/review')
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" --silent \
+            -f state=pending -f context=pr-agent/review \
+            -f description="Review in progress" -f target_url="$RUN_URL"
+
+      - id: pragent
+        if: steps.target.outputs.sha
+        uses: The-PR-Agent/pr-agent@efdde4afe14aa401a3889012c7f3e9ef3081a430 # v0.49.0
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          DEEPSEEK.KEY: ${{ secrets.DEEPSEEK_KEY }}
+          CONFIG.MODEL: deepseek/deepseek-flash
+          CONFIG.FALLBACK_MODELS: "[]"
+          # The app token cannot call GET /user, so name the login PR-Agent posts as (must match `<app-slug>[bot]`).
+          # Without it, PR-Agent cannot recognise its own review comments: pushes run full reviews and each review posts a new comment.
+          GITHUB.AGENT_LOGIN: pr-agent-thedonmoose[bot]
+          # 128k input + 128k output: PR-Agent subtracts max_output_tokens from max_model_tokens.
+          CONFIG.CUSTOM_MODEL_MAX_TOKENS: "262144"
+          CONFIG.MAX_MODEL_TOKENS: "262144"
+          CONFIG.MAX_OUTPUT_TOKENS: "131072"
+          CONFIG.OUTPUT_RUN_DETAILS: "true"
+          PR_REVIEWER.NUM_MAX_FINDINGS: "10"
+          PR_REVIEWER.INLINE_KEY_ISSUES: "true"
+          github_action_config.auto_review: "true"
+          github_action_config.auto_describe: "false"
+          github_action_config.auto_improve: "false"
+          github_action_config.pr_actions: '["opened", "reopened", "ready_for_review"]'
+          # Pushes review only the files changed since the last review; with no earlier review it falls back to a full one.
+          github_action_config.handle_push_trigger: "true"
+          github_action_config.push_commands: '["/review -i"]'
+          github_action_config.enable_output: "true"
+
+      - if: always() && steps.target.outputs.sha
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SHA: ${{ steps.target.outputs.sha }}
+          REVIEW: ${{ steps.pragent.outputs.review }}
+          OUTCOME: ${{ steps.pragent.outcome }}
+          EVENT_ACTION: ${{ github.event.action }}
+        run: |
+          if [ "$EVENT_ACTION" = synchronize ] && [ "$OUTCOME" = success ] && { [ -z "$REVIEW" ] || [ "$REVIEW" = "{}" ]; }; then
+            # An incremental review with no files changed since the last review produces no output.
+            state=success
+            description="No new changes to review"
+          elif [ -z "$REVIEW" ] || [ "$REVIEW" = "{}" ]; then
+            state=error
+            description="Review did not complete"
+          else
+            issues=$(jq '.key_issues_to_review | if type == "array" then length else 0 end' <<<"$REVIEW")
+            security=$(jq -r '.security_concerns // "No" | tostring | ascii_downcase | test("^\\s*no\\.?\\s*$") | not' <<<"$REVIEW")
+            if [ "$issues" -gt 0 ] || [ "$security" = true ]; then
+              state=failure
+              description="$issues key issue(s)"
+              [ "$security" = true ] && description="$description, security concerns"
+            else
+              state=success
+              description="No issues found"
+            fi
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
+            -f state="$state" -f context=pr-agent/review \
+            -f description="$description" -f target_url="$RUN_URL"
