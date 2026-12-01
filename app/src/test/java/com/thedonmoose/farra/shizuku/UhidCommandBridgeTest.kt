@@ -389,7 +389,7 @@ class UhidCommandBridgeTest {
         bridge.setLeftButtonHeld(true)
         drain(bridge)
 
-        service.failOnIsUhidReady = RemoteException("Binder died after release")
+        service.failOnIsUhidReady = RemoteException()
         bridge.releaseAll()
         drain(bridge)
 
