@@ -60,8 +60,7 @@ class ShizukuServiceController(
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             if (binder == null || !binder.pingBinder()) {
-                unbindService()
-                mutableState.value = ShizukuState.Error("Received invalid UserService binder")
+                failBinding("Received invalid UserService binder")
                 return
             }
 
@@ -77,21 +76,20 @@ class ShizukuServiceController(
                     shizukuVersion = version,
                 )
             } catch (e: RemoteException) {
-                unbindService()
-                mutableState.value = ShizukuState.Error(e.message ?: "AIDL call failed")
+                failBinding(e.message ?: "AIDL call failed")
             } catch (e: RuntimeException) {
-                unbindService()
-                mutableState.value = ShizukuState.Error(e.message ?: "Shizuku IPC failed")
+                failBinding(e.message ?: "Shizuku IPC failed")
             }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            val wasActive = isBindRequested.getAndSet(false) || service != null
             service = null
-            isBindRequested.set(false)
-            if (Shizuku.pingBinder()) {
-                mutableState.value = ShizukuState.Disconnected
+            if (!wasActive) return
+            mutableState.value = if (Shizuku.pingBinder()) {
+                ShizukuState.Disconnected
             } else {
-                mutableState.value = unavailableState()
+                unavailableState()
             }
         }
     }
@@ -193,12 +191,19 @@ class ShizukuServiceController(
         }
     }
 
+    private fun failBinding(message: String) {
+        mutableState.value = ShizukuState.Error(message)
+        unbindService()
+    }
+
     private fun unbindService() {
         val wasBound = isBindRequested.getAndSet(false) || service != null
         service = null
-        if (!wasBound || !Shizuku.pingBinder()) return
+        if (!wasBound) return
         runCatching {
-            Shizuku.unbindUserService(userServiceArgs, serviceConnection, true)
+            if (Shizuku.pingBinder()) {
+                Shizuku.unbindUserService(userServiceArgs, serviceConnection, true)
+            }
         }
     }
 
