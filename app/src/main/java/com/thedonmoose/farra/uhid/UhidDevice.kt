@@ -19,14 +19,13 @@ internal class AndroidUhidTransport(
     private var closed = false
 
     override fun write(data: ByteArray) {
-        var offset = 0
-        while (offset < data.size) {
+        while (true) {
             try {
-                val written = Os.write(fd, data, offset, data.size - offset)
-                if (written <= 0) {
-                    throw IOException("Short write to $path: wrote $written bytes")
+                val written = Os.write(fd, data, 0, data.size)
+                if (written != data.size) {
+                    throw IOException("Short write to $path: wrote $written of ${data.size} bytes")
                 }
-                offset += written
+                return
             } catch (e: ErrnoException) {
                 if (e.errno == OsConstants.EINTR) continue
                 throw IOException("Failed writing to $path: ${e.message}", e)

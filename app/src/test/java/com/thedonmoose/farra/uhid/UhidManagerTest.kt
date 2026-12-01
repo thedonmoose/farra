@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -134,6 +135,111 @@ class UhidManagerTest {
         assertArrayEquals(ByteArray(HidDescriptors.KEYBOARD_REPORT_SIZE), input2Payload(keyboard.writes.last()))
     }
 
+    @Test
+    fun writeFailureOnMouseMoveButtonScrollThrowsIllegalStateAndResetsState() {
+        val actions = listOf<(UhidManager) -> Unit>(
+            { it.move(12, -8) },
+            { it.button(HidDescriptors.BUTTON_RIGHT, down = true) },
+            { it.scroll(vertical = 3, horizontal = -1) },
+        )
+
+        for (failingAction in actions) {
+            val transports = mutableListOf<FakeUhidTransport>()
+            val manager = UhidManager { FakeUhidTransport().also(transports::add) }
+            assertNull(manager.ensureDevices())
+
+            manager.button(HidDescriptors.BUTTON_LEFT, down = true)
+            manager.key(HidDescriptors.KEY_LEFT_CTRL, down = true)
+            manager.key(HidDescriptors.KEY_A, down = true)
+
+            val mouse = transports[0]
+            val keyboard = transports[1]
+            mouse.nextWriteError = IOException("ENODEV on mouse")
+
+            val thrown = assertThrows(IllegalStateException::class.java) {
+                failingAction(manager)
+            }
+            assertTrue(thrown.message!!.contains("ENODEV on mouse"))
+            assertTrue(thrown.cause is IOException)
+            assertFalse(manager.isReady())
+            assertTrue(mouse.closed)
+            assertTrue(keyboard.closed)
+
+            assertNull(manager.ensureDevices())
+            assertTrue(manager.isReady())
+            manager.move(1, 2)
+            manager.key(HidDescriptors.KEY_ENTER, down = true)
+
+            val newMouse = transports[2]
+            val newKeyboard = transports[3]
+            assertArrayEquals(
+                byteArrayOf(0, 1, 0, 2, 0, 0, 0),
+                input2Payload(newMouse.writes.last()),
+            )
+            assertArrayEquals(
+                byteArrayOf(0, 0, HidDescriptors.KEY_ENTER.toByte(), 0, 0, 0, 0, 0),
+                input2Payload(newKeyboard.writes.last()),
+            )
+        }
+    }
+
+    @Test
+    fun writeFailureOnKeyThrowsIllegalStateAndResetsState() {
+        val transports = mutableListOf<FakeUhidTransport>()
+        val manager = UhidManager { FakeUhidTransport().also(transports::add) }
+        assertNull(manager.ensureDevices())
+
+        manager.button(HidDescriptors.BUTTON_MIDDLE, down = true)
+        manager.key(HidDescriptors.KEY_LEFT_SHIFT, down = true)
+
+        val mouse = transports[0]
+        val keyboard = transports[1]
+        keyboard.nextWriteError = IOException("EIO on keyboard")
+
+        val thrown = assertThrows(IllegalStateException::class.java) {
+            manager.key(HidDescriptors.KEY_A, down = true)
+        }
+        assertTrue(thrown.message!!.contains("EIO on keyboard"))
+        assertTrue(thrown.cause is IOException)
+        assertFalse(manager.isReady())
+        assertTrue(mouse.closed)
+        assertTrue(keyboard.closed)
+
+        assertNull(manager.ensureDevices())
+        manager.move(5, 0)
+        manager.key(HidDescriptors.KEY_SPACE, down = true)
+        assertArrayEquals(
+            byteArrayOf(0, 5, 0, 0, 0, 0, 0),
+            input2Payload(transports[2].writes.last()),
+        )
+        assertArrayEquals(
+            byteArrayOf(0, 0, HidDescriptors.KEY_SPACE.toByte(), 0, 0, 0, 0, 0),
+            input2Payload(transports[3].writes.last()),
+        )
+    }
+
+    @Test
+    fun releaseAllTearsDownBrokenDevicesWithoutLeakingIoException() {
+        val transports = mutableListOf<FakeUhidTransport>()
+        val manager = UhidManager { FakeUhidTransport().also(transports::add) }
+        assertNull(manager.ensureDevices())
+
+        manager.button(HidDescriptors.BUTTON_LEFT, down = true)
+        manager.key(HidDescriptors.KEY_A, down = true)
+
+        val mouse = transports[0]
+        val keyboard = transports[1]
+        mouse.nextWriteError = IOException("ENODEV during releaseAll")
+
+        manager.releaseAll()
+
+        assertFalse(manager.isReady())
+        assertTrue(mouse.closed)
+        assertTrue(keyboard.closed)
+        assertArrayEquals(ByteArray(HidDescriptors.KEYBOARD_REPORT_SIZE), input2Payload(keyboard.writes[keyboard.writes.size - 2]))
+        assertEquals(UhidProtocol.UHID_DESTROY, eventType(keyboard.writes.last()))
+    }
+
     private fun eventType(packet: ByteArray): Int =
         ByteBuffer.wrap(packet).order(ByteOrder.LITTLE_ENDIAN).getInt(0)
 
@@ -150,9 +256,14 @@ class UhidManagerTest {
     ) : UhidTransport {
         val writes = mutableListOf<ByteArray>()
         var closed = false
+        var nextWriteError: IOException? = null
 
         override fun write(data: ByteArray) {
             failOnWrite?.let { throw it }
+            nextWriteError?.let {
+                nextWriteError = null
+                throw it
+            }
             writes += data.copyOf()
         }
 

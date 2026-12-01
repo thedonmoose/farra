@@ -1,5 +1,7 @@
 package com.thedonmoose.farra.uhid
 
+import java.io.IOException
+
 class UhidManager internal constructor(
     private val transportFactory: () -> UhidTransport,
 ) {
@@ -53,21 +55,21 @@ class UhidManager internal constructor(
     fun move(dx: Int, dy: Int) {
         synchronized(lock) {
             val device = mouseDevice ?: return
-            device.sendInput(mouseState.move(dx, dy))
+            sendInputOrReset(device, mouseState.move(dx, dy))
         }
     }
 
     fun button(buttonMask: Int, down: Boolean) {
         synchronized(lock) {
             val device = mouseDevice ?: return
-            device.sendInput(mouseState.button(buttonMask, down))
+            sendInputOrReset(device, mouseState.button(buttonMask, down))
         }
     }
 
     fun scroll(vertical: Int, horizontal: Int) {
         synchronized(lock) {
             val device = mouseDevice ?: return
-            device.sendInput(mouseState.scroll(vertical, horizontal))
+            sendInputOrReset(device, mouseState.scroll(vertical, horizontal))
         }
     }
 
@@ -75,35 +77,59 @@ class UhidManager internal constructor(
         synchronized(lock) {
             val device = keyboardDevice ?: return
             val report = keyboardState.key(usageCode, down) ?: return
-            device.sendInput(report)
+            sendInputOrReset(device, report)
         }
     }
 
     fun releaseAll() {
         synchronized(lock) {
-            releaseAllUnlocked()
+            if (releaseAllUnlocked()) {
+                destroyDevicesUnlocked()
+            }
         }
     }
 
     private fun isReadyUnlocked(): Boolean =
         mouseDevice?.isOpen == true && keyboardDevice?.isOpen == true
 
-    private fun releaseAllUnlocked() {
-        val mouseReport = mouseState.releaseAll()
-        val keyboardReport = keyboardState.releaseAll()
-        mouseDevice?.let { device ->
-            runCatching { device.sendInput(mouseReport) }
-        }
-        keyboardDevice?.let { device ->
-            runCatching { device.sendInput(keyboardReport) }
+    private fun sendInputOrReset(device: UhidDevice, report: ByteArray) {
+        try {
+            device.sendInput(report)
+        } catch (e: IOException) {
+            releaseAndDestroyUnlocked()
+            throw IllegalStateException(
+                "UHID input write failed: ${e.message ?: e::class.java.simpleName}",
+                e,
+            )
         }
     }
 
-    private fun releaseAndDestroyUnlocked() {
-        releaseAllUnlocked()
+    private fun releaseAllUnlocked(): Boolean {
+        val mouseReport = mouseState.releaseAll()
+        val keyboardReport = keyboardState.releaseAll()
+        var failed = false
+        mouseDevice?.let { device ->
+            if (runCatching { device.sendInput(mouseReport) }.isFailure) {
+                failed = true
+            }
+        }
+        keyboardDevice?.let { device ->
+            if (runCatching { device.sendInput(keyboardReport) }.isFailure) {
+                failed = true
+            }
+        }
+        return failed
+    }
+
+    private fun destroyDevicesUnlocked() {
         runCatching { mouseDevice?.destroy() }
         runCatching { keyboardDevice?.destroy() }
         mouseDevice = null
         keyboardDevice = null
+    }
+
+    private fun releaseAndDestroyUnlocked() {
+        releaseAllUnlocked()
+        destroyDevicesUnlocked()
     }
 }
