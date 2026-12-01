@@ -20,11 +20,11 @@ class ShizukuServiceController(
     private val mutableState = MutableStateFlow<ShizukuState>(ShizukuState.WaitingForBinder)
     val state: StateFlow<ShizukuState> = mutableState.asStateFlow()
 
+    private val stateLock = Any()
     private val isStarted = AtomicBoolean(false)
-    private val isBindRequested = AtomicBoolean(false)
-    @Volatile
+    private var isBindRequested = false
     private var service: IFarraService? = null
-    private val uhidBridge = UhidCommandBridge(mutableState)
+    private val uhidBridge = UhidCommandBridge(mutableState, stateLock = stateLock)
 
     private val userServiceArgs = Shizuku.UserServiceArgs(
         ComponentName(BuildConfig.APPLICATION_ID, FarraUserService::class.java.name),
@@ -39,10 +39,12 @@ class ShizukuServiceController(
     }
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
-        service = null
-        isBindRequested.set(false)
-        uhidBridge.detach()
-        mutableState.value = unavailableState()
+        synchronized(stateLock) {
+            service = null
+            isBindRequested = false
+            uhidBridge.detach()
+            mutableState.value = unavailableState()
+        }
     }
 
     private val permissionResultListener =
@@ -54,47 +56,62 @@ class ShizukuServiceController(
                 val permanentlyDenied = runCatching {
                     Shizuku.shouldShowRequestPermissionRationale()
                 }.getOrDefault(false)
-                mutableState.value = ShizukuState.PermissionRequired(permanentlyDenied)
+                synchronized(stateLock) {
+                    mutableState.value = ShizukuState.PermissionRequired(permanentlyDenied)
+                }
             }
         }
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             if (binder == null || !binder.pingBinder()) {
-                failBinding("Received invalid UserService binder")
+                failBinding("Received invalid UserService binder", expectedService = null)
                 return
             }
 
             val farraService = IFarraService.Stub.asInterface(binder)
-            service = farraService
             val version = runCatching { Shizuku.getVersion() }.getOrDefault(0)
-            uhidBridge.onConnected(
-                service = farraService,
-                shizukuVersion = version,
-                onBindingFailed = { message ->
-                    if (service === farraService) {
-                        failBinding(message)
-                    }
-                },
-            )
+            synchronized(stateLock) {
+                service = farraService
+                isBindRequested = false
+                uhidBridge.onConnected(
+                    service = farraService,
+                    shizukuVersion = version,
+                    isServiceActive = { service === farraService },
+                    onBindingFailed = { message ->
+                        failBinding(message, expectedService = farraService)
+                    },
+                )
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
-            val wasActive = isBindRequested.getAndSet(false) || service != null
-            service = null
-            uhidBridge.detach()
-            if (!wasActive) return
-            mutableState.value = if (Shizuku.pingBinder()) {
+            val shouldUpdateState = synchronized(stateLock) {
+                val wasActive = isBindRequested || service != null
+                isBindRequested = false
+                service = null
+                uhidBridge.detach()
+                wasActive
+            }
+            if (!shouldUpdateState) return
+            val nextState = if (Shizuku.pingBinder()) {
                 ShizukuState.Disconnected
             } else {
                 unavailableState()
+            }
+            synchronized(stateLock) {
+                if (service == null && !isBindRequested) {
+                    mutableState.value = nextState
+                }
             }
         }
     }
 
     fun start() {
         if (!isStarted.compareAndSet(false, true)) return
-        mutableState.value = unavailableState()
+        synchronized(stateLock) {
+            mutableState.value = unavailableState()
+        }
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
         Shizuku.addBinderDeadListener(binderDeadListener)
         Shizuku.addRequestPermissionResultListener(permissionResultListener)
@@ -106,11 +123,14 @@ class ShizukuServiceController(
 
     fun requestPermission() {
         if (!Shizuku.pingBinder()) {
-            mutableState.value = unavailableState()
+            setUnavailableIfDisconnected()
             return
         }
         if (Shizuku.isPreV11()) {
-            mutableState.value = ShizukuState.UnsupportedVersion(Shizuku.getVersion())
+            val version = Shizuku.getVersion()
+            synchronized(stateLock) {
+                mutableState.value = ShizukuState.UnsupportedVersion(version)
+            }
             return
         }
         if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
@@ -120,7 +140,9 @@ class ShizukuServiceController(
         try {
             Shizuku.requestPermission(PERMISSION_REQUEST_CODE)
         } catch (e: RuntimeException) {
-            mutableState.value = ShizukuState.Error(e.message ?: "Failed to request permission")
+            synchronized(stateLock) {
+                mutableState.value = ShizukuState.Error(e.message ?: "Failed to request permission")
+            }
         }
     }
 
@@ -129,13 +151,17 @@ class ShizukuServiceController(
     }
 
     fun disconnect() {
-        val wasBound = isBindRequested.getAndSet(false) || service != null
-        service = null
-        uhidBridge.detach { unbindBinder(wasBound) }
-        if (Shizuku.pingBinder()) {
-            mutableState.value = ShizukuState.Disconnected
+        val nextState = if (Shizuku.pingBinder()) {
+            ShizukuState.Disconnected
         } else {
-            mutableState.value = unavailableState()
+            unavailableState()
+        }
+        synchronized(stateLock) {
+            val wasBound = isBindRequested || service != null
+            isBindRequested = false
+            service = null
+            uhidBridge.detach { unbindBinder(wasBound) }
+            mutableState.value = nextState
         }
     }
 
@@ -145,9 +171,12 @@ class ShizukuServiceController(
             Shizuku.removeBinderDeadListener(binderDeadListener)
             Shizuku.removeRequestPermissionResultListener(permissionResultListener)
         }
-        val wasBound = isBindRequested.getAndSet(false) || service != null
-        service = null
-        uhidBridge.release { unbindBinder(wasBound) }
+        synchronized(stateLock) {
+            val wasBound = isBindRequested || service != null
+            isBindRequested = false
+            service = null
+            uhidBridge.release { unbindBinder(wasBound) }
+        }
     }
 
     fun close() = release()
@@ -174,18 +203,26 @@ class ShizukuServiceController(
 
     private fun evaluateBinderState(autoBind: Boolean) {
         if (!Shizuku.pingBinder()) {
-            mutableState.value = unavailableState()
+            setUnavailableIfDisconnected()
             return
         }
         if (Shizuku.isPreV11()) {
-            mutableState.value = ShizukuState.UnsupportedVersion(Shizuku.getVersion())
+            val version = Shizuku.getVersion()
+            synchronized(stateLock) {
+                service = null
+                isBindRequested = false
+                uhidBridge.detach()
+                mutableState.value = ShizukuState.UnsupportedVersion(version)
+            }
             return
         }
 
         val granted = try {
             Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
         } catch (e: RuntimeException) {
-            mutableState.value = ShizukuState.Error(e.message ?: "Failed to check Shizuku permission")
+            synchronized(stateLock) {
+                mutableState.value = ShizukuState.Error(e.message ?: "Failed to check Shizuku permission")
+            }
             return
         }
 
@@ -193,37 +230,77 @@ class ShizukuServiceController(
             val permanentlyDenied = runCatching {
                 Shizuku.shouldShowRequestPermissionRationale()
             }.getOrDefault(false)
-            mutableState.value = ShizukuState.PermissionRequired(permanentlyDenied)
+            synchronized(stateLock) {
+                service = null
+                isBindRequested = false
+                uhidBridge.detach()
+                mutableState.value = ShizukuState.PermissionRequired(permanentlyDenied)
+            }
             return
         }
 
         if (autoBind) {
             bindService()
         } else {
-            mutableState.value = ShizukuState.Disconnected
-        }
-    }
-
-    private fun bindService() {
-        if (service != null) return
-        if (!isBindRequested.compareAndSet(false, true)) return
-        mutableState.value = ShizukuState.Binding
-        uhidBridge.submit {
-            if (!isBindRequested.get() || service != null) return@submit
-            try {
-                Shizuku.bindUserService(userServiceArgs, serviceConnection)
-            } catch (e: RuntimeException) {
-                isBindRequested.set(false)
-                mutableState.value = ShizukuState.Error(e.message ?: "Failed to bind UserService")
+            synchronized(stateLock) {
+                if (service == null && !isBindRequested) {
+                    mutableState.value = ShizukuState.Disconnected
+                }
             }
         }
     }
 
-    private fun failBinding(message: String) {
-        mutableState.value = ShizukuState.Error(message)
-        val wasBound = isBindRequested.getAndSet(false) || service != null
-        service = null
-        uhidBridge.detach { unbindBinder(wasBound) }
+    private fun bindService() {
+        val shouldSubmit = synchronized(stateLock) {
+            if (service != null || isBindRequested) {
+                false
+            } else {
+                isBindRequested = true
+                mutableState.value = ShizukuState.Binding
+                true
+            }
+        }
+        if (!shouldSubmit) return
+
+        uhidBridge.submit {
+            val readyToBind = synchronized(stateLock) {
+                isBindRequested && service == null
+            }
+            if (!readyToBind) return@submit
+            try {
+                Shizuku.bindUserService(userServiceArgs, serviceConnection)
+            } catch (e: RuntimeException) {
+                synchronized(stateLock) {
+                    if (isBindRequested && service == null) {
+                        isBindRequested = false
+                        mutableState.value = ShizukuState.Error(e.message ?: "Failed to bind UserService")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun failBinding(message: String, expectedService: IFarraService?) {
+        synchronized(stateLock) {
+            if (expectedService != null && service !== expectedService) {
+                return
+            }
+            val wasBound = isBindRequested || service != null
+            isBindRequested = false
+            service = null
+            uhidBridge.detach { unbindBinder(wasBound) }
+            mutableState.value = ShizukuState.Error(message)
+        }
+    }
+
+    private fun setUnavailableIfDisconnected() {
+        val nextState = unavailableState()
+        synchronized(stateLock) {
+            service = null
+            isBindRequested = false
+            uhidBridge.detach()
+            mutableState.value = nextState
+        }
     }
 
     private fun unbindBinder(wasBound: Boolean) {
