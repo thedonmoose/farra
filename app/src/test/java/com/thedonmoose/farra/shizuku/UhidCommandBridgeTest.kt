@@ -119,6 +119,7 @@ class UhidCommandBridgeTest {
                 "scroll(3,-3)",
                 "button(1,true)",
                 "releaseAll",
+                "isUhidReady",
             ),
             service.calls,
         )
@@ -194,6 +195,7 @@ class UhidCommandBridgeTest {
                 "key(4,true)",
                 "key(4,false)",
                 "releaseAll",
+                "isUhidReady",
             ),
             service.calls,
         )
@@ -352,6 +354,28 @@ class UhidCommandBridgeTest {
         assertFalse(afterRelease.uhid.uhidReady)
         assertEquals("/dev/uhid EACCES", afterRelease.uhid.uhidError)
         assertEquals("Released all inputs", afterRelease.uhid.lastAction)
+        bridge.release()
+    }
+
+    @Test
+    fun releaseAllUpdatesUhidReadyAndSurfacesErrorWhenDevicesDestroyedDuringRelease() {
+        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val service = FakeFarraService()
+        val bridge = UhidCommandBridge(state, sleeper = {})
+
+        bridge.onConnected(service, shizukuVersion = 13) {}
+        bridge.setLeftButtonHeld(true)
+        drain(bridge)
+
+        service.readyOverride = false
+        bridge.releaseAll()
+        drain(bridge)
+
+        val afterRelease = state.value as ShizukuState.Connected
+        assertFalse(afterRelease.uhid.uhidReady)
+        assertFalse(afterRelease.uhid.heldLeftButton)
+        assertEquals("UHID devices destroyed after release error", afterRelease.uhid.uhidError)
+        assertEquals("Release failed; UHID devices destroyed", afterRelease.uhid.lastAction)
         bridge.release()
     }
 

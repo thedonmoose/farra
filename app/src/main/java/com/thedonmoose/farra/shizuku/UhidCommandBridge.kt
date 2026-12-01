@@ -306,11 +306,22 @@ internal class UhidCommandBridge(
         cancelGeneration.incrementAndGet()
         enqueueServiceCall("Release all") { service ->
             service.releaseAll()
+            val ready = service.isUhidReady()
             updateUhid(service) { current ->
                 current.copy(
                     heldLeftButton = false,
-                    uhidError = if (current.uhidReady) null else current.uhidError,
-                    lastAction = "Released all inputs",
+                    uhidReady = ready,
+                    uhidError = when {
+                        ready -> null
+                        current.uhidError != null -> current.uhidError
+                        current.uhidReady -> "UHID devices destroyed after release error"
+                        else -> null
+                    },
+                    lastAction = if (!ready && current.uhidReady) {
+                        "Release failed; UHID devices destroyed"
+                    } else {
+                        "Released all inputs"
+                    },
                 )
             }
         }
