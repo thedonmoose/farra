@@ -4,7 +4,7 @@ import java.io.IOException
 
 class UhidManager internal constructor(
     private val transportFactory: () -> UhidTransport,
-) {
+) : HidBackend {
     constructor() : this({ AndroidUhidTransport() })
 
     private val lock = Any()
@@ -14,7 +14,7 @@ class UhidManager internal constructor(
     private var mouseDevice: UhidDevice? = null
     private var keyboardDevice: UhidDevice? = null
 
-    fun ensureDevices(): String? = synchronized(lock) {
+    override fun ensureDevices(): String? = synchronized(lock) {
         if (isReadyUnlocked()) return@synchronized null
 
         releaseAndDestroyUnlocked()
@@ -42,38 +42,38 @@ class UhidManager internal constructor(
         }
     }
 
-    fun destroyDevices() {
+    override fun destroyDevices() {
         synchronized(lock) {
             releaseAndDestroyUnlocked()
         }
     }
 
-    fun isReady(): Boolean = synchronized(lock) {
+    override fun isReady(): Boolean = synchronized(lock) {
         isReadyUnlocked()
     }
 
-    fun move(dx: Int, dy: Int) {
+    override fun move(dx: Int, dy: Int) {
         synchronized(lock) {
             val device = mouseDevice ?: return
             sendInputOrReset(device, mouseState.move(dx, dy))
         }
     }
 
-    fun button(buttonMask: Int, down: Boolean) {
+    override fun button(buttonMask: Int, down: Boolean) {
         synchronized(lock) {
             val device = mouseDevice ?: return
             sendInputOrReset(device, mouseState.button(buttonMask, down))
         }
     }
 
-    fun scroll(vertical: Int, horizontal: Int) {
+    override fun scroll(vertical: Int, horizontal: Int) {
         synchronized(lock) {
             val device = mouseDevice ?: return
             sendInputOrReset(device, mouseState.scroll(vertical, horizontal))
         }
     }
 
-    fun key(usageCode: Int, down: Boolean) {
+    override fun key(usageCode: Int, down: Boolean) {
         synchronized(lock) {
             val device = keyboardDevice ?: return
             val report = keyboardState.key(usageCode, down) ?: return
@@ -81,7 +81,7 @@ class UhidManager internal constructor(
         }
     }
 
-    fun releaseAll() {
+    override fun releaseAll() {
         synchronized(lock) {
             if (releaseAllUnlocked()) {
                 destroyDevicesUnlocked()

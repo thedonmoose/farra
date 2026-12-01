@@ -21,7 +21,7 @@ class UhidCommandBridgeTest {
 
     @Test
     fun onConnectedInitializesUhidDevicesOffMainThread() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val executor = Executors.newSingleThreadExecutor { r ->
             Thread(r, "test-ipc-thread").apply { isDaemon = true }
@@ -30,11 +30,12 @@ class UhidCommandBridgeTest {
         val callerThread = Thread.currentThread().name
 
         var bindingFailure: String? = null
-        bridge.onConnected(service, shizukuVersion = 13) { bindingFailure = it }
+        connectShizuku(bridge, service) { bindingFailure = it }
         drain(bridge)
 
         assertNull(bindingFailure)
-        val connected = state.value as ShizukuState.Connected
+        val connected = state.value.connection as ConnectionState.Connected
+        assertEquals(ActiveBackend.SHIZUKU, connected.backend)
         assertEquals(2000, connected.uid)
         assertEquals(4242, connected.pid)
         assertEquals(13, connected.shizukuVersion)
@@ -51,14 +52,14 @@ class UhidCommandBridgeTest {
 
     @Test
     fun onConnectedSurfacesEnsureUhidErrorInConnectedState() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService(ensureError = "Permission denied on /dev/uhid")
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         drain(bridge)
 
-        val connected = state.value as ShizukuState.Connected
+        val connected = state.value.connection as ConnectionState.Connected
         assertFalse(connected.uhid.uhidReady)
         assertEquals("Permission denied on /dev/uhid", connected.uhid.uhidError)
         bridge.release()
@@ -66,28 +67,28 @@ class UhidCommandBridgeTest {
 
     @Test
     fun onConnectedReportsBindingFailureWhenUidThrowsRemoteException() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService(failOnUid = RemoteException("Binder died"))
         val bridge = UhidCommandBridge(state, sleeper = {})
 
         var failure: String? = null
-        bridge.onConnected(service, shizukuVersion = 13) { failure = it }
+        connectShizuku(bridge, service) { failure = it }
         drain(bridge)
 
         assertNotNull(failure)
         assertTrue(failure!!.isNotBlank())
-        assertEquals(ShizukuState.Binding, state.value)
+        assertEquals(ConnectionState.Binding, state.value.connection)
         bridge.release()
     }
 
     @Test
     fun mouseInputsAndHoldReleaseExecuteInFifoOrder() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val sleeps = mutableListOf<Long>()
         val bridge = UhidCommandBridge(state, sleeper = { sleeps += it })
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         drain(bridge)
         service.calls.clear()
 
@@ -98,13 +99,13 @@ class UhidCommandBridgeTest {
         bridge.setLeftButtonHeld(true)
         drain(bridge)
 
-        val heldState = state.value as ShizukuState.Connected
+        val heldState = state.value.connection as ConnectionState.Connected
         assertTrue(heldState.uhid.heldLeftButton)
 
         bridge.releaseAll()
         drain(bridge)
 
-        val releasedState = state.value as ShizukuState.Connected
+        val releasedState = state.value.connection as ConnectionState.Connected
         assertFalse(releasedState.uhid.heldLeftButton)
         assertEquals("Released all inputs", releasedState.uhid.lastAction)
 
@@ -130,12 +131,12 @@ class UhidCommandBridgeTest {
 
     @Test
     fun tapKeyAndTypeTextEmitCorrectShiftAndKeySequences() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val sleeps = mutableListOf<Long>()
         val bridge = UhidCommandBridge(state, sleeper = { sleeps += it })
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         drain(bridge)
         service.calls.clear()
 
@@ -162,14 +163,14 @@ class UhidCommandBridgeTest {
             service.calls,
         )
         assertEquals(listOf(10L), sleeps)
-        val connected = state.value as ShizukuState.Connected
+        val connected = state.value.connection as ConnectionState.Connected
         assertEquals("Typed 2 key(s)", connected.uhid.lastAction)
         bridge.release()
     }
 
     @Test
     fun releaseAllCancelsInFlightTypeTextAndClearsInputs() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val firstKeySent = CountDownLatch(1)
         val allowContinue = CountDownLatch(1)
@@ -181,7 +182,7 @@ class UhidCommandBridgeTest {
             },
         )
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         drain(bridge)
         service.calls.clear()
 
@@ -200,18 +201,18 @@ class UhidCommandBridgeTest {
             ),
             service.calls,
         )
-        val connected = state.value as ShizukuState.Connected
+        val connected = state.value.connection as ConnectionState.Connected
         assertEquals("Released all inputs", connected.uhid.lastAction)
         bridge.release()
     }
 
     @Test
     fun deadObjectExceptionSurfacesErrorAndMarksUhidNotReady() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         bridge.setLeftButtonHeld(true)
         drain(bridge)
 
@@ -219,7 +220,7 @@ class UhidCommandBridgeTest {
         bridge.moveCursor(10, 10)
         drain(bridge)
 
-        val connected = state.value as ShizukuState.Connected
+        val connected = state.value.connection as ConnectionState.Connected
         assertFalse(connected.uhid.uhidReady)
         assertFalse(connected.uhid.heldLeftButton)
         assertNotNull(connected.uhid.uhidError)
@@ -229,18 +230,18 @@ class UhidCommandBridgeTest {
 
     @Test
     fun destroyAndDetachInvokeBestEffortCleanup() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService(failOnReleaseAll = RemoteException("Transient"))
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         drain(bridge)
         service.calls.clear()
 
         bridge.destroyUhidDevices()
         drain(bridge)
 
-        val destroyed = state.value as ShizukuState.Connected
+        val destroyed = state.value.connection as ConnectionState.Connected
         assertFalse(destroyed.uhid.uhidReady)
         assertEquals(listOf("destroyUhidDevices"), service.calls)
 
@@ -256,7 +257,7 @@ class UhidCommandBridgeTest {
 
     @Test
     fun staleOnConnectedDoesNotOverwriteDisconnectedStateAfterDetach() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val ensureEntered = CountDownLatch(1)
         val allowEnsureReturn = CountDownLatch(1)
         val service = FakeFarraService(
@@ -269,42 +270,47 @@ class UhidCommandBridgeTest {
         val bridge = UhidCommandBridge(state, stateLock = stateLock, sleeper = {})
 
         var active = true
-        bridge.onConnected(
+        connectShizuku(
+            bridge = bridge,
             service = service,
-            shizukuVersion = 13,
-            isServiceActive = { active },
-        ) {}
+            isBackendActive = { active },
+        )
 
         assertTrue(ensureEntered.await(2, TimeUnit.SECONDS))
         synchronized(stateLock) {
             active = false
             bridge.detach()
-            state.value = ShizukuState.Disconnected
+            state.value = state.value.copy(
+                connection = ConnectionState.Disconnected(ActiveBackend.SHIZUKU),
+            )
         }
         allowEnsureReturn.countDown()
         drain(bridge)
 
-        assertEquals(ShizukuState.Disconnected, state.value)
+        assertEquals(
+            ConnectionState.Disconnected(ActiveBackend.SHIZUKU),
+            state.value.connection,
+        )
         bridge.release()
     }
 
     @Test
     fun illegalStateExceptionOnInputUpdatesUhidReadyAndClearsHeldButton() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         bridge.setLeftButtonHeld(true)
         drain(bridge)
-        assertTrue((state.value as ShizukuState.Connected).uhid.heldLeftButton)
+        assertTrue((state.value.connection as ConnectionState.Connected).uhid.heldLeftButton)
 
         service.failOnMove = IllegalStateException("Broken /dev/uhid pipe")
         service.readyOverride = false
         bridge.moveCursor(15, 25)
         drain(bridge)
 
-        val connected = state.value as ShizukuState.Connected
+        val connected = state.value.connection as ConnectionState.Connected
         assertFalse(connected.uhid.uhidReady)
         assertFalse(connected.uhid.heldLeftButton)
         assertEquals("Broken /dev/uhid pipe", connected.uhid.uhidError)
@@ -315,11 +321,11 @@ class UhidCommandBridgeTest {
 
     @Test
     fun inputFailureFallsBackToNotReadyWhenIsUhidReadyAlsoThrows() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         bridge.setLeftButtonHeld(true)
         drain(bridge)
 
@@ -328,7 +334,7 @@ class UhidCommandBridgeTest {
         bridge.moveCursor(5, 5)
         drain(bridge)
 
-        val connected = state.value as ShizukuState.Connected
+        val connected = state.value.connection as ConnectionState.Connected
         assertFalse(connected.uhid.uhidReady)
         assertFalse(connected.uhid.heldLeftButton)
         assertEquals("Write failed", connected.uhid.uhidError)
@@ -337,21 +343,21 @@ class UhidCommandBridgeTest {
 
     @Test
     fun releaseAllPreservesUhidErrorWhenInactive() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService(ensureError = "/dev/uhid EACCES")
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         drain(bridge)
 
-        val initial = state.value as ShizukuState.Connected
+        val initial = state.value.connection as ConnectionState.Connected
         assertFalse(initial.uhid.uhidReady)
         assertEquals("/dev/uhid EACCES", initial.uhid.uhidError)
 
         bridge.releaseAll()
         drain(bridge)
 
-        val afterRelease = state.value as ShizukuState.Connected
+        val afterRelease = state.value.connection as ConnectionState.Connected
         assertFalse(afterRelease.uhid.uhidReady)
         assertEquals("/dev/uhid EACCES", afterRelease.uhid.uhidError)
         assertEquals("Released all inputs", afterRelease.uhid.lastAction)
@@ -360,11 +366,11 @@ class UhidCommandBridgeTest {
 
     @Test
     fun releaseAllUpdatesUhidReadyAndSurfacesErrorWhenDevicesDestroyedDuringRelease() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         bridge.setLeftButtonHeld(true)
         drain(bridge)
 
@@ -372,21 +378,21 @@ class UhidCommandBridgeTest {
         bridge.releaseAll()
         drain(bridge)
 
-        val afterRelease = state.value as ShizukuState.Connected
+        val afterRelease = state.value.connection as ConnectionState.Connected
         assertFalse(afterRelease.uhid.uhidReady)
         assertFalse(afterRelease.uhid.heldLeftButton)
-        assertEquals("UHID devices destroyed after release error", afterRelease.uhid.uhidError)
-        assertEquals("Release failed; UHID devices destroyed", afterRelease.uhid.lastAction)
+        assertEquals("HID devices destroyed after release error", afterRelease.uhid.uhidError)
+        assertEquals("Release failed; HID devices destroyed", afterRelease.uhid.lastAction)
         bridge.release()
     }
 
     @Test
     fun releaseAllClearsHeldButtonWhenIsUhidReadyProbeFails() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         bridge.setLeftButtonHeld(true)
         drain(bridge)
 
@@ -394,17 +400,17 @@ class UhidCommandBridgeTest {
         bridge.releaseAll()
         drain(bridge)
 
-        val afterRelease = state.value as ShizukuState.Connected
+        val afterRelease = state.value.connection as ConnectionState.Connected
         assertFalse(afterRelease.uhid.uhidReady)
         assertFalse(afterRelease.uhid.heldLeftButton)
         assertEquals("RemoteException", afterRelease.uhid.uhidError)
-        assertEquals("Released inputs; UHID check failed: RemoteException", afterRelease.uhid.lastAction)
+        assertEquals("Released inputs; HID check failed: RemoteException", afterRelease.uhid.lastAction)
         bridge.release()
     }
 
     @Test
     fun sleepInterruptionDoesNotLeakInterruptFlagToNextQueuedTask() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         var shouldInterrupt = true
         val sleepResults = mutableListOf<Boolean>()
@@ -419,27 +425,27 @@ class UhidCommandBridgeTest {
             },
         )
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         bridge.sweepCursor()
         bridge.clickButton(HidDescriptors.BUTTON_LEFT)
         drain(bridge)
 
         assertEquals(listOf(true), sleepResults)
-        val connected = state.value as ShizukuState.Connected
+        val connected = state.value.connection as ConnectionState.Connected
         assertEquals("Click Left", connected.uhid.lastAction)
         bridge.release()
     }
 
     @Test
     fun dispatchTouchpadMoveCoalescesQueuedDeltasWithoutUpdatingState() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         drain(bridge)
         service.calls.clear()
-        val stateBeforeMoves = state.value as ShizukuState.Connected
+        val stateBeforeMoves = state.value
 
         val gate = CountDownLatch(1)
         val enteredGate = CountDownLatch(1)
@@ -457,20 +463,20 @@ class UhidCommandBridgeTest {
 
         assertEquals(listOf("move(17,12)"), service.calls)
         assertSame(stateBeforeMoves, state.value)
-        assertEquals("UHID devices ready", (state.value as ShizukuState.Connected).uhid.lastAction)
+        assertEquals("UHID devices ready", (state.value.connection as ConnectionState.Connected).uhid.lastAction)
         bridge.release()
     }
 
     @Test
     fun dispatchTouchpadScrollCoalescesQueuedDeltasWithoutUpdatingState() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         drain(bridge)
         service.calls.clear()
-        val stateBeforeScroll = state.value as ShizukuState.Connected
+        val stateBeforeScroll = state.value
 
         val gate = CountDownLatch(1)
         val enteredGate = CountDownLatch(1)
@@ -493,11 +499,11 @@ class UhidCommandBridgeTest {
 
     @Test
     fun dispatchTouchpadMotionSaturatesInsteadOfOverflowingInt() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         drain(bridge)
         service.calls.clear()
 
@@ -528,11 +534,11 @@ class UhidCommandBridgeTest {
 
     @Test
     fun pendingMotionFlushesStrictlyBeforeButtonReleaseAndTapClick() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         bridge.setButtonHeld(HidDescriptors.BUTTON_LEFT, true)
         drain(bridge)
         service.calls.clear()
@@ -588,15 +594,15 @@ class UhidCommandBridgeTest {
 
     @Test
     fun tapClickSendsDownAndUpWithoutSleeperOrLastActionChurn() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val sleeps = mutableListOf<Long>()
         val bridge = UhidCommandBridge(state, sleeper = { sleeps += it })
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         drain(bridge)
         service.calls.clear()
-        val beforeTap = state.value as ShizukuState.Connected
+        val beforeTap = state.value
 
         bridge.tapClick(HidDescriptors.BUTTON_LEFT)
         bridge.tapClick(HidDescriptors.BUTTON_RIGHT)
@@ -618,11 +624,11 @@ class UhidCommandBridgeTest {
 
     @Test
     fun multiSourceLeftHoldKeepsButtonHeldUntilAllSourcesRelease() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         drain(bridge)
         service.calls.clear()
 
@@ -630,7 +636,7 @@ class UhidCommandBridgeTest {
         bridge.setTouchpadDragHeld(true)
         drain(bridge)
 
-        var connected = state.value as ShizukuState.Connected
+        var connected = state.value.connection as ConnectionState.Connected
         assertTrue(connected.uhid.heldLeftButton)
         assertEquals(HidDescriptors.BUTTON_LEFT, connected.uhid.heldButtonsMask)
         assertEquals(listOf("button(1,true)"), service.calls)
@@ -638,7 +644,7 @@ class UhidCommandBridgeTest {
         bridge.setButtonHeld(HidDescriptors.BUTTON_LEFT, false)
         drain(bridge)
 
-        connected = state.value as ShizukuState.Connected
+        connected = state.value.connection as ConnectionState.Connected
         assertTrue(connected.uhid.heldLeftButton)
         assertEquals(HidDescriptors.BUTTON_LEFT, connected.uhid.heldButtonsMask)
         assertEquals(listOf("button(1,true)"), service.calls)
@@ -646,7 +652,7 @@ class UhidCommandBridgeTest {
         bridge.setTouchpadDragHeld(false)
         drain(bridge)
 
-        connected = state.value as ShizukuState.Connected
+        connected = state.value.connection as ConnectionState.Connected
         assertFalse(connected.uhid.heldLeftButton)
         assertEquals(0, connected.uhid.heldButtonsMask)
         assertEquals(listOf("button(1,true)", "button(1,false)"), service.calls)
@@ -655,17 +661,17 @@ class UhidCommandBridgeTest {
 
     @Test
     fun releaseAllClearsAllLeftHoldSourcesAndDropsPendingMotion() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         bridge.setButtonHeld(HidDescriptors.BUTTON_LEFT, true)
         bridge.setTouchpadDragHeld(true)
         bridge.setButtonHeld(HidDescriptors.BUTTON_RIGHT, true)
         drain(bridge)
 
-        val held = state.value as ShizukuState.Connected
+        val held = state.value.connection as ConnectionState.Connected
         assertEquals(HidDescriptors.BUTTON_LEFT or HidDescriptors.BUTTON_RIGHT, held.uhid.heldButtonsMask)
         assertTrue(held.uhid.heldLeftButton)
         assertTrue(held.uhid.heldRightButton)
@@ -685,7 +691,7 @@ class UhidCommandBridgeTest {
         gate.countDown()
         drain(bridge)
 
-        val afterRelease = state.value as ShizukuState.Connected
+        val afterRelease = state.value.connection as ConnectionState.Connected
         assertEquals(0, afterRelease.uhid.heldButtonsMask)
         assertFalse(afterRelease.uhid.heldLeftButton)
         assertFalse(afterRelease.uhid.heldRightButton)
@@ -695,18 +701,18 @@ class UhidCommandBridgeTest {
 
     @Test
     fun rightButtonHoldAndReleaseUpdatesHeldMaskAndHeldRightButton() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         drain(bridge)
         service.calls.clear()
 
         bridge.setButtonHeld(HidDescriptors.BUTTON_RIGHT, true)
         drain(bridge)
 
-        val held = state.value as ShizukuState.Connected
+        val held = state.value.connection as ConnectionState.Connected
         assertTrue(held.uhid.heldRightButton)
         assertFalse(held.uhid.heldLeftButton)
         assertEquals(HidDescriptors.BUTTON_RIGHT, held.uhid.heldButtonsMask)
@@ -714,7 +720,7 @@ class UhidCommandBridgeTest {
         bridge.setButtonHeld(HidDescriptors.BUTTON_RIGHT, false)
         drain(bridge)
 
-        val released = state.value as ShizukuState.Connected
+        val released = state.value.connection as ConnectionState.Connected
         assertFalse(released.uhid.heldRightButton)
         assertEquals(0, released.uhid.heldButtonsMask)
         assertEquals(listOf("button(2,true)", "button(2,false)"), service.calls)
@@ -723,11 +729,11 @@ class UhidCommandBridgeTest {
 
     @Test
     fun destroyUhidDevicesDropsPendingMotionAndClearsAllHoldSources() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         bridge.setTouchpadDragHeld(true)
         drain(bridge)
         service.calls.clear()
@@ -745,7 +751,7 @@ class UhidCommandBridgeTest {
         gate.countDown()
         drain(bridge)
 
-        val destroyed = state.value as ShizukuState.Connected
+        val destroyed = state.value.connection as ConnectionState.Connected
         assertFalse(destroyed.uhid.uhidReady)
         assertEquals(0, destroyed.uhid.heldButtonsMask)
         assertEquals(listOf("destroyUhidDevices"), service.calls)
@@ -754,11 +760,11 @@ class UhidCommandBridgeTest {
 
     @Test
     fun clickButtonPreservesHeldSourcesFromOtherInputs() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         bridge.setTouchpadDragHeld(true)
         bridge.setButtonHeld(HidDescriptors.BUTTON_RIGHT, true)
         drain(bridge)
@@ -768,7 +774,7 @@ class UhidCommandBridgeTest {
         bridge.clickButton(HidDescriptors.BUTTON_RIGHT)
         drain(bridge)
 
-        val duringHold = state.value as ShizukuState.Connected
+        val duringHold = state.value.connection as ConnectionState.Connected
         assertTrue(duringHold.uhid.heldLeftButton)
         assertTrue(duringHold.uhid.heldRightButton)
         assertEquals(
@@ -793,7 +799,7 @@ class UhidCommandBridgeTest {
         bridge.setButtonHeld(HidDescriptors.BUTTON_RIGHT, false)
         drain(bridge)
 
-        val released = state.value as ShizukuState.Connected
+        val released = state.value.connection as ConnectionState.Connected
         assertFalse(released.uhid.heldLeftButton)
         assertFalse(released.uhid.heldRightButton)
         assertEquals(0, released.uhid.heldButtonsMask)
@@ -803,11 +809,11 @@ class UhidCommandBridgeTest {
 
     @Test
     fun nonFatalInputFailureReleasesAllWhenUhidStillReady() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val bridge = UhidCommandBridge(state, sleeper = {})
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         bridge.setTouchpadDragHeld(true)
         drain(bridge)
         service.calls.clear()
@@ -816,7 +822,7 @@ class UhidCommandBridgeTest {
         bridge.moveCursor(10, 15)
         drain(bridge)
 
-        val afterFailure = state.value as ShizukuState.Connected
+        val afterFailure = state.value.connection as ConnectionState.Connected
         assertTrue(afterFailure.uhid.uhidReady)
         assertFalse(afterFailure.uhid.heldLeftButton)
         assertEquals(0, afterFailure.uhid.heldButtonsMask)
@@ -836,7 +842,7 @@ class UhidCommandBridgeTest {
 
     @Test
     fun clickButtonSkipsRepressWhenReleaseAllOccursDuringHold() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val sleepEntered = CountDownLatch(1)
         val allowContinue = CountDownLatch(1)
@@ -848,7 +854,7 @@ class UhidCommandBridgeTest {
             },
         )
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         bridge.setTouchpadDragHeld(true)
         drain(bridge)
         service.calls.clear()
@@ -863,13 +869,13 @@ class UhidCommandBridgeTest {
             listOf("button(1,true)", "button(1,false)", "releaseAll", "isUhidReady"),
             service.calls,
         )
-        assertFalse((state.value as ShizukuState.Connected).uhid.heldLeftButton)
+        assertFalse((state.value.connection as ConnectionState.Connected).uhid.heldLeftButton)
         bridge.release()
     }
 
     @Test
     fun clickButtonSkipsRepressWhenDetachedDuringHold() {
-        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()
         val sleepEntered = CountDownLatch(1)
         val allowContinue = CountDownLatch(1)
@@ -881,7 +887,7 @@ class UhidCommandBridgeTest {
             },
         )
 
-        bridge.onConnected(service, shizukuVersion = 13) {}
+        connectShizuku(bridge, service)
         bridge.setTouchpadDragHeld(true)
         drain(bridge)
         service.calls.clear()
@@ -897,6 +903,28 @@ class UhidCommandBridgeTest {
             service.calls,
         )
         bridge.release()
+    }
+
+    private fun connectShizuku(
+        bridge: UhidCommandBridge,
+        service: FakeFarraService,
+        shizukuVersion: Int = 13,
+        isBackendActive: () -> Boolean = { true },
+        onConnectionFailed: (String) -> Unit = {},
+    ) {
+        bridge.onConnected(
+            backend = ShizukuHidBackend(service),
+            backendKind = ActiveBackend.SHIZUKU,
+            resolveIdentity = {
+                BackendIdentity(
+                    uid = service.uid,
+                    pid = service.pid,
+                    shizukuVersion = shizukuVersion,
+                )
+            },
+            isBackendActive = isBackendActive,
+            onConnectionFailed = onConnectionFailed,
+        )
     }
 
     private fun drain(bridge: UhidCommandBridge) {
