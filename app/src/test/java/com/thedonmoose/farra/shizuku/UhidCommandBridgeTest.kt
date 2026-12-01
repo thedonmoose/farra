@@ -380,6 +380,28 @@ class UhidCommandBridgeTest {
     }
 
     @Test
+    fun releaseAllClearsHeldButtonWhenIsUhidReadyProbeFails() {
+        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val service = FakeFarraService()
+        val bridge = UhidCommandBridge(state, sleeper = {})
+
+        bridge.onConnected(service, shizukuVersion = 13) {}
+        bridge.setLeftButtonHeld(true)
+        drain(bridge)
+
+        service.failOnIsUhidReady = RemoteException("Binder died after release")
+        bridge.releaseAll()
+        drain(bridge)
+
+        val afterRelease = state.value as ShizukuState.Connected
+        assertFalse(afterRelease.uhid.uhidReady)
+        assertFalse(afterRelease.uhid.heldLeftButton)
+        assertEquals("RemoteException", afterRelease.uhid.uhidError)
+        assertEquals("Released inputs; UHID check failed: RemoteException", afterRelease.uhid.lastAction)
+        bridge.release()
+    }
+
+    @Test
     fun sleepInterruptionDoesNotLeakInterruptFlagToNextQueuedTask() {
         val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
         val service = FakeFarraService()

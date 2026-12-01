@@ -306,21 +306,31 @@ internal class UhidCommandBridge(
         cancelGeneration.incrementAndGet()
         enqueueServiceCall("Release all") { service ->
             service.releaseAll()
-            val ready = service.isUhidReady()
+            var probeError: String? = null
+            val ready = try {
+                service.isUhidReady()
+            } catch (e: RemoteException) {
+                probeError = errorMessage(e)
+                false
+            } catch (e: RuntimeException) {
+                probeError = errorMessage(e)
+                false
+            }
             updateUhid(service) { current ->
                 current.copy(
                     heldLeftButton = false,
                     uhidReady = ready,
                     uhidError = when {
+                        probeError != null -> probeError
                         ready -> null
                         current.uhidError != null -> current.uhidError
                         current.uhidReady -> "UHID devices destroyed after release error"
                         else -> null
                     },
-                    lastAction = if (!ready && current.uhidReady) {
-                        "Release failed; UHID devices destroyed"
-                    } else {
-                        "Released all inputs"
+                    lastAction = when {
+                        probeError != null -> "Released inputs; UHID check failed: $probeError"
+                        !ready && current.uhidReady -> "Release failed; UHID devices destroyed"
+                        else -> "Released all inputs"
                     },
                 )
             }
@@ -353,7 +363,7 @@ internal class UhidCommandBridge(
         error: Throwable,
         binderDead: Boolean,
     ) {
-        val message = error.message?.takeIf { it.isNotBlank() } ?: error::class.java.simpleName
+        val message = errorMessage(error)
         val stillReady = if (binderDead) {
             false
         } else {
@@ -437,6 +447,9 @@ internal class UhidCommandBridge(
             }
         }
     }
+
+    private fun errorMessage(error: Throwable): String =
+        error.message?.takeIf { it.isNotBlank() } ?: error::class.java.simpleName
 
     private fun buttonLabel(buttonMask: Int): String = when (buttonMask) {
         HidDescriptors.BUTTON_LEFT -> "Left"
