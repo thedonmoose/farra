@@ -36,6 +36,7 @@ class TouchpadGestureEngine(
             var lastY: Float,
             val downTimeMs: Long,
             var lastTimeMs: Long,
+            var longPressPending: Boolean = true,
         ) : State
 
         data class SingleMove(
@@ -192,7 +193,7 @@ class TouchpadGestureEngine(
                 val p = findPointer(pointers, current.pointerId) ?: return
                 val dist = hypot(p.x - current.downX, p.y - current.downY)
                 if (dist > config.tapSlopPx) {
-                    cancelLongPress()
+                    cancelPendingLongPress(current)
                     emitAcceleratedMove(
                         dx = p.x - current.downX,
                         dy = p.y - current.downY,
@@ -205,6 +206,9 @@ class TouchpadGestureEngine(
                         lastTimeMs = eventTimeMs,
                     )
                 } else {
+                    if (dist > config.longPressSlopPx) {
+                        cancelPendingLongPress(current)
+                    }
                     current.lastX = p.x
                     current.lastY = p.y
                     current.lastTimeMs = eventTimeMs
@@ -212,7 +216,7 @@ class TouchpadGestureEngine(
             }
 
             FrameAction.POINTER_DOWN -> {
-                cancelLongPress()
+                cancelPendingLongPress(current)
                 if (pointers.size == 2) {
                     val p1 = findPointer(pointers, current.pointerId) ?: pointers[0]
                     val p2 = pointers.firstOrNull { it.id != p1.id } ?: pointers[1]
@@ -224,7 +228,7 @@ class TouchpadGestureEngine(
             }
 
             FrameAction.POINTER_UP -> {
-                cancelLongPress()
+                cancelPendingLongPress(current)
                 val liftedId = resolveLiftedPointerId(pointers, actionPointerId, setOf(current.pointerId))
                 val remaining = pointers.firstOrNull { it.id != liftedId }
                 if (remaining != null) {
@@ -241,7 +245,7 @@ class TouchpadGestureEngine(
             }
 
             FrameAction.UP -> {
-                cancelLongPress()
+                cancelPendingLongPress(current)
                 val p = findPointer(pointers, current.pointerId)
                 val upX = p?.x ?: current.lastX
                 val upY = p?.y ?: current.lastY
@@ -569,9 +573,10 @@ class TouchpadGestureEngine(
         val generation = ++longPressGeneration
         scheduler.schedule(config.longPressTimeoutMs) {
             val current = state
-            if (generation != longPressGeneration || current !is State.SinglePending) {
+            if (generation != longPressGeneration || current !is State.SinglePending || !current.longPressPending) {
                 return@schedule
             }
+            current.longPressPending = false
             moveAccumulator.reset()
             state = State.LongPressDragging(
                 dragPointerId = current.pointerId,
@@ -580,6 +585,13 @@ class TouchpadGestureEngine(
                 lastTimeMs = current.lastTimeMs,
             )
             listener.onAction(TouchpadAction.DragStart)
+        }
+    }
+
+    private fun cancelPendingLongPress(current: State.SinglePending) {
+        if (current.longPressPending) {
+            current.longPressPending = false
+            cancelLongPress()
         }
     }
 

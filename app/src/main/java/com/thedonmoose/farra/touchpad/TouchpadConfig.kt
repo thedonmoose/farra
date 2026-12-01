@@ -9,10 +9,11 @@ data class TouchpadConfig(
     val scrollStepPx: Float = 48f,
     val naturalScroll: Boolean = true,
     val tapSlopPx: Float = 24f,
+    val longPressSlopPx: Float = 8.4f,
     val twoFingerSlopPx: Float = 28f,
     val tapTimeoutMs: Long = 220L,
     val twoFingerTapTimeoutMs: Long = 260L,
-    val longPressTimeoutMs: Long = 320L,
+    val longPressTimeoutMs: Long = 500L,
     val minVelocityDtMs: Long = 4L,
     val maxVelocityDtMs: Long = 100L,
 ) {
@@ -21,6 +22,7 @@ data class TouchpadConfig(
         private const val ACCEL_HIGH_VELOCITY_DP_PER_SEC = 1100f
         private const val SCROLL_STEP_DP = 18f
         private const val TAP_SLOP_DP = 10f
+        private const val LONG_PRESS_SLOP_DP = 3.5f
         private const val TWO_FINGER_SLOP_DP = 12f
 
         fun fromDensity(
@@ -36,6 +38,7 @@ data class TouchpadConfig(
                 scrollStepPx = SCROLL_STEP_DP * safeDensity,
                 naturalScroll = naturalScroll,
                 tapSlopPx = TAP_SLOP_DP * safeDensity,
+                longPressSlopPx = LONG_PRESS_SLOP_DP * safeDensity,
                 twoFingerSlopPx = TWO_FINGER_SLOP_DP * safeDensity,
             )
         }
