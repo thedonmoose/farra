@@ -84,4 +84,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus && ::viewModel.isInitialized) {
+            viewModel.releaseAll()
+        }
+    }
 }

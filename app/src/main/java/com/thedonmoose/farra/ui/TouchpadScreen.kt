@@ -1,6 +1,7 @@
 package com.thedonmoose.farra.ui
 
 import android.view.HapticFeedbackConstants
+import android.view.ViewTreeObserver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -332,20 +333,52 @@ private fun RawMouseButtonPanel(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var localPressed by remember { mutableStateOf(false) }
     val currentOnButtonChanged by rememberUpdatedState(onButtonChanged)
     val currentEnabled by rememberUpdatedState(enabled)
 
-    DisposableEffect(buttonMask) {
-        onDispose {
-            if (localPressed) {
-                localPressed = false
-                currentOnButtonChanged(false)
-            }
+    fun releaseLocalPress() {
+        if (localPressed) {
+            localPressed = false
+            currentOnButtonChanged(false)
         }
     }
 
-    val isPressed = localPressed || (heldButtonsMask and buttonMask) != 0
+    DisposableEffect(buttonMask, enabled) {
+        if (!enabled) {
+            releaseLocalPress()
+        }
+        onDispose {
+            releaseLocalPress()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                releaseLocalPress()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    DisposableEffect(view) {
+        val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            if (!hasFocus) {
+                releaseLocalPress()
+            }
+        }
+        view.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
+        onDispose {
+            view.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
+        }
+    }
+
+    val isPressed = enabled && (localPressed || (heldButtonsMask and buttonMask) != 0)
     val backgroundColor = if (isPressed) ButtonPressedBackground else ButtonIdleBackground
     val titleColor = if (isPressed) Color(0xFF93C5FD) else Color(0xFFE2E8F0)
 
@@ -356,7 +389,8 @@ private fun RawMouseButtonPanel(
                 role = Role.Button
                 contentDescription = label
             }
-            .pointerInput(buttonMask) {
+            .pointerInput(buttonMask, enabled) {
+                if (!enabled) return@pointerInput
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     if (!currentEnabled) return@awaitEachGesture
@@ -366,10 +400,7 @@ private fun RawMouseButtonPanel(
                     try {
                         waitForUpOrCancellation()
                     } finally {
-                        if (localPressed) {
-                            localPressed = false
-                            currentOnButtonChanged(false)
-                        }
+                        releaseLocalPress()
                     }
                 }
             },
