@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +65,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.thedonmoose.farra.keyboard.KeyboardAction
 import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
 import com.thedonmoose.farra.shizuku.ConnectionState
@@ -72,9 +74,19 @@ import com.thedonmoose.farra.touchpad.TouchpadActionListener
 import com.thedonmoose.farra.touchpad.TouchpadSurfaceView
 import com.thedonmoose.farra.uhid.HidDescriptors
 
+enum class InputMode {
+    PAD,
+    KEYS,
+}
+
 private val ScreenBackground = Color(0xFF101217)
 private val TopBarBackground = Color(0xFF161922)
 private val DividerColor = Color(0xFF272D3D)
+private val KeysDividerColor = Color(0xFF232836)
+private val SwitcherBackground = Color(0xFF0D0F14)
+private val SwitcherBorder = Color(0xFF252B39)
+private val SwitcherActiveBackground = Color(0xFF2563EB)
+private val SwitcherInactiveText = Color(0xFF8B95A7)
 private val ButtonIdleBackground = Color(0xFF171B24)
 private val ButtonPressedBackground = Color(0xFF23324D)
 private val ButtonPressedBorder = Color(0xFF38BDF8)
@@ -92,11 +104,13 @@ fun TouchpadScreen(
     connected: ConnectionState.Connected,
     onSelectBackendMode: (BackendMode) -> Unit,
     onTouchpadAction: (TouchpadAction) -> Unit,
+    onKeyboardAction: (KeyboardAction) -> Unit,
     onButtonHeld: (buttonMask: Int, down: Boolean) -> Unit,
     onReleaseAll: () -> Unit,
     onDisconnect: () -> Unit,
     uhidCallbacks: UhidDebugCallbacks,
 ) {
+    var inputMode by rememberSaveable { mutableStateOf(InputMode.PAD) }
     var showDebugSheet by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     val touchpadHolder = remember { TouchpadViewHolder() }
@@ -122,6 +136,14 @@ fun TouchpadScreen(
             .safeDrawingPadding(),
     ) {
         TouchpadTopBar(
+            inputMode = inputMode,
+            onSelectMode = { nextMode ->
+                if (nextMode != inputMode) {
+                    touchpadHolder.view?.resetInput()
+                    onReleaseAll()
+                    inputMode = nextMode
+                }
+            },
             showOverflowMenu = showOverflowMenu,
             onOpenDebug = {
                 touchpadHolder.view?.resetInput()
@@ -145,7 +167,7 @@ fun TouchpadScreen(
 
         AndroidView(
             modifier = Modifier
-                .weight(1f)
+                .weight(if (inputMode == InputMode.PAD) 1f else 0.42f)
                 .fillMaxWidth()
                 .clipToBounds(),
             factory = { context ->
@@ -173,36 +195,51 @@ fun TouchpadScreen(
             },
         )
 
-        HorizontalDivider(thickness = 1.dp, color = DividerColor)
+        when (inputMode) {
+            InputMode.PAD -> {
+                HorizontalDivider(thickness = 1.dp, color = DividerColor)
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(84.dp),
-        ) {
-            RawMouseButtonPanel(
-                label = "Left",
-                subtitle = "hold to drag",
-                buttonMask = HidDescriptors.BUTTON_LEFT,
-                heldButtonsMask = connected.uhid.heldButtonsMask,
-                enabled = connected.uhid.uhidReady,
-                onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_LEFT, down) },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-            VerticalDivider(thickness = 1.dp, color = DividerColor)
-            RawMouseButtonPanel(
-                label = "Right",
-                subtitle = null,
-                buttonMask = HidDescriptors.BUTTON_RIGHT,
-                heldButtonsMask = connected.uhid.heldButtonsMask,
-                enabled = connected.uhid.uhidReady,
-                onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_RIGHT, down) },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(84.dp),
+                ) {
+                    RawMouseButtonPanel(
+                        label = "Left",
+                        subtitle = "hold to drag",
+                        buttonMask = HidDescriptors.BUTTON_LEFT,
+                        heldButtonsMask = connected.uhid.heldButtonsMask,
+                        enabled = connected.uhid.uhidReady,
+                        onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_LEFT, down) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                    VerticalDivider(thickness = 1.dp, color = DividerColor)
+                    RawMouseButtonPanel(
+                        label = "Right",
+                        subtitle = null,
+                        buttonMask = HidDescriptors.BUTTON_RIGHT,
+                        heldButtonsMask = connected.uhid.heldButtonsMask,
+                        enabled = connected.uhid.uhidReady,
+                        onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_RIGHT, down) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                }
+            }
+            InputMode.KEYS -> {
+                HorizontalDivider(thickness = 1.dp, color = KeysDividerColor)
+
+                PhysicalKeyboardView(
+                    enabled = connected.uhid.uhidReady,
+                    onKeyboardAction = onKeyboardAction,
+                    modifier = Modifier
+                        .weight(0.58f)
+                        .fillMaxWidth(),
+                )
+            }
         }
     }
 
@@ -239,6 +276,8 @@ fun TouchpadScreen(
 
 @Composable
 private fun TouchpadTopBar(
+    inputMode: InputMode,
+    onSelectMode: (InputMode) -> Unit,
     showOverflowMenu: Boolean,
     onOpenDebug: () -> Unit,
     onToggleOverflow: () -> Unit,
@@ -246,16 +285,15 @@ private fun TouchpadTopBar(
     onReleaseAll: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(46.dp)
             .background(TopBarBackground)
             .padding(start = 14.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
+            modifier = Modifier.align(Alignment.CenterStart),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -273,7 +311,14 @@ private fun TouchpadTopBar(
             )
         }
 
+        InputModeSwitcher(
+            inputMode = inputMode,
+            onSelectMode = onSelectMode,
+            modifier = Modifier.align(Alignment.Center),
+        )
+
         Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -331,6 +376,59 @@ private fun TouchpadTopBar(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InputModeSwitcher(
+    inputMode: InputMode,
+    onSelectMode: (InputMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(SwitcherBackground)
+            .border(1.dp, SwitcherBorder, CircleShape)
+            .padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        InputModeTab(
+            label = "Pad",
+            selected = inputMode == InputMode.PAD,
+            onClick = { onSelectMode(InputMode.PAD) },
+        )
+        InputModeTab(
+            label = "Keys",
+            selected = inputMode == InputMode.KEYS,
+            onClick = { onSelectMode(InputMode.KEYS) },
+        )
+    }
+}
+
+@Composable
+private fun InputModeTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (selected) SwitcherActiveBackground else Color.Transparent)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) Color.White else SwitcherInactiveText,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

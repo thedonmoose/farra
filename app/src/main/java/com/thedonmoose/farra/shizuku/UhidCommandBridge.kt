@@ -409,6 +409,12 @@ internal class UhidCommandBridge(
         }
     }
 
+    fun dispatchKey(usageCode: Int, down: Boolean) {
+        enqueueBackendCall("Key", drainMotion = true) { backend ->
+            backend.key(usageCode, down)
+        }
+    }
+
     fun tapKey(usageCode: Int, shift: Boolean = false) {
         enqueueBackendCall("Tap key") { backend ->
             sendKeyStroke(backend, usageCode, shift)
