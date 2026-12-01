@@ -202,6 +202,37 @@ class HidBackendControllerTest {
         controller.release()
     }
 
+    @Test
+    fun failedDirectProbeCancelledByModeSwitchDoesNotStartShizuku() {
+        val probeEntered = CountDownLatch(1)
+        val allowProbeFinish = CountDownLatch(1)
+        val direct = FakeHidBackend(
+            ensureError = "EACCES",
+            onEnsure = {
+                probeEntered.countDown()
+                allowProbeFinish.await(2, TimeUnit.SECONDS)
+            },
+        )
+        val shizuku = FakeShizukuGateway()
+        val controller = createController(
+            directFactory = { direct },
+            shizuku = shizuku,
+        )
+
+        controller.start()
+        assertTrue(probeEntered.await(2, TimeUnit.SECONDS))
+
+        controller.setBackendMode(BackendMode.DIRECT_UINPUT)
+        allowProbeFinish.countDown()
+        drain(controller)
+
+        assertEquals(BackendMode.DIRECT_UINPUT, controller.state.value.mode)
+        assertEquals(0, shizuku.startCalls)
+        assertEquals(ConnectionState.DirectError("EACCES"), controller.state.value.connection)
+
+        controller.release()
+    }
+
     private fun createController(
         directFactory: () -> HidBackend,
         shizuku: FakeShizukuGateway,
