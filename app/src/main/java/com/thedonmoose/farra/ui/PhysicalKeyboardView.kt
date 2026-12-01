@@ -202,19 +202,12 @@ fun PhysicalKeyboardView(
                                                 change.consume()
                                             }
                                         }
-                                        change.previousPressed && !change.pressed -> {
-                                            val enginePointerId = pointerTracker.active.remove(rawId)
-                                            if (enginePointerId != null) {
-                                                engine.onPointerUp(enginePointerId)
-                                                changed = true
-                                            }
-                                            change.consume()
-                                        }
                                         !change.pressed -> {
                                             val enginePointerId = pointerTracker.active.remove(rawId)
                                             if (enginePointerId != null) {
                                                 engine.onPointerUp(enginePointerId)
                                                 changed = true
+                                                change.consume()
                                             }
                                         }
                                         change.pressed -> {
@@ -415,10 +408,8 @@ private fun hitTestKey(
     var startCol = 0
     for (key in row.keys) {
         val endCol = startCol + key.colSpan
-        val leftPx = startCol * cellWidthPx
-        val rightPx = endCol * cellWidthPx
         val isLastKey = endCol == row.totalCols
-        if (x >= leftPx && (x < rightPx || (isLastKey && x <= rightPx))) {
+        if (isLastKey || (x >= startCol * cellWidthPx && x < endCol * cellWidthPx)) {
             return key.takeUnless { it.behavior is KeyBehavior.Spacer }
         }
         startCol = endCol

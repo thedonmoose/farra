@@ -149,7 +149,10 @@ fun TouchpadScreen(
                 touchpadHolder.view?.resetInput()
                 showDebugSheet = true
             },
-            onToggleOverflow = { showOverflowMenu = !showOverflowMenu },
+            onToggleOverflow = {
+                touchpadHolder.view?.resetInput()
+                showOverflowMenu = !showOverflowMenu
+            },
             onDismissOverflow = { showOverflowMenu = false },
             onReleaseAll = {
                 showOverflowMenu = false
@@ -233,7 +236,7 @@ fun TouchpadScreen(
                 HorizontalDivider(thickness = 1.dp, color = KeysDividerColor)
 
                 PhysicalKeyboardView(
-                    enabled = connected.uhid.uhidReady,
+                    enabled = connected.uhid.uhidReady && !showDebugSheet && !showOverflowMenu,
                     onKeyboardAction = onKeyboardAction,
                     modifier = Modifier
                         .weight(0.58f)
