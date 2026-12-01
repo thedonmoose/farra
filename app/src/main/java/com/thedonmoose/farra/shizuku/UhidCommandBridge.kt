@@ -2,8 +2,8 @@ package com.thedonmoose.farra.shizuku
 
 import android.os.DeadObjectException
 import android.os.RemoteException
-import com.thedonmoose.farra.IFarraService
 import com.thedonmoose.farra.uhid.AsciiHidMapper
+import com.thedonmoose.farra.uhid.HidBackend
 import com.thedonmoose.farra.uhid.HidDescriptors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -14,16 +14,22 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
+internal data class BackendIdentity(
+    val uid: Int,
+    val pid: Int,
+    val shizukuVersion: Int? = null,
+)
+
 internal class UhidCommandBridge(
-    private val mutableState: MutableStateFlow<ShizukuState>,
+    private val mutableState: MutableStateFlow<BackendUiState>,
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "farra-uhid-ipc").apply { isDaemon = true }
     },
     private val sleeper: (Long) -> Unit = Thread::sleep,
     private val stateLock: Any = Any(),
 ) {
-    private val activeService = AtomicReference<IFarraService?>(null)
-    private val serviceActiveCheck = AtomicReference<() -> Boolean>({ true })
+    private val activeBackend = AtomicReference<HidBackend?>(null)
+    private val backendActiveCheck = AtomicReference<() -> Boolean>({ true })
     private val cancelGeneration = AtomicLong(0)
     private val isReleased = AtomicBoolean(false)
 
@@ -45,113 +51,150 @@ internal class UhidCommandBridge(
         }
     }
 
-    fun onConnected(
-        service: IFarraService,
-        shizukuVersion: Int,
-        isServiceActive: () -> Boolean = { true },
-        onBindingFailed: (String) -> Unit,
+    fun attachReady(
+        backend: HidBackend,
+        backendKind: ActiveBackend,
+        identity: BackendIdentity,
+        isBackendActive: () -> Boolean = { true },
     ) {
         synchronized(stateLock) {
             if (isReleased.get()) return
             clearPendingMotion()
             clearButtonHoldsLocked()
-            activeService.set(service)
-            serviceActiveCheck.set(isServiceActive)
+            activeBackend.set(backend)
+            backendActiveCheck.set(isBackendActive)
+            cancelGeneration.incrementAndGet()
+            mutableState.update { current ->
+                current.copy(
+                    fallbackDiagnostic = null,
+                    connection = ConnectionState.Connected(
+                        backend = backendKind,
+                        uid = identity.uid,
+                        pid = identity.pid,
+                        shizukuVersion = identity.shizukuVersion,
+                        uhid = UhidUiState(
+                            uhidReady = true,
+                            uhidError = null,
+                            heldButtonsMask = 0,
+                            lastAction = readyMessage(backendKind),
+                        ),
+                    ),
+                )
+            }
+        }
+    }
+
+    fun onConnected(
+        backend: HidBackend,
+        backendKind: ActiveBackend,
+        resolveIdentity: () -> BackendIdentity,
+        isBackendActive: () -> Boolean = { true },
+        onConnectionFailed: (String) -> Unit,
+    ) {
+        synchronized(stateLock) {
+            if (isReleased.get()) return
+            clearPendingMotion()
+            clearButtonHoldsLocked()
+            activeBackend.set(backend)
+            backendActiveCheck.set(isBackendActive)
             cancelGeneration.incrementAndGet()
         }
         submit {
-            if (!isCurrentService(service, isServiceActive)) return@submit
+            if (!isCurrentBackend(backend, isBackendActive)) return@submit
 
-            val uid: Int
-            val pid: Int
+            val identity: BackendIdentity
             try {
-                uid = service.uid
-                pid = service.pid
+                identity = resolveIdentity()
             } catch (e: RemoteException) {
-                if (clearIfCurrentService(service, isServiceActive)) {
-                    onBindingFailed(e.message ?: "AIDL call failed")
+                if (clearIfCurrentBackend(backend, isBackendActive)) {
+                    onConnectionFailed(e.message ?: "AIDL call failed")
                 }
                 return@submit
             } catch (e: RuntimeException) {
-                if (clearIfCurrentService(service, isServiceActive)) {
-                    onBindingFailed(e.message ?: "Shizuku IPC failed")
+                if (clearIfCurrentBackend(backend, isBackendActive)) {
+                    onConnectionFailed(e.message ?: "Backend initialization failed")
                 }
                 return@submit
             }
 
-            if (!isCurrentService(service, isServiceActive)) return@submit
+            if (!isCurrentBackend(backend, isBackendActive)) return@submit
 
             val uhidState = try {
-                val error = service.ensureUhidDevices()
-                val ready = service.isUhidReady()
+                val error = backend.ensureDevices()
+                val ready = backend.isReady()
                 UhidUiState(
                     uhidReady = ready,
                     uhidError = error,
                     heldButtonsMask = 0,
                     lastAction = if (error == null && ready) {
-                        "UHID devices ready"
+                        readyMessage(backendKind)
                     } else {
-                        error ?: "UHID devices inactive"
+                        error ?: inactiveMessage(backendKind)
                     },
                 )
             } catch (e: RemoteException) {
-                val message = e.message?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
+                val message = errorMessage(e)
                 UhidUiState(
                     uhidReady = false,
                     uhidError = message,
                     heldButtonsMask = 0,
-                    lastAction = "UHID init failed: $message",
+                    lastAction = "HID init failed: $message",
                 )
             } catch (e: RuntimeException) {
-                val message = e.message?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
+                val message = errorMessage(e)
                 UhidUiState(
                     uhidReady = false,
                     uhidError = message,
                     heldButtonsMask = 0,
-                    lastAction = "UHID init failed: $message",
+                    lastAction = "HID init failed: $message",
                 )
             }
 
             synchronized(stateLock) {
-                if (isReleased.get() || activeService.get() !== service || !isServiceActive()) {
+                if (isReleased.get() || activeBackend.get() !== backend || !isBackendActive()) {
                     return@submit
                 }
-                mutableState.value = ShizukuState.Connected(
-                    uid = uid,
-                    pid = pid,
-                    shizukuVersion = shizukuVersion,
-                    uhid = uhidState,
-                )
+                mutableState.update { current ->
+                    current.copy(
+                        connection = ConnectionState.Connected(
+                            backend = backendKind,
+                            uid = identity.uid,
+                            pid = identity.pid,
+                            shizukuVersion = identity.shizukuVersion,
+                            uhid = uhidState,
+                        ),
+                    )
+                }
             }
         }
     }
 
     fun detach(onDetached: () -> Unit = {}) {
-        val service = synchronized(stateLock) {
+        val backend = synchronized(stateLock) {
             cancelGeneration.incrementAndGet()
             clearPendingMotion()
             clearButtonHoldsLocked()
-            serviceActiveCheck.set { false }
-            activeService.getAndSet(null)
+            backendActiveCheck.set { false }
+            activeBackend.getAndSet(null)
         }
         submit {
-            cleanupService(service)
+            cleanupBackend(backend)
             onDetached()
         }
     }
 
     fun release(onDetached: () -> Unit = {}) {
-        val service = synchronized(stateLock) {
+        val backend = synchronized(stateLock) {
             if (!isReleased.compareAndSet(false, true)) return
             cancelGeneration.incrementAndGet()
             clearPendingMotion()
             clearButtonHoldsLocked()
-            serviceActiveCheck.set { false }
-            activeService.getAndSet(null)
+            backendActiveCheck.set { false }
+            activeBackend.getAndSet(null)
         }
         try {
             executor.execute {
-                cleanupService(service)
+                cleanupBackend(backend)
                 onDetached()
             }
         } catch (_: RejectedExecutionException) {
@@ -162,17 +205,17 @@ internal class UhidCommandBridge(
     }
 
     fun ensureUhidDevices() {
-        enqueueServiceCall("Create UHID", drainMotion = false) { service ->
-            val error = service.ensureUhidDevices()
-            val ready = service.isUhidReady()
-            updateUhid(service) { current ->
+        enqueueBackendCall("Create HID", drainMotion = false) { backend ->
+            val error = backend.ensureDevices()
+            val ready = backend.isReady()
+            updateUhid(backend) { current ->
                 current.copy(
                     uhidReady = ready,
                     uhidError = error,
                     lastAction = if (error == null && ready) {
-                        "UHID devices ready"
+                        "HID devices ready"
                     } else {
-                        error ?: "UHID devices inactive"
+                        error ?: "HID devices inactive"
                     },
                 )
             }
@@ -182,18 +225,18 @@ internal class UhidCommandBridge(
     fun destroyUhidDevices() {
         cancelGeneration.incrementAndGet()
         clearPendingMotion()
-        enqueueServiceCall("Destroy UHID", drainMotion = false) { service ->
+        enqueueBackendCall("Destroy HID", drainMotion = false) { backend ->
             clearPendingMotion()
             synchronized(stateLock) {
                 clearButtonHoldsLocked()
             }
-            service.destroyUhidDevices()
-            updateUhid(service) { current ->
+            backend.destroyDevices()
+            updateUhid(backend) { current ->
                 current.copy(
                     uhidReady = false,
                     uhidError = null,
                     heldButtonsMask = 0,
-                    lastAction = "UHID devices destroyed",
+                    lastAction = "HID devices destroyed",
                 )
             }
         }
@@ -216,9 +259,9 @@ internal class UhidCommandBridge(
     }
 
     fun moveCursor(dx: Int, dy: Int) {
-        enqueueServiceCall("Move cursor") { service ->
-            service.move(dx, dy)
-            updateUhid(service) { current ->
+        enqueueBackendCall("Move cursor") { backend ->
+            backend.move(dx, dy)
+            updateUhid(backend) { current ->
                 current.copy(
                     uhidError = null,
                     lastAction = "Move ($dx, $dy)",
@@ -229,20 +272,20 @@ internal class UhidCommandBridge(
 
     fun sweepCursor() {
         val startGeneration = cancelGeneration.get()
-        enqueueServiceCall("Sweep cursor") { service ->
+        enqueueBackendCall("Sweep cursor") { backend ->
             for (index in SWEEP_STEPS.indices) {
-                if (isCancelled(service, startGeneration)) {
-                    updateUhid(service) { it.copy(lastAction = "Sweep cancelled") }
-                    return@enqueueServiceCall
+                if (isCancelled(backend, startGeneration)) {
+                    updateUhid(backend) { it.copy(lastAction = "Sweep cancelled") }
+                    return@enqueueBackendCall
                 }
                 val (dx, dy) = SWEEP_STEPS[index]
-                service.move(dx, dy)
+                backend.move(dx, dy)
                 if (index < SWEEP_STEPS.lastIndex && !sleepQuietly(SWEEP_STEP_DELAY_MS)) {
-                    updateUhid(service) { it.copy(lastAction = "Sweep cancelled") }
-                    return@enqueueServiceCall
+                    updateUhid(backend) { it.copy(lastAction = "Sweep cancelled") }
+                    return@enqueueBackendCall
                 }
             }
-            updateUhid(service) { current ->
+            updateUhid(backend) { current ->
                 current.copy(
                     uhidError = null,
                     lastAction = "Cursor sweep complete",
@@ -254,9 +297,9 @@ internal class UhidCommandBridge(
     fun clickButton(buttonMask: Int) {
         val masked = buttonMask and HidDescriptors.BUTTON_MASK_ALL
         if (masked == 0) return
-        enqueueServiceCall("Click button") { service ->
-            performMomentaryClick(service, masked, CLICK_HOLD_DELAY_MS)
-            updateUhid(service) { current ->
+        enqueueBackendCall("Click button") { backend ->
+            performMomentaryClick(backend, masked, CLICK_HOLD_DELAY_MS)
+            updateUhid(backend) { current ->
                 current.copy(
                     uhidError = null,
                     lastAction = "Click ${buttonLabel(masked)}",
@@ -268,31 +311,31 @@ internal class UhidCommandBridge(
     fun tapClick(buttonMask: Int) {
         val masked = buttonMask and HidDescriptors.BUTTON_MASK_ALL
         if (masked == 0) return
-        enqueueServiceCall("Tap click") { service ->
-            performMomentaryClick(service, masked, holdMillis = 0L)
+        enqueueBackendCall("Tap click") { backend ->
+            performMomentaryClick(backend, masked, holdMillis = 0L)
         }
     }
 
     private fun performMomentaryClick(
-        service: IFarraService,
+        backend: HidBackend,
         masked: Int,
         holdMillis: Long,
     ) {
         val startGeneration = cancelGeneration.get()
-        if (!isCurrentService(service, serviceActiveCheck.get())) {
+        if (!isCurrentBackend(backend, backendActiveCheck.get())) {
             return
         }
-        service.button(masked, true)
+        backend.button(masked, true)
         try {
             if (holdMillis > 0L) {
                 sleepQuietly(holdMillis)
             }
         } finally {
-            service.button(masked, false)
+            backend.button(masked, false)
             val repressMask = synchronized(stateLock) {
                 if (isReleased.get() ||
-                    activeService.get() !== service ||
-                    !serviceActiveCheck.get()() ||
+                    activeBackend.get() !== backend ||
+                    !backendActiveCheck.get()() ||
                     cancelGeneration.get() != startGeneration
                 ) {
                     0
@@ -301,7 +344,7 @@ internal class UhidCommandBridge(
                 }
             }
             if (repressMask != 0) {
-                service.button(repressMask, true)
+                backend.button(repressMask, true)
             }
         }
     }
@@ -309,9 +352,9 @@ internal class UhidCommandBridge(
     fun setButtonHeld(buttonMask: Int, down: Boolean) {
         val masked = buttonMask and HidDescriptors.BUTTON_MASK_ALL
         if (masked == 0) return
-        enqueueServiceCall("Button ${buttonLabel(masked)}") { service ->
+        enqueueBackendCall("Button ${buttonLabel(masked)}") { backend ->
             applyButtonHoldUpdate(
-                service = service,
+                backend = backend,
                 actionName = null,
                 nextLeftSources = { current ->
                     if ((masked and HidDescriptors.BUTTON_LEFT) != 0) {
@@ -335,9 +378,9 @@ internal class UhidCommandBridge(
     }
 
     fun setTouchpadDragHeld(held: Boolean) {
-        enqueueServiceCall("Touchpad drag") { service ->
+        enqueueBackendCall("Touchpad drag") { backend ->
             applyButtonHoldUpdate(
-                service = service,
+                backend = backend,
                 actionName = null,
                 nextLeftSources = { current -> updateSourceBit(current, LEFT_SOURCE_DRAG, held) },
             )
@@ -345,9 +388,9 @@ internal class UhidCommandBridge(
     }
 
     fun setLeftButtonHeld(held: Boolean) {
-        enqueueServiceCall("Left button") { service ->
+        enqueueBackendCall("Left button") { backend ->
             applyButtonHoldUpdate(
-                service = service,
+                backend = backend,
                 actionName = if (held) "Left button held" else "Left button released",
                 nextLeftSources = { current -> updateSourceBit(current, LEFT_SOURCE_DEBUG, held) },
             )
@@ -355,9 +398,9 @@ internal class UhidCommandBridge(
     }
 
     fun scroll(vertical: Int, horizontal: Int) {
-        enqueueServiceCall("Scroll") { service ->
-            service.scroll(vertical, horizontal)
-            updateUhid(service) { current ->
+        enqueueBackendCall("Scroll") { backend ->
+            backend.scroll(vertical, horizontal)
+            updateUhid(backend) { current ->
                 current.copy(
                     uhidError = null,
                     lastAction = "Scroll (v=$vertical, h=$horizontal)",
@@ -367,9 +410,9 @@ internal class UhidCommandBridge(
     }
 
     fun tapKey(usageCode: Int, shift: Boolean = false) {
-        enqueueServiceCall("Tap key") { service ->
-            sendKeyStroke(service, usageCode, shift)
-            updateUhid(service) { current ->
+        enqueueBackendCall("Tap key") { backend ->
+            sendKeyStroke(backend, usageCode, shift)
+            updateUhid(backend) { current ->
                 current.copy(
                     uhidError = null,
                     lastAction = keyLabel(usageCode, shift),
@@ -381,24 +424,24 @@ internal class UhidCommandBridge(
     fun typeText(text: String) {
         val startGeneration = cancelGeneration.get()
         val strokes = AsciiHidMapper.mapText(text)
-        enqueueServiceCall("Type text") { service ->
+        enqueueBackendCall("Type text") { backend ->
             if (strokes.isEmpty()) {
-                updateUhid(service) { it.copy(lastAction = "No mappable ASCII characters") }
-                return@enqueueServiceCall
+                updateUhid(backend) { it.copy(lastAction = "No mappable ASCII characters") }
+                return@enqueueBackendCall
             }
             for (index in strokes.indices) {
-                if (isCancelled(service, startGeneration)) {
-                    updateUhid(service) { it.copy(lastAction = "Typing cancelled") }
-                    return@enqueueServiceCall
+                if (isCancelled(backend, startGeneration)) {
+                    updateUhid(backend) { it.copy(lastAction = "Typing cancelled") }
+                    return@enqueueBackendCall
                 }
                 val stroke = strokes[index]
-                sendKeyStroke(service, stroke.usageCode, stroke.shift)
+                sendKeyStroke(backend, stroke.usageCode, stroke.shift)
                 if (index < strokes.lastIndex && !sleepQuietly(TYPE_CHAR_DELAY_MS)) {
-                    updateUhid(service) { it.copy(lastAction = "Typing cancelled") }
-                    return@enqueueServiceCall
+                    updateUhid(backend) { it.copy(lastAction = "Typing cancelled") }
+                    return@enqueueBackendCall
                 }
             }
-            updateUhid(service) { current ->
+            updateUhid(backend) { current ->
                 current.copy(
                     uhidError = null,
                     lastAction = "Typed ${strokes.size} key(s)",
@@ -410,15 +453,15 @@ internal class UhidCommandBridge(
     fun releaseAll() {
         cancelGeneration.incrementAndGet()
         clearPendingMotion()
-        enqueueServiceCall("Release all", drainMotion = false) { service ->
+        enqueueBackendCall("Release all", drainMotion = false) { backend ->
             clearPendingMotion()
             synchronized(stateLock) {
                 clearButtonHoldsLocked()
             }
-            service.releaseAll()
+            backend.releaseAll()
             var probeError: String? = null
             val ready = try {
-                service.isUhidReady()
+                backend.isReady()
             } catch (e: RemoteException) {
                 probeError = errorMessage(e)
                 false
@@ -426,7 +469,7 @@ internal class UhidCommandBridge(
                 probeError = errorMessage(e)
                 false
             }
-            updateUhid(service) { current ->
+            updateUhid(backend) { current ->
                 current.copy(
                     heldButtonsMask = 0,
                     uhidReady = ready,
@@ -434,12 +477,12 @@ internal class UhidCommandBridge(
                         probeError != null -> probeError
                         ready -> null
                         current.uhidError != null -> current.uhidError
-                        current.uhidReady -> "UHID devices destroyed after release error"
+                        current.uhidReady -> "HID devices destroyed after release error"
                         else -> null
                     },
                     lastAction = when {
-                        probeError != null -> "Released inputs; UHID check failed: $probeError"
-                        !ready && current.uhidReady -> "Release failed; UHID devices destroyed"
+                        probeError != null -> "Released inputs; HID check failed: $probeError"
+                        !ready && current.uhidReady -> "Release failed; HID devices destroyed"
                         else -> "Released all inputs"
                     },
                 )
@@ -449,7 +492,7 @@ internal class UhidCommandBridge(
 
     private fun scheduleMotionDrain(update: () -> Unit) {
         val shouldSchedule = synchronized(motionLock) {
-            if (isReleased.get() || activeService.get() == null) return
+            if (isReleased.get() || activeBackend.get() == null) return
             update()
             val hasPending = pendingMoveDx != 0 ||
                 pendingMoveDy != 0 ||
@@ -463,19 +506,19 @@ internal class UhidCommandBridge(
             }
         }
         if (shouldSchedule) {
-            enqueueServiceCall("Touchpad motion", drainMotion = false) { service ->
-                drainPendingMotion(service)
+            enqueueBackendCall("Touchpad motion", drainMotion = false) { backend ->
+                drainPendingMotion(backend)
             }
         }
     }
 
-    private fun drainPendingMotion(service: IFarraService) {
+    private fun drainPendingMotion(backend: HidBackend) {
         val pending = takePendingMotion()
         if (pending.moveDx != 0 || pending.moveDy != 0) {
-            service.move(pending.moveDx, pending.moveDy)
+            backend.move(pending.moveDx, pending.moveDy)
         }
         if (pending.scrollV != 0 || pending.scrollH != 0) {
-            service.scroll(pending.scrollV, pending.scrollH)
+            backend.scroll(pending.scrollV, pending.scrollH)
         }
     }
 
@@ -505,13 +548,13 @@ internal class UhidCommandBridge(
     }
 
     private fun applyButtonHoldUpdate(
-        service: IFarraService,
+        backend: HidBackend,
         actionName: String?,
         nextLeftSources: (Int) -> Int = { it },
         nextOtherMask: (Int) -> Int = { it },
     ) {
         val plan = synchronized(stateLock) {
-            if (isReleased.get() || activeService.get() !== service || !serviceActiveCheck.get()()) {
+            if (isReleased.get() || activeBackend.get() !== backend || !backendActiveCheck.get()()) {
                 return
             }
             val targetLeft = nextLeftSources(leftHoldSources)
@@ -523,25 +566,28 @@ internal class UhidCommandBridge(
         val toPress = plan.nextMask and plan.prevMask.inv()
         val toRelease = plan.prevMask and plan.nextMask.inv()
         if (toPress != 0) {
-            service.button(toPress, true)
+            backend.button(toPress, true)
         }
         if (toRelease != 0) {
-            service.button(toRelease, false)
+            backend.button(toRelease, false)
         }
         synchronized(stateLock) {
-            if (isReleased.get() || activeService.get() !== service || !serviceActiveCheck.get()()) {
+            if (isReleased.get() || activeBackend.get() !== backend || !backendActiveCheck.get()()) {
                 return
             }
             leftHoldSources = plan.targetLeft
             otherHeldButtonsMask = plan.targetOther
             if (plan.prevMask != plan.nextMask || actionName != null) {
                 mutableState.update { current ->
-                    if (current is ShizukuState.Connected) {
+                    val conn = current.connection
+                    if (conn is ConnectionState.Connected) {
                         current.copy(
-                            uhid = current.uhid.copy(
-                                heldButtonsMask = plan.nextMask,
-                                uhidError = null,
-                                lastAction = actionName ?: current.uhid.lastAction,
+                            connection = conn.copy(
+                                uhid = conn.uhid.copy(
+                                    heldButtonsMask = plan.nextMask,
+                                    uhidError = null,
+                                    lastAction = actionName ?: conn.uhid.lastAction,
+                                ),
                             ),
                         )
                     } else {
@@ -557,35 +603,35 @@ internal class UhidCommandBridge(
         otherHeldButtonsMask = 0
     }
 
-    private fun enqueueServiceCall(
+    private fun enqueueBackendCall(
         actionName: String,
         drainMotion: Boolean = true,
-        block: (IFarraService) -> Unit,
+        block: (HidBackend) -> Unit,
     ) {
         submit {
-            val service = synchronized(stateLock) {
+            val backend = synchronized(stateLock) {
                 if (isReleased.get()) return@submit
-                val current = activeService.get() ?: return@submit
-                if (!serviceActiveCheck.get()()) return@submit
+                val current = activeBackend.get() ?: return@submit
+                if (!backendActiveCheck.get()()) return@submit
                 current
             }
             try {
                 if (drainMotion) {
-                    drainPendingMotion(service)
+                    drainPendingMotion(backend)
                 }
-                block(service)
+                block(backend)
             } catch (e: DeadObjectException) {
-                handleIpcFailure(service, actionName, e, binderDead = true)
+                handleIpcFailure(backend, actionName, e, binderDead = true)
             } catch (e: RemoteException) {
-                handleIpcFailure(service, actionName, e, binderDead = false)
+                handleIpcFailure(backend, actionName, e, binderDead = false)
             } catch (e: RuntimeException) {
-                handleIpcFailure(service, actionName, e, binderDead = false)
+                handleIpcFailure(backend, actionName, e, binderDead = false)
             }
         }
     }
 
     private fun handleIpcFailure(
-        service: IFarraService,
+        backend: HidBackend,
         actionName: String,
         error: Throwable,
         binderDead: Boolean,
@@ -594,11 +640,11 @@ internal class UhidCommandBridge(
         val stillReady = if (binderDead) {
             false
         } else {
-            val readyBeforeRelease = runCatching { service.isUhidReady() }.getOrDefault(false)
+            val readyBeforeRelease = runCatching { backend.isReady() }.getOrDefault(false)
             if (readyBeforeRelease) {
                 runCatching {
-                    service.releaseAll()
-                    service.isUhidReady()
+                    backend.releaseAll()
+                    backend.isReady()
                 }.getOrDefault(false)
             } else {
                 false
@@ -606,18 +652,21 @@ internal class UhidCommandBridge(
         }
         clearPendingMotion()
         synchronized(stateLock) {
-            if (isReleased.get() || activeService.get() !== service || !serviceActiveCheck.get()()) {
+            if (isReleased.get() || activeBackend.get() !== backend || !backendActiveCheck.get()()) {
                 return
             }
             clearButtonHoldsLocked()
             mutableState.update { current ->
-                if (current is ShizukuState.Connected) {
+                val conn = current.connection
+                if (conn is ConnectionState.Connected) {
                     current.copy(
-                        uhid = current.uhid.copy(
-                            uhidReady = stillReady,
-                            uhidError = message,
-                            heldButtonsMask = 0,
-                            lastAction = "$actionName failed: $message",
+                        connection = conn.copy(
+                            uhid = conn.uhid.copy(
+                                uhidReady = stillReady,
+                                uhidError = message,
+                                heldButtonsMask = 0,
+                                lastAction = "$actionName failed: $message",
+                            ),
                         ),
                     )
                 } else {
@@ -627,49 +676,49 @@ internal class UhidCommandBridge(
         }
     }
 
-    private fun sendKeyStroke(service: IFarraService, usageCode: Int, shift: Boolean) {
+    private fun sendKeyStroke(backend: HidBackend, usageCode: Int, shift: Boolean) {
         if (shift) {
-            service.key(HidDescriptors.KEY_LEFT_SHIFT, true)
+            backend.key(HidDescriptors.KEY_LEFT_SHIFT, true)
         }
         try {
-            service.key(usageCode, true)
-            service.key(usageCode, false)
+            backend.key(usageCode, true)
+            backend.key(usageCode, false)
         } finally {
             if (shift) {
-                service.key(HidDescriptors.KEY_LEFT_SHIFT, false)
+                backend.key(HidDescriptors.KEY_LEFT_SHIFT, false)
             }
         }
     }
 
-    private fun cleanupService(service: IFarraService?) {
-        if (service == null) return
-        runCatching { service.releaseAll() }
-        runCatching { service.destroyUhidDevices() }
+    private fun cleanupBackend(backend: HidBackend?) {
+        if (backend == null) return
+        runCatching { backend.releaseAll() }
+        runCatching { backend.destroyDevices() }
     }
 
-    private fun isCurrentService(service: IFarraService, isServiceActive: () -> Boolean): Boolean =
+    private fun isCurrentBackend(backend: HidBackend, isBackendActive: () -> Boolean): Boolean =
         synchronized(stateLock) {
-            !isReleased.get() && activeService.get() === service && isServiceActive()
+            !isReleased.get() && activeBackend.get() === backend && isBackendActive()
         }
 
-    private fun clearIfCurrentService(service: IFarraService, isServiceActive: () -> Boolean): Boolean =
+    private fun clearIfCurrentBackend(backend: HidBackend, isBackendActive: () -> Boolean): Boolean =
         synchronized(stateLock) {
-            if (!isReleased.get() && activeService.get() === service && isServiceActive()) {
+            if (!isReleased.get() && activeBackend.get() === backend && isBackendActive()) {
                 clearPendingMotion()
                 clearButtonHoldsLocked()
-                activeService.set(null)
-                serviceActiveCheck.set { false }
+                activeBackend.set(null)
+                backendActiveCheck.set { false }
                 true
             } else {
                 false
             }
         }
 
-    private fun isCancelled(service: IFarraService, startGeneration: Long): Boolean =
+    private fun isCancelled(backend: HidBackend, startGeneration: Long): Boolean =
         synchronized(stateLock) {
             isReleased.get() ||
-                activeService.get() !== service ||
-                !serviceActiveCheck.get()() ||
+                activeBackend.get() !== backend ||
+                !backendActiveCheck.get()() ||
                 cancelGeneration.get() != startGeneration
         }
 
@@ -683,19 +732,30 @@ internal class UhidCommandBridge(
         false
     }
 
-    private fun updateUhid(service: IFarraService, transform: (UhidUiState) -> UhidUiState) {
+    private fun updateUhid(backend: HidBackend, transform: (UhidUiState) -> UhidUiState) {
         synchronized(stateLock) {
-            if (isReleased.get() || activeService.get() !== service || !serviceActiveCheck.get()()) {
+            if (isReleased.get() || activeBackend.get() !== backend || !backendActiveCheck.get()()) {
                 return
             }
             mutableState.update { current ->
-                if (current is ShizukuState.Connected) {
-                    current.copy(uhid = transform(current.uhid))
+                val conn = current.connection
+                if (conn is ConnectionState.Connected) {
+                    current.copy(connection = conn.copy(uhid = transform(conn.uhid)))
                 } else {
                     current
                 }
             }
         }
+    }
+
+    private fun readyMessage(kind: ActiveBackend): String = when (kind) {
+        ActiveBackend.DIRECT_UINPUT -> "uinput devices ready"
+        ActiveBackend.SHIZUKU -> "UHID devices ready"
+    }
+
+    private fun inactiveMessage(kind: ActiveBackend): String = when (kind) {
+        ActiveBackend.DIRECT_UINPUT -> "uinput devices inactive"
+        ActiveBackend.SHIZUKU -> "UHID devices inactive"
     }
 
     private fun errorMessage(error: Throwable): String =

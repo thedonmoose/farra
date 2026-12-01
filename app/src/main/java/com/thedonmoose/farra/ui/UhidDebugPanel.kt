@@ -97,7 +97,7 @@ private fun UhidDevicesSafetySection(
         else -> "Inactive"
     }
 
-    SectionCard(title = "UHID Devices & Safety") {
+    SectionCard(title = "Virtual HID Devices & Safety") {
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = badgeColor.copy(alpha = 0.14f),
@@ -137,7 +137,7 @@ private fun UhidDevicesSafetySection(
                     .weight(1f)
                     .heightIn(min = 44.dp),
             ) {
-                Text("Create UHID", maxLines = 1)
+                Text("Create HID", maxLines = 1)
             }
             OutlinedButton(
                 onClick = callbacks.onDestroyUhid,
@@ -147,7 +147,7 @@ private fun UhidDevicesSafetySection(
                     .weight(1f)
                     .heightIn(min = 44.dp),
             ) {
-                Text("Destroy UHID", maxLines = 1)
+                Text("Destroy HID", maxLines = 1)
             }
         }
 

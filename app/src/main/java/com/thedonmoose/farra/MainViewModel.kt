@@ -2,57 +2,60 @@ package com.thedonmoose.farra
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import com.thedonmoose.farra.shizuku.ShizukuServiceController
-import com.thedonmoose.farra.shizuku.ShizukuState
+import com.thedonmoose.farra.shizuku.BackendMode
+import com.thedonmoose.farra.shizuku.BackendUiState
+import com.thedonmoose.farra.shizuku.HidBackendController
 import com.thedonmoose.farra.touchpad.TouchpadAction
 import kotlinx.coroutines.flow.StateFlow
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
-    private val shizukuController = ShizukuServiceController(application).apply { start() }
+    private val backendController = HidBackendController(application).apply { start() }
 
-    val state: StateFlow<ShizukuState> = shizukuController.state
+    val state: StateFlow<BackendUiState> = backendController.state
 
-    fun requestPermission() = shizukuController.requestPermission()
+    fun setBackendMode(mode: BackendMode) = backendController.setBackendMode(mode)
 
-    fun connect() = shizukuController.connect()
+    fun requestPermission() = backendController.requestPermission()
 
-    fun disconnect() = shizukuController.disconnect()
+    fun connect() = backendController.connect()
 
-    fun refresh() = shizukuController.refresh()
+    fun disconnect() = backendController.disconnect()
 
-    fun ensureUhidDevices() = shizukuController.ensureUhidDevices()
+    fun refresh() = backendController.refresh()
 
-    fun destroyUhidDevices() = shizukuController.destroyUhidDevices()
+    fun ensureUhidDevices() = backendController.ensureUhidDevices()
 
-    fun moveCursor(dx: Int, dy: Int) = shizukuController.moveCursor(dx, dy)
+    fun destroyUhidDevices() = backendController.destroyUhidDevices()
 
-    fun sweepCursor() = shizukuController.sweepCursor()
+    fun moveCursor(dx: Int, dy: Int) = backendController.moveCursor(dx, dy)
 
-    fun clickButton(buttonMask: Int) = shizukuController.clickButton(buttonMask)
+    fun sweepCursor() = backendController.sweepCursor()
 
-    fun setButtonHeld(buttonMask: Int, down: Boolean) = shizukuController.setButtonHeld(buttonMask, down)
+    fun clickButton(buttonMask: Int) = backendController.clickButton(buttonMask)
 
-    fun setLeftButtonHeld(held: Boolean) = shizukuController.setLeftButtonHeld(held)
+    fun setButtonHeld(buttonMask: Int, down: Boolean) = backendController.setButtonHeld(buttonMask, down)
+
+    fun setLeftButtonHeld(held: Boolean) = backendController.setLeftButtonHeld(held)
 
     fun onTouchpadAction(action: TouchpadAction) {
         when (action) {
-            is TouchpadAction.Move -> shizukuController.dispatchTouchpadMove(action.dx, action.dy)
-            is TouchpadAction.Scroll -> shizukuController.dispatchTouchpadScroll(action.vertical, action.horizontal)
-            is TouchpadAction.TapClick -> shizukuController.tapClick(action.buttonMask)
-            TouchpadAction.DragStart -> shizukuController.setTouchpadDragHeld(true)
-            TouchpadAction.DragEnd -> shizukuController.setTouchpadDragHeld(false)
+            is TouchpadAction.Move -> backendController.dispatchTouchpadMove(action.dx, action.dy)
+            is TouchpadAction.Scroll -> backendController.dispatchTouchpadScroll(action.vertical, action.horizontal)
+            is TouchpadAction.TapClick -> backendController.tapClick(action.buttonMask)
+            TouchpadAction.DragStart -> backendController.setTouchpadDragHeld(true)
+            TouchpadAction.DragEnd -> backendController.setTouchpadDragHeld(false)
         }
     }
 
-    fun scroll(vertical: Int, horizontal: Int) = shizukuController.scroll(vertical, horizontal)
+    fun scroll(vertical: Int, horizontal: Int) = backendController.scroll(vertical, horizontal)
 
-    fun tapKey(usageCode: Int, shift: Boolean = false) = shizukuController.tapKey(usageCode, shift)
+    fun tapKey(usageCode: Int, shift: Boolean = false) = backendController.tapKey(usageCode, shift)
 
-    fun typeText(text: String) = shizukuController.typeText(text)
+    fun typeText(text: String) = backendController.typeText(text)
 
-    fun releaseAll() = shizukuController.releaseAll()
+    fun releaseAll() = backendController.releaseAll()
 
     override fun onCleared() {
-        shizukuController.release()
+        backendController.release()
     }
 }

@@ -34,7 +34,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.thedonmoose.farra.shizuku.ShizukuState
+import com.thedonmoose.farra.shizuku.ActiveBackend
+import com.thedonmoose.farra.shizuku.BackendMode
+import com.thedonmoose.farra.shizuku.BackendUiState
+import com.thedonmoose.farra.shizuku.ConnectionState
 import com.thedonmoose.farra.shizuku.UidIdentity
 
 private val StatusGreen = Color(0xFF4ADE80)
@@ -44,13 +47,16 @@ private val StatusBlue = Color(0xFF60A5FA)
 
 @Composable
 fun StatusScreen(
-    state: ShizukuState,
+    uiState: BackendUiState,
+    onSelectBackendMode: (BackendMode) -> Unit,
     onRequestPermission: () -> Unit,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onRefresh: () -> Unit,
     uhidCallbacks: UhidDebugCallbacks,
 ) {
+    val connection = uiState.connection
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -75,23 +81,29 @@ fun StatusScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "M1 UHID Debug",
+                    text = "Mode: ${uiState.mode.label}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
+            BackendSummaryCard(
+                uiState = uiState,
+                onSelectBackendMode = onSelectBackendMode,
+            )
+
             StatusCard(
-                state = state,
+                mode = uiState.mode,
+                state = connection,
                 onRequestPermission = onRequestPermission,
                 onConnect = onConnect,
                 onDisconnect = onDisconnect,
                 onRefresh = onRefresh,
             )
 
-            if (state is ShizukuState.Connected) {
+            if (connection is ConnectionState.Connected) {
                 UhidDebugPanel(
-                    uhid = state.uhid,
+                    uhid = connection.uhid,
                     callbacks = uhidCallbacks,
                 )
             }
@@ -101,7 +113,8 @@ fun StatusScreen(
 
 @Composable
 private fun StatusCard(
-    state: ShizukuState,
+    mode: BackendMode,
+    state: ConnectionState,
     onRequestPermission: () -> Unit,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
@@ -144,7 +157,7 @@ private fun StatusCard(
                     )
                 }
 
-                if (state is ShizukuState.Connected) {
+                if (state is ConnectionState.Connected) {
                     OutlinedButton(
                         onClick = onDisconnect,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -161,13 +174,13 @@ private fun StatusCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            if (state is ShizukuState.Connected) {
-                val uhidStatusText = when {
+            if (state is ConnectionState.Connected) {
+                val hidStatusText = when {
                     state.uhid.uhidError != null -> "Error (${state.uhid.uhidError})"
                     state.uhid.uhidReady -> "Active"
                     else -> "Inactive"
                 }
-                val uhidStatusColor = when {
+                val hidStatusColor = when {
                     state.uhid.uhidError != null -> StatusRed
                     state.uhid.uhidReady -> StatusGreen
                     else -> StatusAmber
@@ -178,9 +191,19 @@ private fun StatusCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    CompactMetaItem(label = "Identity", value = state.identity.displayName)
+                    CompactMetaItem(label = "Backend", value = state.backend.displayName)
+                    CompactMetaItem(label = "Mode", value = mode.label)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    CompactMetaItem(label = "Identity", value = state.identityDisplayName())
                     CompactMetaItem(label = "UID / PID", value = "${state.uid} / ${state.pid}")
-                    CompactMetaItem(label = "API", value = "v${state.shizukuVersion}")
+                    CompactMetaItem(
+                        label = if (state.shizukuVersion != null) "Shizuku API" else "Transport",
+                        value = state.shizukuVersion?.let { "v$it" } ?: "uinput",
+                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -188,16 +211,16 @@ private fun StatusCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "UHID",
+                        text = "HID",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = uhidStatusText,
+                        text = hidStatusText,
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Medium,
-                        color = uhidStatusColor,
+                        color = hidStatusColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -233,13 +256,13 @@ private fun CompactMetaItem(label: String, value: String) {
 
 @Composable
 private fun StatusActionButton(
-    state: ShizukuState,
+    state: ConnectionState,
     onRequestPermission: () -> Unit,
     onConnect: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     when (state) {
-        is ShizukuState.PermissionRequired -> {
+        is ConnectionState.PermissionRequired -> {
             Button(
                 onClick = onRequestPermission,
                 modifier = Modifier
@@ -250,18 +273,30 @@ private fun StatusActionButton(
             }
         }
 
-        is ShizukuState.Disconnected -> {
+        is ConnectionState.Disconnected -> {
             Button(
                 onClick = onConnect,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp),
             ) {
-                Text("Connect")
+                Text(if (state.backend == ActiveBackend.DIRECT_UINPUT) "Reconnect" else "Connect")
             }
         }
 
-        is ShizukuState.Binding -> {
+        ConnectionState.ProbingDirect -> {
+            Button(
+                onClick = {},
+                enabled = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp),
+            ) {
+                Text("Starting /dev/uinput...")
+            }
+        }
+
+        is ConnectionState.Binding -> {
             Button(
                 onClick = {},
                 enabled = false,
@@ -273,12 +308,13 @@ private fun StatusActionButton(
             }
         }
 
-        is ShizukuState.Connected -> Unit
+        is ConnectionState.Connected -> Unit
 
-        is ShizukuState.NotInstalled,
-        is ShizukuState.WaitingForBinder,
-        is ShizukuState.UnsupportedVersion,
-        is ShizukuState.Error,
+        is ConnectionState.DirectError,
+        is ConnectionState.NotInstalled,
+        is ConnectionState.WaitingForBinder,
+        is ConnectionState.UnsupportedVersion,
+        is ConnectionState.Error,
         -> {
             Button(
                 onClick = onRefresh,
@@ -298,26 +334,38 @@ private data class StatusPresentation(
     val indicatorColor: Color,
 )
 
-private fun ShizukuState.toPresentation(): StatusPresentation = when (this) {
-    ShizukuState.NotInstalled -> StatusPresentation(
+private fun ConnectionState.toPresentation(): StatusPresentation = when (this) {
+    ConnectionState.ProbingDirect -> StatusPresentation(
+        title = "Starting Direct /dev/uinput",
+        summary = "Opening /dev/uinput and creating virtual mouse & keyboard devices...",
+        indicatorColor = StatusBlue,
+    )
+
+    is ConnectionState.DirectError -> StatusPresentation(
+        title = "Direct /dev/uinput unavailable",
+        summary = message,
+        indicatorColor = StatusRed,
+    )
+
+    ConnectionState.NotInstalled -> StatusPresentation(
         title = "Shizuku not installed",
         summary = "Install and start Shizuku to run Farra's shell-privileged UserService.",
         indicatorColor = StatusRed,
     )
 
-    ShizukuState.WaitingForBinder -> StatusPresentation(
+    ConnectionState.WaitingForBinder -> StatusPresentation(
         title = "Waiting for Shizuku",
         summary = "Open Shizuku and make sure its service is running.",
         indicatorColor = StatusAmber,
     )
 
-    is ShizukuState.UnsupportedVersion -> StatusPresentation(
+    is ConnectionState.UnsupportedVersion -> StatusPresentation(
         title = "Shizuku update required",
         summary = "Detected Shizuku API v$version. Farra requires Shizuku v11 or newer.",
         indicatorColor = StatusRed,
     )
 
-    is ShizukuState.PermissionRequired -> StatusPresentation(
+    is ConnectionState.PermissionRequired -> StatusPresentation(
         title = "Permission required",
         summary = if (permanentlyDenied) {
             "Shizuku permission was denied. Enable Farra in Shizuku's authorized apps, then retry."
@@ -327,29 +375,45 @@ private fun ShizukuState.toPresentation(): StatusPresentation = when (this) {
         indicatorColor = StatusAmber,
     )
 
-    ShizukuState.Disconnected -> StatusPresentation(
-        title = "Disconnected",
-        summary = "Shizuku is available. Tap Connect to bind the UserService.",
-        indicatorColor = StatusAmber,
-    )
+    is ConnectionState.Disconnected -> when (backend) {
+        ActiveBackend.DIRECT_UINPUT -> StatusPresentation(
+            title = "Disconnected",
+            summary = "Direct /dev/uinput virtual devices were released. Tap Reconnect or switch backend.",
+            indicatorColor = StatusAmber,
+        )
 
-    ShizukuState.Binding -> StatusPresentation(
+        ActiveBackend.SHIZUKU -> StatusPresentation(
+            title = "Disconnected",
+            summary = "Shizuku is available. Tap Connect to bind the UserService.",
+            indicatorColor = StatusAmber,
+        )
+    }
+
+    ConnectionState.Binding -> StatusPresentation(
         title = "Binding UserService",
         summary = "Starting privileged process over Shizuku AIDL...",
         indicatorColor = StatusBlue,
     )
 
-    is ShizukuState.Connected -> StatusPresentation(
-        title = "Connected",
-        summary = when (identity) {
-            UidIdentity.SHELL -> "UserService bound as shell (UID 2000)."
-            UidIdentity.ROOT -> "UserService bound as root (UID 0)."
-            UidIdentity.OTHER -> "UserService bound as unprivileged UID $uid."
-        },
-        indicatorColor = if (identity.isPrivilegedUid) StatusGreen else StatusAmber,
-    )
+    is ConnectionState.Connected -> when (backend) {
+        ActiveBackend.DIRECT_UINPUT -> StatusPresentation(
+            title = "Connected",
+            summary = "Virtual mouse & keyboard running directly on /dev/uinput.",
+            indicatorColor = StatusGreen,
+        )
 
-    is ShizukuState.Error -> StatusPresentation(
+        ActiveBackend.SHIZUKU -> StatusPresentation(
+            title = "Connected",
+            summary = when (identity) {
+                UidIdentity.SHELL -> "UserService bound as shell (UID 2000)."
+                UidIdentity.ROOT -> "UserService bound as root (UID 0)."
+                UidIdentity.OTHER -> "UserService bound as unprivileged UID $uid."
+            },
+            indicatorColor = if (identity.isPrivilegedUid) StatusGreen else StatusAmber,
+        )
+    }
+
+    is ConnectionState.Error -> StatusPresentation(
         title = "Connection error",
         summary = message,
         indicatorColor = StatusRed,

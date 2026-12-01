@@ -64,7 +64,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.thedonmoose.farra.shizuku.ShizukuState
+import com.thedonmoose.farra.shizuku.BackendMode
+import com.thedonmoose.farra.shizuku.BackendUiState
+import com.thedonmoose.farra.shizuku.ConnectionState
 import com.thedonmoose.farra.touchpad.TouchpadAction
 import com.thedonmoose.farra.touchpad.TouchpadActionListener
 import com.thedonmoose.farra.touchpad.TouchpadSurfaceView
@@ -86,7 +88,9 @@ private class TouchpadViewHolder(var view: TouchpadSurfaceView? = null)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TouchpadScreen(
-    state: ShizukuState.Connected,
+    uiState: BackendUiState,
+    connected: ConnectionState.Connected,
+    onSelectBackendMode: (BackendMode) -> Unit,
     onTouchpadAction: (TouchpadAction) -> Unit,
     onButtonHeld: (buttonMask: Int, down: Boolean) -> Unit,
     onReleaseAll: () -> Unit,
@@ -150,12 +154,12 @@ fun TouchpadScreen(
                     view.actionListener = TouchpadActionListener { action ->
                         currentOnTouchpadAction(action)
                     }
-                    view.isEnabled = state.uhid.uhidReady
+                    view.isEnabled = connected.uhid.uhidReady
                 }
             },
             update = { view ->
                 touchpadHolder.view = view
-                val enabled = state.uhid.uhidReady
+                val enabled = connected.uhid.uhidReady
                 if (view.isEnabled != enabled) {
                     view.isEnabled = enabled
                 }
@@ -180,8 +184,8 @@ fun TouchpadScreen(
                 label = "Left",
                 subtitle = "hold to drag",
                 buttonMask = HidDescriptors.BUTTON_LEFT,
-                heldButtonsMask = state.uhid.heldButtonsMask,
-                enabled = state.uhid.uhidReady,
+                heldButtonsMask = connected.uhid.heldButtonsMask,
+                enabled = connected.uhid.uhidReady,
                 onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_LEFT, down) },
                 modifier = Modifier
                     .weight(1f)
@@ -192,8 +196,8 @@ fun TouchpadScreen(
                 label = "Right",
                 subtitle = null,
                 buttonMask = HidDescriptors.BUTTON_RIGHT,
-                heldButtonsMask = state.uhid.heldButtonsMask,
-                enabled = state.uhid.uhidReady,
+                heldButtonsMask = connected.uhid.heldButtonsMask,
+                enabled = connected.uhid.uhidReady,
                 onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_RIGHT, down) },
                 modifier = Modifier
                     .weight(1f)
@@ -219,9 +223,13 @@ fun TouchpadScreen(
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ConnectionMetadataCard(state = state)
+                ConnectionMetadataCard(
+                    uiState = uiState,
+                    connected = connected,
+                    onSelectBackendMode = onSelectBackendMode,
+                )
                 UhidDebugPanel(
-                    uhid = state.uhid,
+                    uhid = connected.uhid,
                     callbacks = uhidCallbacks,
                 )
             }
@@ -452,7 +460,11 @@ private fun RawMouseButtonPanel(
 }
 
 @Composable
-private fun ConnectionMetadataCard(state: ShizukuState.Connected) {
+private fun ConnectionMetadataCard(
+    uiState: BackendUiState,
+    connected: ConnectionState.Connected,
+    onSelectBackendMode: (BackendMode) -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -460,15 +472,37 @@ private fun ConnectionMetadataCard(state: ShizukuState.Connected) {
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         ),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            MetadataCell(label = "Identity", value = state.identity.displayName)
-            MetadataCell(label = "UID / PID", value = "${state.uid} / ${state.pid}")
-            MetadataCell(label = "API", value = "v${state.shizukuVersion}")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                MetadataCell(label = "Backend", value = connected.backend.displayName)
+                MetadataCell(label = "Mode", value = uiState.mode.label)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                MetadataCell(label = "Identity", value = connected.identityDisplayName())
+                MetadataCell(label = "UID / PID", value = "${connected.uid} / ${connected.pid}")
+                MetadataCell(
+                    label = if (connected.shizukuVersion != null) "API" else "Transport",
+                    value = connected.shizukuVersion?.let { "v$it" } ?: "uinput",
+                )
+            }
+            BackendModeSelector(
+                selectedMode = uiState.mode,
+                onSelectMode = onSelectBackendMode,
+            )
+            uiState.fallbackDiagnostic?.let { diagnostic ->
+                FallbackDiagnosticBanner(diagnostic = diagnostic)
+            }
         }
     }
 }
