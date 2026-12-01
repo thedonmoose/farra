@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.thedonmoose.farra.shizuku.ShizukuServiceController
 import com.thedonmoose.farra.shizuku.ShizukuState
+import com.thedonmoose.farra.touchpad.TouchpadAction
 import kotlinx.coroutines.flow.StateFlow
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -29,7 +30,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clickButton(buttonMask: Int) = shizukuController.clickButton(buttonMask)
 
+    fun setButtonHeld(buttonMask: Int, down: Boolean) = shizukuController.setButtonHeld(buttonMask, down)
+
     fun setLeftButtonHeld(held: Boolean) = shizukuController.setLeftButtonHeld(held)
+
+    fun onTouchpadAction(action: TouchpadAction) {
+        when (action) {
+            is TouchpadAction.Move -> shizukuController.dispatchTouchpadMove(action.dx, action.dy)
+            is TouchpadAction.Scroll -> shizukuController.dispatchTouchpadScroll(action.vertical, action.horizontal)
+            is TouchpadAction.TapClick -> shizukuController.tapClick(action.buttonMask)
+            TouchpadAction.DragStart -> shizukuController.setTouchpadDragHeld(true)
+            TouchpadAction.DragEnd -> shizukuController.setTouchpadDragHeld(false)
+        }
+    }
 
     fun scroll(vertical: Int, horizontal: Int) = shizukuController.scroll(vertical, horizontal)
 

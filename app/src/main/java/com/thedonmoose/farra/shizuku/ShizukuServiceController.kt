@@ -191,7 +191,18 @@ class ShizukuServiceController(
 
     fun clickButton(buttonMask: Int) = uhidBridge.clickButton(buttonMask)
 
+    fun tapClick(buttonMask: Int) = uhidBridge.tapClick(buttonMask)
+
+    fun setButtonHeld(buttonMask: Int, down: Boolean) = uhidBridge.setButtonHeld(buttonMask, down)
+
+    fun setTouchpadDragHeld(held: Boolean) = uhidBridge.setTouchpadDragHeld(held)
+
     fun setLeftButtonHeld(held: Boolean) = uhidBridge.setLeftButtonHeld(held)
+
+    fun dispatchTouchpadMove(dx: Int, dy: Int) = uhidBridge.dispatchTouchpadMove(dx, dy)
+
+    fun dispatchTouchpadScroll(vertical: Int, horizontal: Int) =
+        uhidBridge.dispatchTouchpadScroll(vertical, horizontal)
 
     fun scroll(vertical: Int, horizontal: Int) = uhidBridge.scroll(vertical, horizontal)
 
