@@ -752,6 +752,88 @@ class UhidCommandBridgeTest {
         bridge.release()
     }
 
+    @Test
+    fun clickButtonPreservesHeldSourcesFromOtherInputs() {
+        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val service = FakeFarraService()
+        val bridge = UhidCommandBridge(state, sleeper = {})
+
+        bridge.onConnected(service, shizukuVersion = 13) {}
+        bridge.setTouchpadDragHeld(true)
+        bridge.setButtonHeld(HidDescriptors.BUTTON_RIGHT, true)
+        drain(bridge)
+        service.calls.clear()
+
+        bridge.clickButton(HidDescriptors.BUTTON_LEFT)
+        bridge.clickButton(HidDescriptors.BUTTON_RIGHT)
+        drain(bridge)
+
+        val duringHold = state.value as ShizukuState.Connected
+        assertTrue(duringHold.uhid.heldLeftButton)
+        assertTrue(duringHold.uhid.heldRightButton)
+        assertEquals(
+            HidDescriptors.BUTTON_LEFT or HidDescriptors.BUTTON_RIGHT,
+            duringHold.uhid.heldButtonsMask,
+        )
+        assertEquals("Click Right", duringHold.uhid.lastAction)
+        assertEquals(
+            listOf(
+                "button(1,true)",
+                "button(1,false)",
+                "button(1,true)",
+                "button(2,true)",
+                "button(2,false)",
+                "button(2,true)",
+            ),
+            service.calls,
+        )
+
+        service.calls.clear()
+        bridge.setTouchpadDragHeld(false)
+        bridge.setButtonHeld(HidDescriptors.BUTTON_RIGHT, false)
+        drain(bridge)
+
+        val released = state.value as ShizukuState.Connected
+        assertFalse(released.uhid.heldLeftButton)
+        assertFalse(released.uhid.heldRightButton)
+        assertEquals(0, released.uhid.heldButtonsMask)
+        assertEquals(listOf("button(1,false)", "button(2,false)"), service.calls)
+        bridge.release()
+    }
+
+    @Test
+    fun nonFatalInputFailureReleasesAllWhenUhidStillReady() {
+        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val service = FakeFarraService()
+        val bridge = UhidCommandBridge(state, sleeper = {})
+
+        bridge.onConnected(service, shizukuVersion = 13) {}
+        bridge.setTouchpadDragHeld(true)
+        drain(bridge)
+        service.calls.clear()
+
+        service.failOnMove = IllegalStateException("Transient write failure")
+        bridge.moveCursor(10, 15)
+        drain(bridge)
+
+        val afterFailure = state.value as ShizukuState.Connected
+        assertTrue(afterFailure.uhid.uhidReady)
+        assertFalse(afterFailure.uhid.heldLeftButton)
+        assertEquals(0, afterFailure.uhid.heldButtonsMask)
+        assertEquals("Transient write failure", afterFailure.uhid.uhidError)
+        assertEquals(
+            listOf("move(10,15)", "isUhidReady", "releaseAll", "isUhidReady"),
+            service.calls,
+        )
+
+        service.calls.clear()
+        service.failOnMove = null
+        bridge.setTouchpadDragHeld(false)
+        drain(bridge)
+        assertEquals(emptyList<String>(), service.calls)
+        bridge.release()
+    }
+
     private fun drain(bridge: UhidCommandBridge) {
         val latch = CountDownLatch(1)
         bridge.submit { latch.countDown() }

@@ -252,35 +252,15 @@ internal class UhidCommandBridge(
     }
 
     fun clickButton(buttonMask: Int) {
+        val masked = buttonMask and HidDescriptors.BUTTON_MASK_ALL
+        if (masked == 0) return
         enqueueServiceCall("Click button") { service ->
-            service.button(buttonMask, true)
-            try {
-                sleepQuietly(CLICK_HOLD_DELAY_MS)
-            } finally {
-                service.button(buttonMask, false)
-            }
-            synchronized(stateLock) {
-                if (isReleased.get() || activeService.get() !== service || !serviceActiveCheck.get()()) {
-                    return@enqueueServiceCall
-                }
-                if ((buttonMask and HidDescriptors.BUTTON_LEFT) != 0) {
-                    leftHoldSources = 0
-                }
-                otherHeldButtonsMask = otherHeldButtonsMask and buttonMask.inv()
-                val updatedMask = computeHeldMask(leftHoldSources, otherHeldButtonsMask)
-                mutableState.update { current ->
-                    if (current is ShizukuState.Connected) {
-                        current.copy(
-                            uhid = current.uhid.copy(
-                                uhidError = null,
-                                heldButtonsMask = updatedMask,
-                                lastAction = "Click ${buttonLabel(buttonMask)}",
-                            ),
-                        )
-                    } else {
-                        current
-                    }
-                }
+            performMomentaryClick(service, masked, CLICK_HOLD_DELAY_MS)
+            updateUhid(service) { current ->
+                current.copy(
+                    uhidError = null,
+                    lastAction = "Click ${buttonLabel(masked)}",
+                )
             }
         }
     }
@@ -289,13 +269,27 @@ internal class UhidCommandBridge(
         val masked = buttonMask and HidDescriptors.BUTTON_MASK_ALL
         if (masked == 0) return
         enqueueServiceCall("Tap click") { service ->
-            val stillHeld = synchronized(stateLock) {
-                if (isReleased.get() || activeService.get() !== service || !serviceActiveCheck.get()()) {
-                    return@enqueueServiceCall
-                }
-                computeHeldMask(leftHoldSources, otherHeldButtonsMask) and masked
+            performMomentaryClick(service, masked, holdMillis = 0L)
+        }
+    }
+
+    private fun performMomentaryClick(
+        service: IFarraService,
+        masked: Int,
+        holdMillis: Long,
+    ) {
+        val stillHeld = synchronized(stateLock) {
+            if (isReleased.get() || activeService.get() !== service || !serviceActiveCheck.get()()) {
+                return
             }
-            service.button(masked, true)
+            computeHeldMask(leftHoldSources, otherHeldButtonsMask) and masked
+        }
+        service.button(masked, true)
+        try {
+            if (holdMillis > 0L) {
+                sleepQuietly(holdMillis)
+            }
+        } finally {
             service.button(masked, false)
             if (stillHeld != 0) {
                 service.button(stillHeld, true)
@@ -591,7 +585,15 @@ internal class UhidCommandBridge(
         val stillReady = if (binderDead) {
             false
         } else {
-            runCatching { service.isUhidReady() }.getOrDefault(false)
+            val readyBeforeRelease = runCatching { service.isUhidReady() }.getOrDefault(false)
+            if (readyBeforeRelease) {
+                runCatching {
+                    service.releaseAll()
+                    service.isUhidReady()
+                }.getOrDefault(false)
+            } else {
+                false
+            }
         }
         clearPendingMotion()
         synchronized(stateLock) {
