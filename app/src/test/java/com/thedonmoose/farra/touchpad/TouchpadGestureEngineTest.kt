@@ -14,10 +14,12 @@ class TouchpadGestureEngineTest {
         var cancelCount: Int = 0
             private set
         private var pendingAction: (() -> Unit)? = null
+        private var lastScheduledAction: (() -> Unit)? = null
 
         override fun schedule(delayMs: Long, action: () -> Unit) {
             pendingDelayMs = delayMs
             pendingAction = action
+            lastScheduledAction = action
         }
 
         override fun cancel() {
@@ -31,6 +33,10 @@ class TouchpadGestureEngineTest {
             pendingDelayMs = null
             pendingAction = null
             action()
+        }
+
+        fun fireLastScheduledEvenIfCancelled() {
+            lastScheduledAction?.invoke()
         }
     }
 
@@ -110,21 +116,95 @@ class TouchpadGestureEngineTest {
         val (engine, scheduler, actions) = createEngine()
 
         engine.onFrame(FrameAction.DOWN, listOf(PointerSample(0, 200f, 200f)), 0L)
+        assertEquals(500L, scheduler.pendingDelayMs)
         engine.onFrame(FrameAction.MOVE, listOf(PointerSample(0, 205f, 204f)), 100L)
+        assertEquals(500L, scheduler.pendingDelayMs)
         assertFalse(engine.isDragging)
 
         scheduler.fireScheduled()
         assertTrue(engine.isDragging)
         assertEquals(listOf(TouchpadAction.DragStart), actions)
 
-        engine.onFrame(FrameAction.MOVE, listOf(PointerSample(0, 245f, 204f)), 340L)
+        engine.onFrame(FrameAction.MOVE, listOf(PointerSample(0, 245f, 204f)), 520L)
         assertTrue(actions[1] is TouchpadAction.Move)
         assertTrue((actions[1] as TouchpadAction.Move).dx > 0)
 
-        engine.onFrame(FrameAction.UP, listOf(PointerSample(0, 245f, 204f)), 400L)
+        engine.onFrame(FrameAction.UP, listOf(PointerSample(0, 245f, 204f)), 580L)
         assertFalse(engine.isDragging)
         assertEquals(TouchpadAction.DragEnd, actions.last())
         assertTrue(actions.none { it is TouchpadAction.TapClick })
+    }
+
+    @Test
+    fun longPressCancelledWhenMovingBeyondLongPressSlopWithinTapSlop() {
+        val (engine, scheduler, actions) = createEngine()
+
+        engine.onFrame(FrameAction.DOWN, listOf(PointerSample(0, 100f, 100f)), 0L)
+        assertEquals(500L, scheduler.pendingDelayMs)
+
+        engine.onFrame(FrameAction.MOVE, listOf(PointerSample(0, 112f, 100f)), 250L)
+        assertEquals(null, scheduler.pendingDelayMs)
+        assertTrue(actions.isEmpty())
+
+        engine.onFrame(FrameAction.MOVE, listOf(PointerSample(0, 102f, 100f)), 400L)
+        assertEquals(null, scheduler.pendingDelayMs)
+
+        scheduler.fireScheduled()
+        scheduler.fireLastScheduledEvenIfCancelled()
+        assertFalse(engine.isDragging)
+        assertTrue(actions.none { it is TouchpadAction.DragStart || it is TouchpadAction.DragEnd })
+    }
+
+    @Test
+    fun quickTapDriftingBetweenLongPressSlopAndTapSlopStillFiresLeftClick() {
+        val (engine, scheduler, actions) = createEngine()
+
+        engine.onFrame(FrameAction.DOWN, listOf(PointerSample(0, 100f, 100f)), 1000L)
+        engine.onFrame(FrameAction.MOVE, listOf(PointerSample(0, 115f, 100f)), 1060L)
+        assertEquals(null, scheduler.pendingDelayMs)
+        assertTrue(actions.isEmpty())
+
+        engine.onFrame(FrameAction.UP, listOf(PointerSample(0, 115f, 100f)), 1150L)
+        assertEquals(listOf(TouchpadAction.TapClick(HidDescriptors.BUTTON_LEFT)), actions)
+        assertFalse(engine.isDragging)
+    }
+
+    @Test
+    fun slowCreepingMoveOverLongPressTimeoutTransitionsToSingleMoveWithoutDragStart() {
+        val (engine, scheduler, actions) = createEngine()
+
+        engine.onFrame(FrameAction.DOWN, listOf(PointerSample(0, 100f, 100f)), 0L)
+        engine.onFrame(FrameAction.MOVE, listOf(PointerSample(0, 106f, 100f)), 180L)
+        assertEquals(500L, scheduler.pendingDelayMs)
+
+        engine.onFrame(FrameAction.MOVE, listOf(PointerSample(0, 112f, 100f)), 360L)
+        assertEquals(null, scheduler.pendingDelayMs)
+        assertTrue(actions.isEmpty())
+
+        scheduler.fireLastScheduledEvenIfCancelled()
+        assertFalse(engine.isDragging)
+
+        engine.onFrame(FrameAction.MOVE, listOf(PointerSample(0, 130f, 100f)), 540L)
+        assertFalse(engine.isDragging)
+        assertTrue(actions.none { it is TouchpadAction.DragStart || it is TouchpadAction.DragEnd })
+        assertTrue(actions.single() is TouchpadAction.Move)
+
+        engine.onFrame(FrameAction.UP, listOf(PointerSample(0, 130f, 100f)), 600L)
+        assertFalse(engine.isDragging)
+        assertTrue(actions.none { it is TouchpadAction.DragStart || it is TouchpadAction.DragEnd })
+    }
+
+    @Test
+    fun configFromDensitySplitsLongPressSlopAndSetsFiveHundredMsTimeout() {
+        val defaultConfig = TouchpadConfig()
+        assertEquals(500L, defaultConfig.longPressTimeoutMs)
+        assertTrue(defaultConfig.longPressSlopPx < defaultConfig.tapSlopPx)
+
+        val config = TouchpadConfig.fromDensity(3f)
+        assertEquals(10.5f, config.longPressSlopPx, 1e-5f)
+        assertEquals(30f, config.tapSlopPx, 1e-5f)
+        assertTrue(config.longPressSlopPx < config.tapSlopPx)
+        assertEquals(500L, config.longPressTimeoutMs)
     }
 
     @Test
@@ -151,7 +231,7 @@ class TouchpadGestureEngineTest {
         engine.onFrame(
             FrameAction.POINTER_DOWN,
             listOf(PointerSample(1, 100f, 100f), PointerSample(2, 300f, 300f)),
-            350L,
+            520L,
             actionPointerId = 2,
         )
         assertTrue(engine.isDragging)
@@ -159,14 +239,14 @@ class TouchpadGestureEngineTest {
         engine.onFrame(
             FrameAction.MOVE,
             listOf(PointerSample(1, 150f, 100f), PointerSample(2, 300f, 300f)),
-            370L,
+            540L,
         )
         assertTrue(actions.any { it is TouchpadAction.Move })
 
         engine.onFrame(
             FrameAction.POINTER_UP,
             listOf(PointerSample(1, 150f, 100f), PointerSample(2, 300f, 300f)),
-            390L,
+            560L,
             actionPointerId = 2,
         )
         assertTrue(engine.isDragging)
@@ -187,13 +267,13 @@ class TouchpadGestureEngineTest {
         engine.onFrame(
             FrameAction.POINTER_DOWN,
             listOf(PointerSample(1, 100f, 100f), PointerSample(2, 300f, 300f)),
-            340L,
+            520L,
             actionPointerId = 2,
         )
         engine.onFrame(
             FrameAction.POINTER_UP,
             listOf(PointerSample(1, 100f, 100f), PointerSample(2, 300f, 300f)),
-            360L,
+            540L,
             actionPointerId = 1,
         )
 
@@ -201,7 +281,7 @@ class TouchpadGestureEngineTest {
         assertEquals(1, actions.count { it == TouchpadAction.DragEnd })
 
         actions.clear()
-        engine.onFrame(FrameAction.MOVE, listOf(PointerSample(2, 350f, 300f)), 380L)
+        engine.onFrame(FrameAction.MOVE, listOf(PointerSample(2, 350f, 300f)), 560L)
         assertTrue(actions.single() is TouchpadAction.Move)
         assertFalse(engine.isDragging)
     }
