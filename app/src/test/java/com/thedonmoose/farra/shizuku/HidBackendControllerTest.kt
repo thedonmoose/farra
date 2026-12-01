@@ -246,8 +246,8 @@ class HidBackendControllerTest {
             mutableState = mutableState,
             stateLock = stateLock,
             uhidBridge = bridge,
-            shizukuFactory = { stateFlow, _, _ ->
-                shizuku.attachState(stateFlow)
+            shizukuFactory = { stateFlow, _, lock ->
+                shizuku.attach(stateFlow, lock)
                 shizuku
             },
         )
@@ -261,6 +261,7 @@ class HidBackendControllerTest {
 
     private class FakeShizukuGateway : ShizukuGateway {
         private var stateFlow: MutableStateFlow<BackendUiState>? = null
+        private var stateLock: Any? = null
         var startCalls = 0
         var stopCalls = 0
         var refreshCalls = 0
@@ -268,11 +269,19 @@ class HidBackendControllerTest {
         var disconnectCalls = 0
         var requestPermissionCalls = 0
 
-        fun attachState(flow: MutableStateFlow<BackendUiState>) {
+        fun attach(flow: MutableStateFlow<BackendUiState>, lock: Any) {
             stateFlow = flow
+            stateLock = lock
+        }
+
+        private fun assertStateLockNotHeld() {
+            stateLock?.let { lock ->
+                assertFalse("Shizuku gateway must not be invoked while holding stateLock", Thread.holdsLock(lock))
+            }
         }
 
         override fun start() {
+            assertStateLockNotHeld()
             startCalls++
             stateFlow?.let { flow ->
                 flow.value = flow.value.copy(connection = ConnectionState.WaitingForBinder)
@@ -280,22 +289,27 @@ class HidBackendControllerTest {
         }
 
         override fun stop() {
+            assertStateLockNotHeld()
             stopCalls++
         }
 
         override fun refresh() {
+            assertStateLockNotHeld()
             refreshCalls++
         }
 
         override fun connect() {
+            assertStateLockNotHeld()
             connectCalls++
         }
 
         override fun disconnect() {
+            assertStateLockNotHeld()
             disconnectCalls++
         }
 
         override fun requestPermission() {
+            assertStateLockNotHeld()
             requestPermissionCalls++
         }
     }

@@ -42,6 +42,7 @@ class HidBackendController internal constructor(
 
     val state: StateFlow<BackendUiState> = mutableState.asStateFlow()
 
+    private val shizukuOpLock = Any()
     private val shizuku: ShizukuGateway = shizukuFactory(mutableState, uhidBridge, stateLock)
     private val isStarted = AtomicBoolean(false)
     private var modeGeneration: Long = 0L
@@ -50,43 +51,31 @@ class HidBackendController internal constructor(
     private var shizukuStarted: Boolean = false
 
     fun start() {
-        synchronized(stateLock) {
-            if (!isStarted.compareAndSet(false, true)) return
-            activateModeLocked(BackendMode.AUTO)
+        synchronized(shizukuOpLock) {
+            val action = synchronized(stateLock) {
+                if (!isStarted.compareAndSet(false, true)) return
+                activateModeLocked(BackendMode.AUTO)
+            }
+            action?.invoke()
         }
     }
 
     fun setBackendMode(mode: BackendMode) {
-        synchronized(stateLock) {
-            if (!isStarted.get()) return
-            if (mode == currentMode) return
-            activateModeLocked(mode)
+        synchronized(shizukuOpLock) {
+            val action = synchronized(stateLock) {
+                if (!isStarted.get() || mode == currentMode) return
+                activateModeLocked(mode)
+            }
+            action?.invoke()
         }
     }
 
     fun refresh() {
-        synchronized(stateLock) {
-            if (!isStarted.get()) return
-            when (currentMode) {
-                BackendMode.DIRECT_UINPUT -> {
-                    val gen = ++modeGeneration
-                    teardownDirectLocked()
-                    mutableState.update {
-                        it.copy(
-                            fallbackDiagnostic = null,
-                            connection = ConnectionState.ProbingDirect,
-                        )
-                    }
-                    probeDirect(gen, fallbackToShizuku = false, preferRefreshShizuku = false)
-                }
-
-                BackendMode.SHIZUKU -> shizuku.refresh()
-
-                BackendMode.AUTO -> {
-                    if (shizukuStarted) {
-                        val gen = ++modeGeneration
-                        probeDirect(gen, fallbackToShizuku = true, preferRefreshShizuku = true)
-                    } else {
+        synchronized(shizukuOpLock) {
+            val action: (() -> Unit)? = synchronized(stateLock) {
+                if (!isStarted.get()) return
+                when (currentMode) {
+                    BackendMode.DIRECT_UINPUT -> {
                         val gen = ++modeGeneration
                         teardownDirectLocked()
                         mutableState.update {
@@ -95,79 +84,117 @@ class HidBackendController internal constructor(
                                 connection = ConnectionState.ProbingDirect,
                             )
                         }
-                        probeDirect(gen, fallbackToShizuku = true, preferRefreshShizuku = false)
+                        probeDirect(gen, fallbackToShizuku = false, preferRefreshShizuku = false)
+                        null
+                    }
+
+                    BackendMode.SHIZUKU -> ({ shizuku.refresh() })
+
+                    BackendMode.AUTO -> {
+                        if (shizukuStarted) {
+                            val gen = ++modeGeneration
+                            probeDirect(gen, fallbackToShizuku = true, preferRefreshShizuku = true)
+                        } else {
+                            val gen = ++modeGeneration
+                            teardownDirectLocked()
+                            mutableState.update {
+                                it.copy(
+                                    fallbackDiagnostic = null,
+                                    connection = ConnectionState.ProbingDirect,
+                                )
+                            }
+                            probeDirect(gen, fallbackToShizuku = true, preferRefreshShizuku = false)
+                        }
+                        null
                     }
                 }
             }
+            action?.invoke()
         }
     }
 
     fun connect() {
-        synchronized(stateLock) {
-            if (!isStarted.get()) return
-            when (currentMode) {
-                BackendMode.SHIZUKU -> shizuku.connect()
-                BackendMode.DIRECT_UINPUT -> {
-                    val gen = ++modeGeneration
-                    teardownDirectLocked()
-                    mutableState.update {
-                        it.copy(
-                            fallbackDiagnostic = null,
-                            connection = ConnectionState.ProbingDirect,
-                        )
-                    }
-                    probeDirect(gen, fallbackToShizuku = false, preferRefreshShizuku = false)
-                }
-                BackendMode.AUTO -> {
-                    val conn = mutableState.value.connection
-                    if (shizukuStarted && conn is ConnectionState.Disconnected && conn.backend == ActiveBackend.SHIZUKU) {
-                        shizuku.connect()
-                    } else {
+        synchronized(shizukuOpLock) {
+            val action: (() -> Unit)? = synchronized(stateLock) {
+                if (!isStarted.get()) return
+                when (currentMode) {
+                    BackendMode.SHIZUKU -> ({ shizuku.connect() })
+                    BackendMode.DIRECT_UINPUT -> {
                         val gen = ++modeGeneration
-                        teardownAllLocked()
+                        teardownDirectLocked()
                         mutableState.update {
                             it.copy(
                                 fallbackDiagnostic = null,
                                 connection = ConnectionState.ProbingDirect,
                             )
                         }
-                        probeDirect(gen, fallbackToShizuku = true, preferRefreshShizuku = false)
+                        probeDirect(gen, fallbackToShizuku = false, preferRefreshShizuku = false)
+                        null
+                    }
+                    BackendMode.AUTO -> {
+                        val conn = mutableState.value.connection
+                        if (shizukuStarted && conn is ConnectionState.Disconnected && conn.backend == ActiveBackend.SHIZUKU) {
+                            ({ shizuku.connect() })
+                        } else {
+                            val gen = ++modeGeneration
+                            val stopShizuku = teardownAllLocked()
+                            mutableState.update {
+                                it.copy(
+                                    fallbackDiagnostic = null,
+                                    connection = ConnectionState.ProbingDirect,
+                                )
+                            }
+                            probeDirect(gen, fallbackToShizuku = true, preferRefreshShizuku = false)
+                            if (stopShizuku) ({ shizuku.stop() }) else null
+                        }
                     }
                 }
             }
+            action?.invoke()
         }
     }
 
     fun disconnect() {
-        synchronized(stateLock) {
-            if (!isStarted.get()) return
-            if (shizukuStarted) {
-                shizuku.disconnect()
-            } else {
-                modeGeneration++
-                teardownDirectLocked()
-                mutableState.update {
-                    it.copy(connection = ConnectionState.Disconnected(ActiveBackend.DIRECT_UINPUT))
+        synchronized(shizukuOpLock) {
+            val shouldDisconnectShizuku = synchronized(stateLock) {
+                if (!isStarted.get()) return
+                if (shizukuStarted) {
+                    true
+                } else {
+                    modeGeneration++
+                    teardownDirectLocked()
+                    mutableState.update {
+                        it.copy(connection = ConnectionState.Disconnected(ActiveBackend.DIRECT_UINPUT))
+                    }
+                    false
                 }
+            }
+            if (shouldDisconnectShizuku) {
+                shizuku.disconnect()
             }
         }
     }
 
     fun requestPermission() {
-        synchronized(stateLock) {
-            if (isStarted.get() && shizukuStarted) {
+        synchronized(shizukuOpLock) {
+            val allow = synchronized(stateLock) { isStarted.get() && shizukuStarted }
+            if (allow) {
                 shizuku.requestPermission()
             }
         }
     }
 
     fun release() {
-        synchronized(stateLock) {
-            isStarted.set(false)
-            modeGeneration++
-            activeDirectBackend = null
-            if (shizukuStarted) {
+        synchronized(shizukuOpLock) {
+            val shouldStopShizuku = synchronized(stateLock) {
+                isStarted.set(false)
+                modeGeneration++
+                activeDirectBackend = null
+                val wasStarted = shizukuStarted
                 shizukuStarted = false
+                wasStarted
+            }
+            if (shouldStopShizuku) {
                 shizuku.stop()
             }
         }
@@ -207,12 +234,12 @@ class HidBackendController internal constructor(
 
     fun releaseAll() = uhidBridge.releaseAll()
 
-    private fun activateModeLocked(mode: BackendMode) {
+    private fun activateModeLocked(mode: BackendMode): (() -> Unit)? {
         val gen = ++modeGeneration
         currentMode = mode
-        teardownAllLocked()
+        val stopPreviousShizuku = teardownAllLocked()
 
-        when (mode) {
+        return when (mode) {
             BackendMode.AUTO -> {
                 mutableState.value = BackendUiState(
                     mode = BackendMode.AUTO,
@@ -220,6 +247,7 @@ class HidBackendController internal constructor(
                     connection = ConnectionState.ProbingDirect,
                 )
                 probeDirect(gen, fallbackToShizuku = true, preferRefreshShizuku = false)
+                if (stopPreviousShizuku) ({ shizuku.stop() }) else null
             }
 
             BackendMode.DIRECT_UINPUT -> {
@@ -229,6 +257,7 @@ class HidBackendController internal constructor(
                     connection = ConnectionState.ProbingDirect,
                 )
                 probeDirect(gen, fallbackToShizuku = false, preferRefreshShizuku = false)
+                if (stopPreviousShizuku) ({ shizuku.stop() }) else null
             }
 
             BackendMode.SHIZUKU -> {
@@ -238,17 +267,21 @@ class HidBackendController internal constructor(
                     connection = ConnectionState.WaitingForBinder,
                 )
                 shizukuStarted = true
-                shizuku.start()
+                ({
+                    if (stopPreviousShizuku) {
+                        shizuku.stop()
+                    }
+                    shizuku.start()
+                })
             }
         }
     }
 
-    private fun teardownAllLocked() {
+    private fun teardownAllLocked(): Boolean {
         teardownDirectLocked()
-        if (shizukuStarted) {
-            shizukuStarted = false
-            shizuku.stop()
-        }
+        val wasStarted = shizukuStarted
+        shizukuStarted = false
+        return wasStarted
     }
 
     private fun teardownDirectLocked() {
@@ -303,26 +336,35 @@ class HidBackendController internal constructor(
                 return@submit
             }
 
-            val attached = synchronized(stateLock) {
-                if (!isStarted.get() || modeGeneration != attemptGeneration) {
-                    false
-                } else {
-                    if (shizukuStarted) {
+            val attached = synchronized(shizukuOpLock) {
+                val shouldStopShizuku = synchronized(stateLock) {
+                    if (isStarted.get() && modeGeneration == attemptGeneration && shizukuStarted) {
                         shizukuStarted = false
-                        shizuku.stop()
+                        true
+                    } else {
+                        false
                     }
-                    activeDirectBackend = candidate
-                    uhidBridge.attachReady(
-                        backend = candidate,
-                        backendKind = ActiveBackend.DIRECT_UINPUT,
-                        identity = identity,
-                        isBackendActive = {
-                            isStarted.get() &&
-                                modeGeneration == attemptGeneration &&
-                                activeDirectBackend === candidate
-                        },
-                    )
-                    true
+                }
+                if (shouldStopShizuku) {
+                    shizuku.stop()
+                }
+                synchronized(stateLock) {
+                    if (!isStarted.get() || modeGeneration != attemptGeneration) {
+                        false
+                    } else {
+                        activeDirectBackend = candidate
+                        uhidBridge.attachReady(
+                            backend = candidate,
+                            backendKind = ActiveBackend.DIRECT_UINPUT,
+                            identity = identity,
+                            isBackendActive = {
+                                isStarted.get() &&
+                                    modeGeneration == attemptGeneration &&
+                                    activeDirectBackend === candidate
+                            },
+                        )
+                        true
+                    }
                 }
             }
             if (!attached) {
@@ -337,29 +379,32 @@ class HidBackendController internal constructor(
         fallbackToShizuku: Boolean,
         preferRefreshShizuku: Boolean,
     ) {
-        synchronized(stateLock) {
-            if (!isStarted.get() || modeGeneration != attemptGeneration) {
-                return
-            }
-            if (!fallbackToShizuku) {
-                mutableState.update {
-                    it.copy(
-                        fallbackDiagnostic = null,
-                        connection = ConnectionState.DirectError(reason),
-                    )
+        synchronized(shizukuOpLock) {
+            val action: (() -> Unit)? = synchronized(stateLock) {
+                if (!isStarted.get() || modeGeneration != attemptGeneration) {
+                    return@synchronized null
                 }
-                return
-            }
+                if (!fallbackToShizuku) {
+                    mutableState.update {
+                        it.copy(
+                            fallbackDiagnostic = null,
+                            connection = ConnectionState.DirectError(reason),
+                        )
+                    }
+                    return@synchronized null
+                }
 
-            mutableState.update {
-                it.copy(fallbackDiagnostic = reason)
+                mutableState.update {
+                    it.copy(fallbackDiagnostic = reason)
+                }
+                if (preferRefreshShizuku && shizukuStarted) {
+                    ({ shizuku.refresh() })
+                } else {
+                    shizukuStarted = true
+                    ({ shizuku.start() })
+                }
             }
-            if (preferRefreshShizuku && shizukuStarted) {
-                shizuku.refresh()
-            } else {
-                shizukuStarted = true
-                shizuku.start()
-            }
+            action?.invoke()
         }
     }
 }
