@@ -53,6 +53,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -390,6 +392,17 @@ private fun RawMouseButtonPanel(
             .semantics {
                 role = Role.Button
                 contentDescription = label
+                if (!enabled) {
+                    disabled()
+                } else {
+                    onClick(label = label) {
+                        if (!currentEnabled) return@onClick false
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        currentOnButtonChanged(true)
+                        currentOnButtonChanged(false)
+                        true
+                    }
+                }
             }
             .pointerInput(buttonMask, enabled) {
                 if (!enabled) return@pointerInput
