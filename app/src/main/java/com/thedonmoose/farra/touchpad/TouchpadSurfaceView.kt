@@ -10,6 +10,7 @@ import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.graphics.withClip
 import kotlin.math.roundToInt
 
 class TouchpadSurfaceView @JvmOverloads constructor(
@@ -74,6 +75,11 @@ class TouchpadSurfaceView @JvmOverloads constructor(
     private val exclusionRects = listOf(leftExclusionRect, rightExclusionRect)
 
     private var gridPoints = FloatArray(0)
+
+    private val backgroundPaint = Paint().apply {
+        style = Paint.Style.FILL
+        color = COLOR_SURFACE_BG
+    }
 
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_DOT_GRID
@@ -257,44 +263,46 @@ class TouchpadSurfaceView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        canvas.drawColor(COLOR_SURFACE_BG)
+        canvas.withClip(0f, 0f, w, h) {
+            drawRect(0f, 0f, w, h, backgroundPaint)
 
-        dotPaint.alpha = if (isEnabled) 255 else 96
-        if (gridPoints.isNotEmpty()) {
-            canvas.drawPoints(gridPoints, dotPaint)
-        }
-
-        val guideInset = 10f * density
-        val guideHeight = (h * 0.28f).coerceAtMost(140f * density)
-        val guideTop = (h - guideHeight) * 0.5f
-        val guideBottom = guideTop + guideHeight
-        edgeGuidePaint.alpha = if (isEnabled) 255 else 96
-        canvas.drawLine(guideInset, guideTop, guideInset, guideBottom, edgeGuidePaint)
-        canvas.drawLine(w - guideInset, guideTop, w - guideInset, guideBottom, edgeGuidePaint)
-
-        val dragging = engine.isDragging
-        borderPaint.color = if (dragging) COLOR_DRAG_RING else COLOR_BORDER_IDLE
-        val halfStroke = borderPaint.strokeWidth * 0.5f
-        canvas.drawRect(halfStroke, halfStroke, w - halfStroke, h - halfStroke, borderPaint)
-
-        if (indicatorCount > 0 && isEnabled) {
-            if (dragging) {
-                touchFillPaint.color = COLOR_DRAG_FILL
-                touchRingPaint.color = COLOR_DRAG_RING
-            } else {
-                touchFillPaint.color = COLOR_TOUCH_FILL
-                touchRingPaint.color = COLOR_TOUCH_RING
+            dotPaint.alpha = if (isEnabled) 255 else 96
+            if (gridPoints.isNotEmpty()) {
+                drawPoints(gridPoints, dotPaint)
             }
 
-            val radius = if (dragging) dragRadiusPx else normalRadiusPx
-            for (i in 0 until indicatorCount) {
-                val cx = indicatorX[i]
-                val cy = indicatorY[i]
+            val guideInset = 10f * density
+            val guideHeight = (h * 0.28f).coerceAtMost(140f * density)
+            val guideTop = (h - guideHeight) * 0.5f
+            val guideBottom = guideTop + guideHeight
+            edgeGuidePaint.alpha = if (isEnabled) 255 else 96
+            drawLine(guideInset, guideTop, guideInset, guideBottom, edgeGuidePaint)
+            drawLine(w - guideInset, guideTop, w - guideInset, guideBottom, edgeGuidePaint)
+
+            val dragging = engine.isDragging
+            borderPaint.color = if (dragging) COLOR_DRAG_RING else COLOR_BORDER_IDLE
+            val halfStroke = borderPaint.strokeWidth * 0.5f
+            drawRect(halfStroke, halfStroke, w - halfStroke, h - halfStroke, borderPaint)
+
+            if (indicatorCount > 0 && isEnabled) {
                 if (dragging) {
-                    canvas.drawCircle(cx, cy, dragGlowRadiusPx, dragGlowPaint)
+                    touchFillPaint.color = COLOR_DRAG_FILL
+                    touchRingPaint.color = COLOR_DRAG_RING
+                } else {
+                    touchFillPaint.color = COLOR_TOUCH_FILL
+                    touchRingPaint.color = COLOR_TOUCH_RING
                 }
-                canvas.drawCircle(cx, cy, radius, touchFillPaint)
-                canvas.drawCircle(cx, cy, radius, touchRingPaint)
+
+                val radius = if (dragging) dragRadiusPx else normalRadiusPx
+                for (i in 0 until indicatorCount) {
+                    val cx = indicatorX[i]
+                    val cy = indicatorY[i]
+                    if (dragging) {
+                        drawCircle(cx, cy, dragGlowRadiusPx, dragGlowPaint)
+                    }
+                    drawCircle(cx, cy, radius, touchFillPaint)
+                    drawCircle(cx, cy, radius, touchRingPaint)
+                }
             }
         }
     }
