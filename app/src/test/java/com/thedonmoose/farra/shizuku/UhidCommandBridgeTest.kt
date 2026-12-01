@@ -834,6 +834,71 @@ class UhidCommandBridgeTest {
         bridge.release()
     }
 
+    @Test
+    fun clickButtonSkipsRepressWhenReleaseAllOccursDuringHold() {
+        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val service = FakeFarraService()
+        val sleepEntered = CountDownLatch(1)
+        val allowContinue = CountDownLatch(1)
+        val bridge = UhidCommandBridge(
+            mutableState = state,
+            sleeper = {
+                sleepEntered.countDown()
+                allowContinue.await(2, TimeUnit.SECONDS)
+            },
+        )
+
+        bridge.onConnected(service, shizukuVersion = 13) {}
+        bridge.setTouchpadDragHeld(true)
+        drain(bridge)
+        service.calls.clear()
+
+        bridge.clickButton(HidDescriptors.BUTTON_LEFT)
+        assertTrue(sleepEntered.await(2, TimeUnit.SECONDS))
+        bridge.releaseAll()
+        allowContinue.countDown()
+        drain(bridge)
+
+        assertEquals(
+            listOf("button(1,true)", "button(1,false)", "releaseAll", "isUhidReady"),
+            service.calls,
+        )
+        assertFalse((state.value as ShizukuState.Connected).uhid.heldLeftButton)
+        bridge.release()
+    }
+
+    @Test
+    fun clickButtonSkipsRepressWhenDetachedDuringHold() {
+        val state = MutableStateFlow<ShizukuState>(ShizukuState.Binding)
+        val service = FakeFarraService()
+        val sleepEntered = CountDownLatch(1)
+        val allowContinue = CountDownLatch(1)
+        val bridge = UhidCommandBridge(
+            mutableState = state,
+            sleeper = {
+                sleepEntered.countDown()
+                allowContinue.await(2, TimeUnit.SECONDS)
+            },
+        )
+
+        bridge.onConnected(service, shizukuVersion = 13) {}
+        bridge.setTouchpadDragHeld(true)
+        drain(bridge)
+        service.calls.clear()
+
+        bridge.clickButton(HidDescriptors.BUTTON_LEFT)
+        assertTrue(sleepEntered.await(2, TimeUnit.SECONDS))
+        bridge.detach()
+        allowContinue.countDown()
+        drain(bridge)
+
+        assertEquals(
+            listOf("button(1,true)", "button(1,false)", "releaseAll", "destroyUhidDevices"),
+            service.calls,
+        )
+        bridge.release()
+    }
+
     private fun drain(bridge: UhidCommandBridge) {
         val latch = CountDownLatch(1)
         bridge.submit { latch.countDown() }

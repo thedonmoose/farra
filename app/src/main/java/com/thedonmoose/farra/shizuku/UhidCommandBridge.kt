@@ -278,11 +278,9 @@ internal class UhidCommandBridge(
         masked: Int,
         holdMillis: Long,
     ) {
-        val stillHeld = synchronized(stateLock) {
-            if (isReleased.get() || activeService.get() !== service || !serviceActiveCheck.get()()) {
-                return
-            }
-            computeHeldMask(leftHoldSources, otherHeldButtonsMask) and masked
+        val startGeneration = cancelGeneration.get()
+        if (!isCurrentService(service, serviceActiveCheck.get())) {
+            return
         }
         service.button(masked, true)
         try {
@@ -291,8 +289,19 @@ internal class UhidCommandBridge(
             }
         } finally {
             service.button(masked, false)
-            if (stillHeld != 0) {
-                service.button(stillHeld, true)
+            val repressMask = synchronized(stateLock) {
+                if (isReleased.get() ||
+                    activeService.get() !== service ||
+                    !serviceActiveCheck.get()() ||
+                    cancelGeneration.get() != startGeneration
+                ) {
+                    0
+                } else {
+                    computeHeldMask(leftHoldSources, otherHeldButtonsMask) and masked
+                }
+            }
+            if (repressMask != 0) {
+                service.button(repressMask, true)
             }
         }
     }
