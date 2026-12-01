@@ -1,7 +1,9 @@
 package com.thedonmoose.farra.keyboard
 
 import com.thedonmoose.farra.uhid.HidDescriptors
+import com.thedonmoose.farra.uinput.HidToLinuxKeyMap
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,6 +69,28 @@ class KeyboardLayoutsTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun everyHidKeyInThumbFirstHybridMapsInHidToLinuxKeyMap() {
+        val layout = KeyboardLayouts.THUMB_FIRST_HYBRID
+        val hidKeys = layout.layers.values
+            .flatten()
+            .flatMap { it.keys }
+            .mapNotNull { key ->
+                (key.behavior as? KeyBehavior.HidKey)?.let { key.id to it }
+            }
+
+        assertTrue(hidKeys.isNotEmpty())
+        for ((keyId, behavior) in hidKeys) {
+            val linuxCode = HidToLinuxKeyMap.toLinuxKeyCode(behavior.usageCode)
+            assertNotNull(
+                "Missing HidToLinuxKeyMap entry for $keyId (usage=0x${behavior.usageCode.toString(16)})",
+                linuxCode,
+            )
+            assertTrue("Expected positive Linux keycode for $keyId", linuxCode!! > 0)
+        }
+        assertNotNull(HidToLinuxKeyMap.toLinuxKeyCode(HidDescriptors.KEY_LEFT_SHIFT))
     }
 
     @Test
