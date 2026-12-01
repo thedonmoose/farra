@@ -1,3 +1,15 @@
 .local/
 *.log
 .DS_Store
+
+# Android / Gradle
+local.properties
+.gradle/
+build/
+*/build/
+.idea/
+*.iml
+*.jks
+*.keystore
+captures/
+.cxx/
