@@ -8,23 +8,23 @@ import org.junit.Test
 class UidIdentityTest {
 
     @Test
-    fun shellUidHasUhidPrivilege() {
+    fun shellUidIsPrivileged() {
         val identity = UidIdentity.fromUid(2000)
         assertEquals(UidIdentity.SHELL, identity)
-        assertTrue(identity.hasUhidPrivilege)
+        assertTrue(identity.isPrivilegedUid)
     }
 
     @Test
-    fun rootUidHasUhidPrivilege() {
+    fun rootUidIsPrivileged() {
         val identity = UidIdentity.fromUid(0)
         assertEquals(UidIdentity.ROOT, identity)
-        assertTrue(identity.hasUhidPrivilege)
+        assertTrue(identity.isPrivilegedUid)
     }
 
     @Test
-    fun appUidLacksUhidPrivilege() {
+    fun appUidIsNotPrivileged() {
         val identity = UidIdentity.fromUid(10248)
         assertEquals(UidIdentity.OTHER, identity)
-        assertFalse(identity.hasUhidPrivilege)
+        assertFalse(identity.isPrivilegedUid)
     }
 }

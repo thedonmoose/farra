@@ -2,11 +2,11 @@ package com.thedonmoose.farra.shizuku
 
 enum class UidIdentity(
     val displayName: String,
-    val hasUhidPrivilege: Boolean,
+    val isPrivilegedUid: Boolean,
 ) {
-    ROOT("Root (UID 0)", hasUhidPrivilege = true),
-    SHELL("Shell (UID 2000)", hasUhidPrivilege = true),
-    OTHER("Unprivileged", hasUhidPrivilege = false),
+    ROOT("Root (UID 0)", isPrivilegedUid = true),
+    SHELL("Shell (UID 2000)", isPrivilegedUid = true),
+    OTHER("Unprivileged", isPrivilegedUid = false),
     ;
 
     companion object {

@@ -60,7 +60,7 @@ class ShizukuServiceController(
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             if (binder == null || !binder.pingBinder()) {
-                isBindRequested.set(false)
+                unbindService()
                 mutableState.value = ShizukuState.Error("Received invalid UserService binder")
                 return
             }
@@ -77,12 +77,10 @@ class ShizukuServiceController(
                     shizukuVersion = version,
                 )
             } catch (e: RemoteException) {
-                service = null
-                isBindRequested.set(false)
+                unbindService()
                 mutableState.value = ShizukuState.Error(e.message ?: "AIDL call failed")
             } catch (e: RuntimeException) {
-                service = null
-                isBindRequested.set(false)
+                unbindService()
                 mutableState.value = ShizukuState.Error(e.message ?: "Shizuku IPC failed")
             }
         }

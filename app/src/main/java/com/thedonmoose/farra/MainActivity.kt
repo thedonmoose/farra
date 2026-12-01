@@ -8,8 +8,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.thedonmoose.farra.shizuku.ShizukuServiceController
 import com.thedonmoose.farra.ui.StatusScreen
 
 private val FarraDarkColorScheme = darkColorScheme(
@@ -25,31 +25,25 @@ private val FarraDarkColorScheme = darkColorScheme(
 )
 
 class MainActivity : ComponentActivity() {
-    private lateinit var shizukuController: ShizukuServiceController
+    private lateinit var viewModel: MainViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        shizukuController = ShizukuServiceController(applicationContext)
-        shizukuController.start()
+        viewModel = ViewModelProvider(this)[MainViewModel::class.java]
 
         setContent {
-            val state by shizukuController.state.collectAsStateWithLifecycle()
+            val state by viewModel.state.collectAsStateWithLifecycle()
             MaterialTheme(colorScheme = FarraDarkColorScheme) {
                 StatusScreen(
                     state = state,
-                    onRequestPermission = shizukuController::requestPermission,
-                    onConnect = shizukuController::connect,
-                    onDisconnect = shizukuController::disconnect,
-                    onRefresh = shizukuController::refresh,
+                    onRequestPermission = viewModel::requestPermission,
+                    onConnect = viewModel::connect,
+                    onDisconnect = viewModel::disconnect,
+                    onRefresh = viewModel::refresh,
                 )
             }
         }
-    }
-
-    override fun onDestroy() {
-        shizukuController.close()
-        super.onDestroy()
     }
 }

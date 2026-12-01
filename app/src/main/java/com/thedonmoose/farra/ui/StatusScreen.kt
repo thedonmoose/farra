@@ -132,8 +132,12 @@ private fun StatusCard(state: ShizukuState) {
                 DetailRow(label = "PID", value = state.pid.toString())
                 DetailRow(label = "Shizuku API", value = "v${state.shizukuVersion}")
                 DetailRow(
-                    label = "UHID Privilege",
-                    value = if (state.identity.hasUhidPrivilege) "Confirmed" else "Missing",
+                    label = "UHID Access",
+                    value = if (state.identity.isPrivilegedUid) {
+                        "Expected (UID ${state.uid})"
+                    } else {
+                        "Not expected"
+                    },
                 )
             }
         }
@@ -287,11 +291,11 @@ private fun ShizukuState.toPresentation(): StatusPresentation = when (this) {
     is ShizukuState.Connected -> StatusPresentation(
         title = "Connected",
         summary = when (identity) {
-            UidIdentity.SHELL -> "UserService is running as Android shell (UID 2000)."
-            UidIdentity.ROOT -> "UserService is running as root (UID 0)."
-            UidIdentity.OTHER -> "UserService bound, but UID $uid lacks uhid privileges."
+            UidIdentity.SHELL -> "UserService bound as shell (UID 2000). /dev/uhid is not probed in M0."
+            UidIdentity.ROOT -> "UserService bound as root (UID 0). /dev/uhid is not probed in M0."
+            UidIdentity.OTHER -> "UserService bound as unprivileged UID $uid."
         },
-        indicatorColor = if (identity.hasUhidPrivilege) StatusGreen else StatusAmber,
+        indicatorColor = if (identity.isPrivilegedUid) StatusGreen else StatusAmber,
     )
 
     is ShizukuState.Error -> StatusPresentation(
