@@ -12,7 +12,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thedonmoose.farra.shizuku.ShizukuState
 import com.thedonmoose.farra.ui.StatusScreen
+import com.thedonmoose.farra.ui.TouchpadScreen
 import com.thedonmoose.farra.ui.UhidDebugCallbacks
 
 private val FarraDarkColorScheme = darkColorScheme(
@@ -59,14 +61,26 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             MaterialTheme(colorScheme = FarraDarkColorScheme) {
-                StatusScreen(
-                    state = state,
-                    onRequestPermission = viewModel::requestPermission,
-                    onConnect = viewModel::connect,
-                    onDisconnect = viewModel::disconnect,
-                    onRefresh = viewModel::refresh,
-                    uhidCallbacks = uhidCallbacks,
-                )
+                val currentState = state
+                if (currentState is ShizukuState.Connected && currentState.uhid.uhidReady) {
+                    TouchpadScreen(
+                        state = currentState,
+                        onTouchpadAction = viewModel::onTouchpadAction,
+                        onButtonHeld = viewModel::setButtonHeld,
+                        onReleaseAll = viewModel::releaseAll,
+                        onDisconnect = viewModel::disconnect,
+                        uhidCallbacks = uhidCallbacks,
+                    )
+                } else {
+                    StatusScreen(
+                        state = currentState,
+                        onRequestPermission = viewModel::requestPermission,
+                        onConnect = viewModel::connect,
+                        onDisconnect = viewModel::disconnect,
+                        onRefresh = viewModel::refresh,
+                        uhidCallbacks = uhidCallbacks,
+                    )
+                }
             }
         }
     }

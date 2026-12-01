@@ -1,0 +1,445 @@
+package com.thedonmoose.farra.ui
+
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.thedonmoose.farra.shizuku.ShizukuState
+import com.thedonmoose.farra.touchpad.TouchpadAction
+import com.thedonmoose.farra.touchpad.TouchpadActionListener
+import com.thedonmoose.farra.touchpad.TouchpadSurfaceView
+import com.thedonmoose.farra.uhid.HidDescriptors
+
+private val ScreenBackground = Color(0xFF101217)
+private val TopBarBackground = Color(0xFF161922)
+private val DividerColor = Color(0xFF272D3D)
+private val ButtonIdleBackground = Color(0xFF171B24)
+private val ButtonPressedBackground = Color(0xFF23324D)
+private val ButtonPressedBorder = Color(0xFF38BDF8)
+private val ActiveDotGreen = Color(0xFF4ADE80)
+private val DebugPillBackground = Color(0xFF202636)
+private val DebugPillBorder = Color(0xFF323B52)
+private val SheetBackground = Color(0xFF131720)
+
+private class TouchpadViewHolder(var view: TouchpadSurfaceView? = null)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TouchpadScreen(
+    state: ShizukuState.Connected,
+    onTouchpadAction: (TouchpadAction) -> Unit,
+    onButtonHeld: (buttonMask: Int, down: Boolean) -> Unit,
+    onReleaseAll: () -> Unit,
+    onDisconnect: () -> Unit,
+    uhidCallbacks: UhidDebugCallbacks,
+) {
+    var showDebugSheet by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    val touchpadHolder = remember { TouchpadViewHolder() }
+    val currentOnTouchpadAction by rememberUpdatedState(onTouchpadAction)
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                touchpadHolder.view?.resetInput()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ScreenBackground)
+            .safeDrawingPadding(),
+    ) {
+        TouchpadTopBar(
+            showOverflowMenu = showOverflowMenu,
+            onOpenDebug = {
+                touchpadHolder.view?.resetInput()
+                showDebugSheet = true
+            },
+            onToggleOverflow = { showOverflowMenu = !showOverflowMenu },
+            onDismissOverflow = { showOverflowMenu = false },
+            onReleaseAll = {
+                showOverflowMenu = false
+                touchpadHolder.view?.resetInput()
+                onReleaseAll()
+            },
+            onDisconnect = {
+                showOverflowMenu = false
+                touchpadHolder.view?.resetInput()
+                onDisconnect()
+            },
+        )
+
+        HorizontalDivider(thickness = 1.dp, color = DividerColor)
+
+        AndroidView(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            factory = { context ->
+                TouchpadSurfaceView(context).also { view ->
+                    touchpadHolder.view = view
+                    view.actionListener = TouchpadActionListener { action ->
+                        currentOnTouchpadAction(action)
+                    }
+                    view.isEnabled = state.uhid.uhidReady
+                }
+            },
+            update = { view ->
+                touchpadHolder.view = view
+                val enabled = state.uhid.uhidReady
+                if (view.isEnabled != enabled) {
+                    view.isEnabled = enabled
+                }
+            },
+            onRelease = { view ->
+                view.resetInput()
+                view.actionListener = null
+                if (touchpadHolder.view === view) {
+                    touchpadHolder.view = null
+                }
+            },
+        )
+
+        HorizontalDivider(thickness = 1.dp, color = DividerColor)
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(84.dp),
+        ) {
+            RawMouseButtonPanel(
+                label = "Left",
+                subtitle = "hold to drag",
+                buttonMask = HidDescriptors.BUTTON_LEFT,
+                heldButtonsMask = state.uhid.heldButtonsMask,
+                enabled = state.uhid.uhidReady,
+                onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_LEFT, down) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+            VerticalDivider(thickness = 1.dp, color = DividerColor)
+            RawMouseButtonPanel(
+                label = "Right",
+                subtitle = null,
+                buttonMask = HidDescriptors.BUTTON_RIGHT,
+                heldButtonsMask = state.uhid.heldButtonsMask,
+                enabled = state.uhid.uhidReady,
+                onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_RIGHT, down) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+        }
+    }
+
+    if (showDebugSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showDebugSheet = false },
+            sheetState = sheetState,
+            containerColor = SheetBackground,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ConnectionMetadataCard(state = state)
+                UhidDebugPanel(
+                    uhid = state.uhid,
+                    callbacks = uhidCallbacks,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TouchpadTopBar(
+    showOverflowMenu: Boolean,
+    onOpenDebug: () -> Unit,
+    onToggleOverflow: () -> Unit,
+    onDismissOverflow: () -> Unit,
+    onReleaseAll: () -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .background(TopBarBackground)
+            .padding(start = 14.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(ActiveDotGreen),
+            )
+            Text(
+                text = "Farra",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFF1F5F9),
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = DebugPillBackground,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .border(1.dp, DebugPillBorder, RoundedCornerShape(999.dp))
+                    .clickable(role = Role.Button, onClick = onOpenDebug),
+            ) {
+                Text(
+                    text = "Debug",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFFE2E8F0),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+
+            Box {
+                IconButton(
+                    onClick = onToggleOverflow,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .semantics { contentDescription = "More options" },
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        repeat(3) {
+                            Box(
+                                modifier = Modifier
+                                    .size(3.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFCBD5E1)),
+                            )
+                        }
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = showOverflowMenu,
+                    onDismissRequest = onDismissOverflow,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Release All Inputs") },
+                        onClick = onReleaseAll,
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Disconnect") },
+                        onClick = onDisconnect,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RawMouseButtonPanel(
+    label: String,
+    subtitle: String?,
+    buttonMask: Int,
+    heldButtonsMask: Int,
+    enabled: Boolean,
+    onButtonChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    var localPressed by remember { mutableStateOf(false) }
+    val currentOnButtonChanged by rememberUpdatedState(onButtonChanged)
+    val currentEnabled by rememberUpdatedState(enabled)
+
+    DisposableEffect(buttonMask) {
+        onDispose {
+            if (localPressed) {
+                localPressed = false
+                currentOnButtonChanged(false)
+            }
+        }
+    }
+
+    val isPressed = localPressed || (heldButtonsMask and buttonMask) != 0
+    val backgroundColor = if (isPressed) ButtonPressedBackground else ButtonIdleBackground
+    val titleColor = if (isPressed) Color(0xFF93C5FD) else Color(0xFFE2E8F0)
+
+    Box(
+        modifier = modifier
+            .background(backgroundColor)
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+            }
+            .pointerInput(buttonMask) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    if (!currentEnabled) return@awaitEachGesture
+                    localPressed = true
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    currentOnButtonChanged(true)
+                    try {
+                        waitForUpOrCancellation()
+                    } finally {
+                        if (localPressed) {
+                            localPressed = false
+                            currentOnButtonChanged(false)
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isPressed) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(ButtonPressedBorder),
+            )
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = titleColor,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isPressed) Color(0xFFBAE6FD) else Color(0xFF64748B),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionMetadataCard(state: ShizukuState.Connected) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            MetadataCell(label = "Identity", value = state.identity.displayName)
+            MetadataCell(label = "UID / PID", value = "${state.uid} / ${state.pid}")
+            MetadataCell(label = "API", value = "v${state.shizukuVersion}")
+        }
+    }
+}
+
+@Composable
+private fun MetadataCell(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
