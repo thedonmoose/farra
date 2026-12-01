@@ -6,4 +6,14 @@ interface IFarraService {
     void exit() = 1;
     int getUid() = 2;
     int getPid() = 3;
+
+    String ensureUhidDevices() = 4;
+    void destroyUhidDevices() = 5;
+    boolean isUhidReady() = 6;
+
+    void move(int dx, int dy) = 7;
+    void button(int buttonMask, boolean down) = 8;
+    void scroll(int vertical, int horizontal) = 9;
+    void key(int usageCode, boolean down) = 10;
+    void releaseAll() = 11;
 }
