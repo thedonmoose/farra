@@ -19,7 +19,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refresh() = shizukuController.refresh()
 
+    fun ensureUhidDevices() = shizukuController.ensureUhidDevices()
+
+    fun destroyUhidDevices() = shizukuController.destroyUhidDevices()
+
+    fun moveCursor(dx: Int, dy: Int) = shizukuController.moveCursor(dx, dy)
+
+    fun sweepCursor() = shizukuController.sweepCursor()
+
+    fun clickButton(buttonMask: Int) = shizukuController.clickButton(buttonMask)
+
+    fun setLeftButtonHeld(held: Boolean) = shizukuController.setLeftButtonHeld(held)
+
+    fun scroll(vertical: Int, horizontal: Int) = shizukuController.scroll(vertical, horizontal)
+
+    fun tapKey(usageCode: Int, shift: Boolean = false) = shizukuController.tapKey(usageCode, shift)
+
+    fun typeText(text: String) = shizukuController.typeText(text)
+
+    fun releaseAll() = shizukuController.releaseAll()
+
     override fun onCleared() {
-        shizukuController.close()
+        shizukuController.release()
     }
 }

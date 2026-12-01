@@ -8,9 +8,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thedonmoose.farra.ui.StatusScreen
+import com.thedonmoose.farra.ui.UhidDebugCallbacks
 
 private val FarraDarkColorScheme = darkColorScheme(
     primary = Color(0xFF60A5FA),
@@ -32,6 +35,26 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
+        lifecycle.addObserver(
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                    viewModel.releaseAll()
+                }
+            },
+        )
+
+        val uhidCallbacks = UhidDebugCallbacks(
+            onEnsureUhid = viewModel::ensureUhidDevices,
+            onDestroyUhid = viewModel::destroyUhidDevices,
+            onReleaseAll = viewModel::releaseAll,
+            onMoveCursor = viewModel::moveCursor,
+            onSweepCursor = viewModel::sweepCursor,
+            onClickButton = viewModel::clickButton,
+            onSetLeftButtonHeld = viewModel::setLeftButtonHeld,
+            onScroll = viewModel::scroll,
+            onTapKey = viewModel::tapKey,
+            onTypeText = viewModel::typeText,
+        )
 
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
@@ -42,6 +65,7 @@ class MainActivity : ComponentActivity() {
                     onConnect = viewModel::connect,
                     onDisconnect = viewModel::disconnect,
                     onRefresh = viewModel::refresh,
+                    uhidCallbacks = uhidCallbacks,
                 )
             }
         }

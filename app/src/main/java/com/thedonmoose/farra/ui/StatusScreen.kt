@@ -4,16 +4,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -29,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.shizuku.ShizukuState
 import com.thedonmoose.farra.shizuku.UidIdentity
@@ -45,6 +49,7 @@ fun StatusScreen(
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onRefresh: () -> Unit,
+    uhidCallbacks: UhidDebugCallbacks,
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -54,39 +59,54 @@ fun StatusScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     text = "Farra",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Shizuku UserService Status",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "M1 UHID Debug",
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            StatusCard(state = state)
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            ActionRow(
+            StatusCard(
                 state = state,
                 onRequestPermission = onRequestPermission,
                 onConnect = onConnect,
                 onDisconnect = onDisconnect,
                 onRefresh = onRefresh,
             )
+
+            if (state is ShizukuState.Connected) {
+                UhidDebugPanel(
+                    uhid = state.uhid,
+                    callbacks = uhidCallbacks,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun StatusCard(state: ShizukuState) {
+private fun StatusCard(
+    state: ShizukuState,
+    onRequestPermission: () -> Unit,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onRefresh: () -> Unit,
+) {
     val presentation = state.toPresentation()
 
     Card(
@@ -99,45 +119,95 @@ private fun StatusCard(state: ShizukuState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(presentation.indicatorColor),
-                )
-                Text(
-                    text = presentation.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(presentation.indicatorColor),
+                    )
+                    Text(
+                        text = presentation.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+
+                if (state is ShizukuState.Connected) {
+                    OutlinedButton(
+                        onClick = onDisconnect,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = 34.dp),
+                    ) {
+                        Text("Disconnect", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
 
             Text(
                 text = presentation.summary,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             if (state is ShizukuState.Connected) {
+                val uhidStatusText = when {
+                    state.uhid.uhidError != null -> "Error (${state.uhid.uhidError})"
+                    state.uhid.uhidReady -> "Active"
+                    else -> "Inactive"
+                }
+                val uhidStatusColor = when {
+                    state.uhid.uhidError != null -> StatusRed
+                    state.uhid.uhidReady -> StatusGreen
+                    else -> StatusAmber
+                }
+
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                DetailRow(label = "Identity", value = state.identity.displayName)
-                DetailRow(label = "UID", value = state.uid.toString())
-                DetailRow(label = "PID", value = state.pid.toString())
-                DetailRow(label = "Shizuku API", value = "v${state.shizukuVersion}")
-                DetailRow(
-                    label = "UHID Access",
-                    value = if (state.identity.isPrivilegedUid) {
-                        "Expected (UID ${state.uid})"
-                    } else {
-                        "Not expected"
-                    },
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    CompactMetaItem(label = "Identity", value = state.identity.displayName)
+                    CompactMetaItem(label = "UID / PID", value = "${state.uid} / ${state.pid}")
+                    CompactMetaItem(label = "API", value = "v${state.shizukuVersion}")
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "UHID",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = uhidStatusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
+                        color = uhidStatusColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                StatusActionButton(
+                    state = state,
+                    onRequestPermission = onRequestPermission,
+                    onConnect = onConnect,
+                    onRefresh = onRefresh,
                 )
             }
         }
@@ -145,20 +215,16 @@ private fun StatusCard(state: ShizukuState) {
 }
 
 @Composable
-private fun DetailRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun CompactMetaItem(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Medium,
         )
@@ -166,76 +232,61 @@ private fun DetailRow(label: String, value: String) {
 }
 
 @Composable
-private fun ActionRow(
+private fun StatusActionButton(
     state: ShizukuState,
     onRequestPermission: () -> Unit,
     onConnect: () -> Unit,
-    onDisconnect: () -> Unit,
     onRefresh: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        when (state) {
-            is ShizukuState.PermissionRequired -> {
-                Button(
-                    onClick = onRequestPermission,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                ) {
-                    Text("Grant Shizuku Permission")
-                }
+    when (state) {
+        is ShizukuState.PermissionRequired -> {
+            Button(
+                onClick = onRequestPermission,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp),
+            ) {
+                Text("Grant Shizuku Permission")
             }
+        }
 
-            is ShizukuState.Connected -> {
-                OutlinedButton(
-                    onClick = onDisconnect,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                ) {
-                    Text("Disconnect")
-                }
+        is ShizukuState.Disconnected -> {
+            Button(
+                onClick = onConnect,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp),
+            ) {
+                Text("Connect")
             }
+        }
 
-            is ShizukuState.Disconnected -> {
-                Button(
-                    onClick = onConnect,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                ) {
-                    Text("Connect")
-                }
+        is ShizukuState.Binding -> {
+            Button(
+                onClick = {},
+                enabled = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp),
+            ) {
+                Text("Binding...")
             }
+        }
 
-            is ShizukuState.Binding -> {
-                Button(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                ) {
-                    Text("Binding...")
-                }
-            }
+        is ShizukuState.Connected -> Unit
 
-            is ShizukuState.NotInstalled,
-            is ShizukuState.WaitingForBinder,
-            is ShizukuState.UnsupportedVersion,
-            is ShizukuState.Error,
-            -> {
-                Button(
-                    onClick = onRefresh,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                ) {
-                    Text("Retry")
-                }
+        is ShizukuState.NotInstalled,
+        is ShizukuState.WaitingForBinder,
+        is ShizukuState.UnsupportedVersion,
+        is ShizukuState.Error,
+        -> {
+            Button(
+                onClick = onRefresh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp),
+            ) {
+                Text("Retry")
             }
         }
     }
@@ -291,8 +342,8 @@ private fun ShizukuState.toPresentation(): StatusPresentation = when (this) {
     is ShizukuState.Connected -> StatusPresentation(
         title = "Connected",
         summary = when (identity) {
-            UidIdentity.SHELL -> "UserService bound as shell (UID 2000). /dev/uhid is not probed in M0."
-            UidIdentity.ROOT -> "UserService bound as root (UID 0). /dev/uhid is not probed in M0."
+            UidIdentity.SHELL -> "UserService bound as shell (UID 2000)."
+            UidIdentity.ROOT -> "UserService bound as root (UID 0)."
             UidIdentity.OTHER -> "UserService bound as unprivileged UID $uid."
         },
         indicatorColor = if (identity.isPrivilegedUid) StatusGreen else StatusAmber,
