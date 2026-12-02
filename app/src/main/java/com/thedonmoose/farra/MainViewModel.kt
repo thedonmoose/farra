@@ -2,6 +2,7 @@ package com.thedonmoose.farra
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.thedonmoose.farra.keyboard.KeyboardAction
 import com.thedonmoose.farra.settings.AppSettings
 import com.thedonmoose.farra.settings.SettingsRepository
@@ -10,20 +11,40 @@ import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
 import com.thedonmoose.farra.shizuku.HidBackendController
 import com.thedonmoose.farra.touchpad.TouchpadAction
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
-    private val settingsRepository = SettingsRepository(createSettingsStore(application))
-    private val backendController = HidBackendController(application).apply {
-        start(settingsRepository.settings.value.backendMode)
-    }
+    private val settingsRepository = SettingsRepository(
+        storeProvider = { createSettingsStore(application) },
+        loadOnInit = false,
+    )
+    private val backendController = HidBackendController(application)
+    private val backendStartLock = Any()
+    private var released = false
 
     val state: StateFlow<BackendUiState> = backendController.state
     val settings: StateFlow<AppSettings> = settingsRepository.settings
 
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            settingsRepository.ensureLoaded()
+            synchronized(backendStartLock) {
+                if (!released) {
+                    backendController.start(settingsRepository.settings.value.backendMode)
+                }
+            }
+        }
+    }
+
     fun setBackendMode(mode: BackendMode) {
         val updated = settingsRepository.update { it.copy(backendMode = mode) }
-        backendController.setBackendMode(updated.backendMode)
+        synchronized(backendStartLock) {
+            if (!released) {
+                backendController.setBackendMode(updated.backendMode)
+            }
+        }
     }
 
     fun setPointerSensitivity(pointerSensitivity: Float) {
@@ -48,7 +69,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetSettingsToDefaults() {
         val defaults = settingsRepository.resetToDefaults()
-        backendController.setBackendMode(defaults.backendMode)
+        synchronized(backendStartLock) {
+            if (!released) {
+                backendController.setBackendMode(defaults.backendMode)
+            }
+        }
     }
 
     fun requestPermission() = backendController.requestPermission()
@@ -99,6 +124,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun releaseAll() = backendController.releaseAll()
 
     override fun onCleared() {
-        backendController.release()
+        synchronized(backendStartLock) {
+            released = true
+            backendController.release()
+        }
     }
 }

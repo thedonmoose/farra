@@ -12,10 +12,15 @@ class SettingsRepositoryTest {
         initial: AppSettings = AppSettings(),
     ) : SettingsStore {
         var current: AppSettings = initial
+        var loadCalls: Int = 0
+            private set
         var saveCalls: Int = 0
             private set
 
-        override fun load(): AppSettings = current
+        override fun load(): AppSettings {
+            loadCalls++
+            return current
+        }
 
         override fun save(settings: AppSettings) {
             saveCalls++
@@ -73,5 +78,65 @@ class SettingsRepositoryTest {
 
         repository.resetToDefaults()
         assertEquals(1, store.saveCalls)
+    }
+
+    @Test
+    fun deferredLoadSkipsStoreAccessUntilEnsureLoadedOrUpdate() {
+        var providerCalls = 0
+        val store = FakeSettingsStore(
+            initial = AppSettings(
+                pointerSensitivity = 1.6f,
+                keepScreenOn = true,
+                backendMode = BackendMode.DIRECT_UINPUT,
+            ),
+        )
+        val repository = SettingsRepository(
+            storeProvider = {
+                providerCalls++
+                store
+            },
+            loadOnInit = false,
+        )
+
+        assertEquals(0, providerCalls)
+        assertEquals(0, store.loadCalls)
+        assertEquals(AppSettings(), repository.settings.value)
+
+        val loaded = repository.ensureLoaded()
+        assertEquals(1, providerCalls)
+        assertEquals(1, store.loadCalls)
+        assertEquals(1.6f, loaded.pointerSensitivity, 1e-6f)
+        assertTrue(loaded.keepScreenOn)
+        assertEquals(BackendMode.DIRECT_UINPUT, loaded.backendMode)
+
+        repository.ensureLoaded()
+        assertEquals(1, store.loadCalls)
+    }
+
+    @Test
+    fun updateBeforeEnsureLoadedPreservesPersistedFields() {
+        val store = FakeSettingsStore(
+            initial = AppSettings(
+                pointerSensitivity = 1.8f,
+                keepScreenOn = true,
+                backendMode = BackendMode.SHIZUKU,
+            ),
+        )
+        val repository = SettingsRepository(
+            storeProvider = { store },
+            loadOnInit = false,
+        )
+
+        val updated = repository.update { it.copy(naturalScroll = false) }
+        assertEquals(1.8f, updated.pointerSensitivity, 1e-6f)
+        assertTrue(updated.keepScreenOn)
+        assertEquals(BackendMode.SHIZUKU, updated.backendMode)
+        assertFalse(updated.naturalScroll)
+        assertEquals(1, store.loadCalls)
+        assertEquals(1, store.saveCalls)
+
+        repository.ensureLoaded()
+        assertEquals(1, store.loadCalls)
+        assertFalse(repository.settings.value.naturalScroll)
     }
 }
