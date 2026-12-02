@@ -64,14 +64,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.state.collectAsStateWithLifecycle()
             val connection = uiState.connection
-            val isTouchpadActive = connection is ConnectionState.Connected && connection.uhid.uhidReady
 
             SideEffect {
                 updateNonFocusableFlag(shouldUseNonFocusableWindow(connection))
             }
 
             MaterialTheme(colorScheme = FarraDarkColorScheme) {
-                if (isTouchpadActive) {
+                if (connection is ConnectionState.Connected && connection.uhid.uhidReady) {
                     TouchpadScreen(
                         uiState = uiState,
                         connected = connection,
