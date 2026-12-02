@@ -118,6 +118,7 @@ fun StatusScreen(
             BackendSummaryCard(
                 uiState = uiState,
                 onSelectBackendMode = onSelectBackendMode,
+                enabled = loaded,
             )
 
             StatusCard(

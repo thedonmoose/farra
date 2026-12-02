@@ -105,7 +105,10 @@ fun TouchpadScreen(
     uiState: BackendUiState,
     connected: ConnectionState.Connected,
     settings: AppSettings,
+    loaded: Boolean,
     inputMode: InputMode,
+    showDebugSheet: Boolean,
+    onShowDebugSheetChange: (Boolean) -> Unit,
     onInputModeChange: (InputMode) -> Unit,
     onOpenSettings: () -> Unit,
     onSelectBackendMode: (BackendMode) -> Unit,
@@ -116,7 +119,6 @@ fun TouchpadScreen(
     onDisconnect: () -> Unit,
     uhidCallbacks: UhidDebugCallbacks,
 ) {
-    var showDebugSheet by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     val touchpadHolder = remember { TouchpadViewHolder() }
     val currentOnTouchpadAction by rememberUpdatedState(onTouchpadAction)
@@ -154,6 +156,7 @@ fun TouchpadScreen(
             showOverflowMenu = showOverflowMenu,
             onOpenSettings = {
                 showOverflowMenu = false
+                onShowDebugSheetChange(false)
                 touchpadHolder.view?.resetInput()
                 onReleaseAll()
                 onOpenSettings()
@@ -161,7 +164,7 @@ fun TouchpadScreen(
             onOpenDebug = {
                 showOverflowMenu = false
                 touchpadHolder.view?.resetInput()
-                showDebugSheet = true
+                onShowDebugSheetChange(true)
             },
             onToggleOverflow = {
                 touchpadHolder.view?.resetInput()
@@ -175,6 +178,7 @@ fun TouchpadScreen(
             },
             onDisconnect = {
                 showOverflowMenu = false
+                onShowDebugSheetChange(false)
                 touchpadHolder.view?.resetInput()
                 onDisconnect()
             },
@@ -277,7 +281,7 @@ fun TouchpadScreen(
     if (showDebugSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
-            onDismissRequest = { showDebugSheet = false },
+            onDismissRequest = { onShowDebugSheetChange(false) },
             sheetState = sheetState,
             containerColor = SheetBackground,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -294,6 +298,7 @@ fun TouchpadScreen(
                 ConnectionMetadataCard(
                     uiState = uiState,
                     connected = connected,
+                    loaded = loaded,
                     onSelectBackendMode = onSelectBackendMode,
                 )
                 UhidDebugPanel(
@@ -604,6 +609,7 @@ private fun RawMouseButtonPanel(
 private fun ConnectionMetadataCard(
     uiState: BackendUiState,
     connected: ConnectionState.Connected,
+    loaded: Boolean,
     onSelectBackendMode: (BackendMode) -> Unit,
 ) {
     Card(
@@ -640,6 +646,7 @@ private fun ConnectionMetadataCard(
             BackendModeSelector(
                 selectedMode = uiState.mode,
                 onSelectMode = onSelectBackendMode,
+                enabled = loaded,
             )
             uiState.fallbackDiagnostic?.let { diagnostic ->
                 FallbackDiagnosticBanner(diagnostic = diagnostic)

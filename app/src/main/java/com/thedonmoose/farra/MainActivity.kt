@@ -1,6 +1,8 @@
 package com.thedonmoose.farra
 
+import android.content.res.Configuration
 import android.os.Bundle
+import android.view.Display
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -38,13 +41,23 @@ private val FarraDarkColorScheme = darkColorScheme(
 
 class MainActivity : ComponentActivity() {
     private lateinit var viewModel: MainViewModel
+    private var showSettings by mutableStateOf(false)
+    private var currentDisplayId by mutableIntStateOf(Display.DEFAULT_DISPLAY)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        showSettings = savedInstanceState?.getBoolean(KEY_SHOW_SETTINGS, false) == true
+        currentDisplayId = display?.displayId ?: Display.DEFAULT_DISPLAY
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
-        updateNonFocusableFlag(shouldUseNonFocusableWindow(viewModel.state.value.connection))
+        updateNonFocusableFlag(
+            shouldUseNonFocusableWindow(
+                connection = viewModel.state.value.connection,
+                showSettings = showSettings,
+                displayId = currentDisplayId,
+            ),
+        )
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
@@ -70,11 +83,15 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.state.collectAsStateWithLifecycle()
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val settingsLoaded by viewModel.settingsLoaded.collectAsStateWithLifecycle()
-            var showSettings by rememberSaveable { mutableStateOf(false) }
             var inputMode by rememberSaveable { mutableStateOf(InputMode.PAD) }
+            var showDebugSheet by rememberSaveable { mutableStateOf(false) }
             val connection = uiState.connection
 
-            val nonFocusable = shouldUseNonFocusableWindow(connection, showSettings)
+            val nonFocusable = shouldUseNonFocusableWindow(
+                connection = connection,
+                showSettings = showSettings,
+                displayId = currentDisplayId,
+            )
 
             DisposableEffect(nonFocusable) {
                 updateNonFocusableFlag(nonFocusable)
@@ -114,7 +131,10 @@ class MainActivity : ComponentActivity() {
                             uiState = uiState,
                             connected = connection,
                             settings = settings,
+                            loaded = settingsLoaded,
                             inputMode = inputMode,
+                            showDebugSheet = showDebugSheet,
+                            onShowDebugSheetChange = { showDebugSheet = it },
                             onInputModeChange = { inputMode = it },
                             onOpenSettings = { showSettings = true },
                             onSelectBackendMode = viewModel::setBackendMode,
@@ -122,7 +142,10 @@ class MainActivity : ComponentActivity() {
                             onKeyboardAction = viewModel::onKeyboardAction,
                             onButtonHeld = viewModel::setButtonHeld,
                             onReleaseAll = viewModel::releaseAll,
-                            onDisconnect = viewModel::disconnect,
+                            onDisconnect = {
+                                showDebugSheet = false
+                                viewModel.disconnect()
+                            },
                             uhidCallbacks = uhidCallbacks,
                         )
                     }
@@ -145,6 +168,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_SHOW_SETTINGS, showSettings)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        currentDisplayId = display?.displayId ?: Display.DEFAULT_DISPLAY
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        currentDisplayId = display?.displayId ?: Display.DEFAULT_DISPLAY
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus && ::viewModel.isInitialized) {
@@ -161,13 +199,19 @@ class MainActivity : ComponentActivity() {
             window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         }
     }
+
+    private companion object {
+        const val KEY_SHOW_SETTINGS = "show_settings"
+    }
 }
 
 internal fun shouldUseNonFocusableWindow(
     connection: ConnectionState,
     showSettings: Boolean = false,
+    displayId: Int = Display.DEFAULT_DISPLAY,
 ): Boolean =
-    !showSettings && (
-        connection is ConnectionState.ProbingDirect ||
-            (connection is ConnectionState.Connected && connection.uhid.uhidReady)
-        )
+    displayId != Display.DEFAULT_DISPLAY &&
+        !showSettings && (
+            connection is ConnectionState.ProbingDirect ||
+                (connection is ConnectionState.Connected && connection.uhid.uhidReady)
+            )
