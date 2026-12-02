@@ -364,7 +364,8 @@ private fun ConnectionSettingsCard(
         )
         BackendModeSelector(
             selectedMode = selectedMode,
-            onSelectMode = { if (enabled) onSelectMode(it) },
+            onSelectMode = onSelectMode,
+            enabled = enabled,
         )
     }
 }
