@@ -119,6 +119,70 @@ class WindowFocusabilityTest {
         )
     }
 
+    @Test
+    fun `debug sheet closes on destroy hid or unexpected disconnect`() {
+        val destroyHidState = ConnectionState.Connected(
+            backend = ActiveBackend.DIRECT_UINPUT,
+            uid = 10155,
+            pid = 1000,
+            uhid = UhidUiState(uhidReady = false),
+        )
+
+        assertFalse(
+            shouldKeepDebugSheetOpen(
+                showDebugSheet = true,
+                keepAcrossSwitch = false,
+                connection = destroyHidState,
+            ),
+        )
+        assertFalse(
+            shouldKeepDebugSheetOpen(
+                showDebugSheet = true,
+                keepAcrossSwitch = false,
+                connection = ConnectionState.Disconnected(ActiveBackend.SHIZUKU),
+            ),
+        )
+        assertFalse(
+            shouldKeepDebugSheetOpen(
+                showDebugSheet = true,
+                keepAcrossSwitch = false,
+                connection = ConnectionState.WaitingForBinder,
+            ),
+        )
+    }
+
+    @Test
+    fun `debug sheet stays open across active backend switch`() {
+        assertTrue(
+            shouldKeepDebugSheetOpen(
+                showDebugSheet = true,
+                keepAcrossSwitch = true,
+                connection = ConnectionState.WaitingForBinder,
+            ),
+        )
+        assertTrue(
+            shouldKeepDebugSheetOpen(
+                showDebugSheet = true,
+                keepAcrossSwitch = true,
+                connection = ConnectionState.Binding,
+            ),
+        )
+        assertTrue(
+            shouldKeepDebugSheetOpen(
+                showDebugSheet = true,
+                keepAcrossSwitch = true,
+                connection = ConnectionState.ProbingDirect,
+            ),
+        )
+        assertFalse(
+            shouldKeepDebugSheetOpen(
+                showDebugSheet = true,
+                keepAcrossSwitch = true,
+                connection = ConnectionState.DirectError("denied"),
+            ),
+        )
+    }
+
     private companion object {
         const val SECONDARY_DISPLAY_ID = 4
     }

@@ -1,5 +1,6 @@
 package com.thedonmoose.farra
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.Display
@@ -10,9 +11,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -49,7 +52,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         showSettings = savedInstanceState?.getBoolean(KEY_SHOW_SETTINGS, false) == true
-        currentDisplayId = display?.displayId ?: Display.DEFAULT_DISPLAY
+        refreshCurrentDisplayId()
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
         updateNonFocusableFlag(
             shouldUseNonFocusableWindow(
@@ -85,7 +88,17 @@ class MainActivity : ComponentActivity() {
             val settingsLoaded by viewModel.settingsLoaded.collectAsStateWithLifecycle()
             var inputMode by rememberSaveable { mutableStateOf(InputMode.PAD) }
             var showDebugSheet by rememberSaveable { mutableStateOf(false) }
+            var keepDebugSheetAcrossSwitch by remember { mutableStateOf(false) }
             val connection = uiState.connection
+
+            LaunchedEffect(connection) {
+                if (connection is ConnectionState.Connected && connection.uhid.uhidReady) {
+                    keepDebugSheetAcrossSwitch = false
+                } else if (!shouldKeepDebugSheetOpen(showDebugSheet, keepDebugSheetAcrossSwitch, connection)) {
+                    showDebugSheet = false
+                    keepDebugSheetAcrossSwitch = false
+                }
+            }
 
             val nonFocusable = shouldUseNonFocusableWindow(
                 connection = connection,
@@ -136,14 +149,24 @@ class MainActivity : ComponentActivity() {
                             showDebugSheet = showDebugSheet,
                             onShowDebugSheetChange = { showDebugSheet = it },
                             onInputModeChange = { inputMode = it },
-                            onOpenSettings = { showSettings = true },
-                            onSelectBackendMode = viewModel::setBackendMode,
+                            onOpenSettings = {
+                                showDebugSheet = false
+                                keepDebugSheetAcrossSwitch = false
+                                showSettings = true
+                            },
+                            onSelectBackendMode = { mode ->
+                                if (showDebugSheet && mode != uiState.mode) {
+                                    keepDebugSheetAcrossSwitch = true
+                                }
+                                viewModel.setBackendMode(mode)
+                            },
                             onTouchpadAction = viewModel::onTouchpadAction,
                             onKeyboardAction = viewModel::onKeyboardAction,
                             onButtonHeld = viewModel::setButtonHeld,
                             onReleaseAll = viewModel::releaseAll,
                             onDisconnect = {
                                 showDebugSheet = false
+                                keepDebugSheetAcrossSwitch = false
                                 viewModel.disconnect()
                             },
                             uhidCallbacks = uhidCallbacks,
@@ -154,12 +177,30 @@ class MainActivity : ComponentActivity() {
                         StatusScreen(
                             uiState = uiState,
                             loaded = settingsLoaded,
-                            onSelectBackendMode = viewModel::setBackendMode,
-                            onRequestPermission = viewModel::requestPermission,
-                            onConnect = viewModel::connect,
-                            onDisconnect = viewModel::disconnect,
-                            onRefresh = viewModel::refresh,
-                            onOpenSettings = { showSettings = true },
+                            onSelectBackendMode = { mode ->
+                                keepDebugSheetAcrossSwitch = false
+                                viewModel.setBackendMode(mode)
+                            },
+                            onRequestPermission = {
+                                keepDebugSheetAcrossSwitch = false
+                                viewModel.requestPermission()
+                            },
+                            onConnect = {
+                                keepDebugSheetAcrossSwitch = false
+                                viewModel.connect()
+                            },
+                            onDisconnect = {
+                                keepDebugSheetAcrossSwitch = false
+                                viewModel.disconnect()
+                            },
+                            onRefresh = {
+                                keepDebugSheetAcrossSwitch = false
+                                viewModel.refresh()
+                            },
+                            onOpenSettings = {
+                                keepDebugSheetAcrossSwitch = false
+                                showSettings = true
+                            },
                             uhidCallbacks = uhidCallbacks,
                         )
                     }
@@ -173,13 +214,27 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean(KEY_SHOW_SETTINGS, showSettings)
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshCurrentDisplayId()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        refreshCurrentDisplayId()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        currentDisplayId = display?.displayId ?: Display.DEFAULT_DISPLAY
+        refreshCurrentDisplayId()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        refreshCurrentDisplayId()
+    }
+
+    private fun refreshCurrentDisplayId() {
         currentDisplayId = display?.displayId ?: Display.DEFAULT_DISPLAY
     }
 
@@ -215,3 +270,17 @@ internal fun shouldUseNonFocusableWindow(
             connection is ConnectionState.ProbingDirect ||
                 (connection is ConnectionState.Connected && connection.uhid.uhidReady)
             )
+
+internal fun shouldKeepDebugSheetOpen(
+    showDebugSheet: Boolean,
+    keepAcrossSwitch: Boolean,
+    connection: ConnectionState,
+): Boolean {
+    if (!showDebugSheet) return false
+    if (connection is ConnectionState.Connected && connection.uhid.uhidReady) return true
+    return keepAcrossSwitch && (
+        connection is ConnectionState.ProbingDirect ||
+            connection is ConnectionState.WaitingForBinder ||
+            connection is ConnectionState.Binding
+        )
+}
