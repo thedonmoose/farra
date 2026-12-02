@@ -78,10 +78,7 @@ fun SettingsScreen(
     var scrollSpeedDraft by remember(settings.scrollSpeed, resetGeneration) {
         mutableFloatStateOf(settings.scrollSpeed)
     }
-    val hasChanges = settings.copy(
-        pointerSensitivity = pointerSensitivityDraft,
-        scrollSpeed = scrollSpeedDraft,
-    ) != AppSettings()
+    val hasChanges = settings != AppSettings()
 
     Surface(
         modifier = Modifier.fillMaxSize(),
