@@ -90,13 +90,25 @@ class MainActivity : ComponentActivity() {
             var showDebugSheet by rememberSaveable { mutableStateOf(false) }
             var keepDebugSheetAcrossSwitch by remember { mutableStateOf(false) }
             val connection = uiState.connection
+            val clearDebugSheet = {
+                showDebugSheet = false
+                keepDebugSheetAcrossSwitch = false
+            }
 
-            LaunchedEffect(connection) {
-                if (connection is ConnectionState.Connected && connection.uhid.uhidReady) {
+            LaunchedEffect(connection, showSettings, keepDebugSheetAcrossSwitch) {
+                if (showSettings) {
+                    clearDebugSheet()
+                } else if (connection is ConnectionState.Connected && connection.uhid.uhidReady) {
                     keepDebugSheetAcrossSwitch = false
-                } else if (!shouldKeepDebugSheetOpen(showDebugSheet, keepDebugSheetAcrossSwitch, connection)) {
-                    showDebugSheet = false
-                    keepDebugSheetAcrossSwitch = false
+                } else if (
+                    !shouldKeepDebugSheetOpen(
+                        showDebugSheet = showDebugSheet,
+                        keepAcrossSwitch = keepDebugSheetAcrossSwitch,
+                        showSettings = showSettings,
+                        connection = connection,
+                    )
+                ) {
+                    clearDebugSheet()
                 }
             }
 
@@ -150,8 +162,7 @@ class MainActivity : ComponentActivity() {
                             onShowDebugSheetChange = { showDebugSheet = it },
                             onInputModeChange = { inputMode = it },
                             onOpenSettings = {
-                                showDebugSheet = false
-                                keepDebugSheetAcrossSwitch = false
+                                clearDebugSheet()
                                 showSettings = true
                             },
                             onSelectBackendMode = { mode ->
@@ -165,8 +176,7 @@ class MainActivity : ComponentActivity() {
                             onButtonHeld = viewModel::setButtonHeld,
                             onReleaseAll = viewModel::releaseAll,
                             onDisconnect = {
-                                showDebugSheet = false
-                                keepDebugSheetAcrossSwitch = false
+                                clearDebugSheet()
                                 viewModel.disconnect()
                             },
                             uhidCallbacks = uhidCallbacks,
@@ -178,27 +188,27 @@ class MainActivity : ComponentActivity() {
                             uiState = uiState,
                             loaded = settingsLoaded,
                             onSelectBackendMode = { mode ->
-                                keepDebugSheetAcrossSwitch = false
+                                clearDebugSheet()
                                 viewModel.setBackendMode(mode)
                             },
                             onRequestPermission = {
-                                keepDebugSheetAcrossSwitch = false
+                                clearDebugSheet()
                                 viewModel.requestPermission()
                             },
                             onConnect = {
-                                keepDebugSheetAcrossSwitch = false
+                                clearDebugSheet()
                                 viewModel.connect()
                             },
                             onDisconnect = {
-                                keepDebugSheetAcrossSwitch = false
+                                clearDebugSheet()
                                 viewModel.disconnect()
                             },
                             onRefresh = {
-                                keepDebugSheetAcrossSwitch = false
+                                clearDebugSheet()
                                 viewModel.refresh()
                             },
                             onOpenSettings = {
-                                keepDebugSheetAcrossSwitch = false
+                                clearDebugSheet()
                                 showSettings = true
                             },
                             uhidCallbacks = uhidCallbacks,
@@ -274,9 +284,10 @@ internal fun shouldUseNonFocusableWindow(
 internal fun shouldKeepDebugSheetOpen(
     showDebugSheet: Boolean,
     keepAcrossSwitch: Boolean,
+    showSettings: Boolean = false,
     connection: ConnectionState,
 ): Boolean {
-    if (!showDebugSheet) return false
+    if (!showDebugSheet || showSettings) return false
     if (connection is ConnectionState.Connected && connection.uhid.uhidReady) return true
     return keepAcrossSwitch && (
         connection is ConnectionState.ProbingDirect ||

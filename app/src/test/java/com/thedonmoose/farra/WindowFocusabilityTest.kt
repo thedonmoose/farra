@@ -181,6 +181,27 @@ class WindowFocusabilityTest {
                 connection = ConnectionState.DirectError("denied"),
             ),
         )
+        assertFalse(
+            shouldKeepDebugSheetOpen(
+                showDebugSheet = true,
+                keepAcrossSwitch = true,
+                showSettings = true,
+                connection = ConnectionState.WaitingForBinder,
+            ),
+        )
+        assertFalse(
+            shouldKeepDebugSheetOpen(
+                showDebugSheet = true,
+                keepAcrossSwitch = false,
+                showSettings = true,
+                connection = ConnectionState.Connected(
+                    backend = ActiveBackend.SHIZUKU,
+                    uid = 2000,
+                    pid = 1000,
+                    uhid = UhidUiState(uhidReady = true),
+                ),
+            ),
+        )
     }
 
     private companion object {
