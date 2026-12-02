@@ -116,10 +116,7 @@ class MainActivity : ComponentActivity() {
                             settings = settings,
                             inputMode = inputMode,
                             onInputModeChange = { inputMode = it },
-                            onOpenSettings = {
-                                viewModel.releaseAll()
-                                showSettings = true
-                            },
+                            onOpenSettings = { showSettings = true },
                             onSelectBackendMode = viewModel::setBackendMode,
                             onTouchpadAction = viewModel::onTouchpadAction,
                             onKeyboardAction = viewModel::onKeyboardAction,
