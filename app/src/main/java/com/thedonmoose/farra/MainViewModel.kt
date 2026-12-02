@@ -29,6 +29,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val state: StateFlow<BackendUiState> = backendController.state
     val settings: StateFlow<AppSettings> = settingsRepository.settings
+    val settingsLoaded: StateFlow<Boolean> = settingsRepository.loaded
 
     init {
         settingsExecutor.execute {

@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.state.collectAsStateWithLifecycle()
             val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val settingsLoaded by viewModel.settingsLoaded.collectAsStateWithLifecycle()
             var showSettings by rememberSaveable { mutableStateOf(false) }
             var inputMode by rememberSaveable { mutableStateOf(InputMode.PAD) }
             val connection = uiState.connection
@@ -96,6 +97,7 @@ class MainActivity : ComponentActivity() {
                     showSettings -> {
                         SettingsScreen(
                             settings = settings,
+                            loaded = settingsLoaded,
                             onBack = { showSettings = false },
                             onPointerSensitivityChange = viewModel::setPointerSensitivity,
                             onScrollSpeedChange = viewModel::setScrollSpeed,
@@ -131,6 +133,7 @@ class MainActivity : ComponentActivity() {
                     else -> {
                         StatusScreen(
                             uiState = uiState,
+                            loaded = settingsLoaded,
                             onSelectBackendMode = viewModel::setBackendMode,
                             onRequestPermission = viewModel::requestPermission,
                             onConnect = viewModel::connect,

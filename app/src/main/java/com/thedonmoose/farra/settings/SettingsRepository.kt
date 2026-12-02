@@ -12,8 +12,9 @@ class SettingsRepository(
 
     private val lock = Any()
     private val store: SettingsStore by lazy(LazyThreadSafetyMode.NONE) { storeProvider() }
-    private var loaded = false
+    private var populated = false
     private val mutableSettings = MutableStateFlow(AppSettings())
+    private val mutableLoaded = MutableStateFlow(false)
 
     init {
         if (loadOnInit) {
@@ -22,15 +23,20 @@ class SettingsRepository(
     }
 
     val settings: StateFlow<AppSettings> = mutableSettings.asStateFlow()
+    val loaded: StateFlow<Boolean> = mutableLoaded.asStateFlow()
 
     fun ensureLoaded(): AppSettings = synchronized(lock) {
         loadLocked()
     }
 
     private fun loadLocked(): AppSettings {
-        if (!loaded) {
-            mutableSettings.value = store.load().sanitized()
-            loaded = true
+        if (!populated) {
+            try {
+                mutableSettings.value = store.load().sanitized()
+                populated = true
+            } finally {
+                mutableLoaded.value = true
+            }
         }
         return mutableSettings.value
     }

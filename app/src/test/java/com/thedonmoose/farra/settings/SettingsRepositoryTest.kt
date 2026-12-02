@@ -3,6 +3,7 @@ package com.thedonmoose.farra.settings
 import com.thedonmoose.farra.shizuku.BackendMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,6 +13,7 @@ class SettingsRepositoryTest {
         initial: AppSettings = AppSettings(),
     ) : SettingsStore {
         var current: AppSettings = initial
+        var failLoad: Boolean = false
         var loadCalls: Int = 0
             private set
         var saveCalls: Int = 0
@@ -19,6 +21,7 @@ class SettingsRepositoryTest {
 
         override fun load(): AppSettings {
             loadCalls++
+            if (failLoad) throw IllegalStateException("load failed")
             return current
         }
 
@@ -138,5 +141,34 @@ class SettingsRepositoryTest {
         repository.ensureLoaded()
         assertEquals(1, store.loadCalls)
         assertFalse(repository.settings.value.naturalScroll)
+    }
+
+    @Test
+    fun loadedIsFalseUntilEnsureLoadedWhenLoadOnInitIsDisabled() {
+        val repository = SettingsRepository(storeProvider = { FakeSettingsStore() }, loadOnInit = false)
+        assertFalse(repository.loaded.value)
+
+        repository.ensureLoaded()
+
+        assertTrue(repository.loaded.value)
+    }
+
+    @Test
+    fun loadedIsTrueImmediatelyWhenLoadOnInitIsEnabled() {
+        val repository = SettingsRepository(FakeSettingsStore())
+
+        assertTrue(repository.loaded.value)
+    }
+
+    @Test
+    fun loadedBecomesTrueWithDefaultsWithoutSavingWhenStoreLoadFails() {
+        val store = FakeSettingsStore().apply { failLoad = true }
+        val repository = SettingsRepository(storeProvider = { store }, loadOnInit = false)
+
+        assertThrows(IllegalStateException::class.java) { repository.ensureLoaded() }
+
+        assertTrue(repository.loaded.value)
+        assertEquals(AppSettings(), repository.settings.value)
+        assertEquals(0, store.saveCalls)
     }
 }

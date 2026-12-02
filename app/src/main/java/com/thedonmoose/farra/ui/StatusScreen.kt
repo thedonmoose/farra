@@ -53,6 +53,7 @@ private val SettingsPillBorder = Color(0xFF323B52)
 @Composable
 fun StatusScreen(
     uiState: BackendUiState,
+    loaded: Boolean,
     onSelectBackendMode: (BackendMode) -> Unit,
     onRequestPermission: () -> Unit,
     onConnect: () -> Unit,
@@ -122,6 +123,7 @@ fun StatusScreen(
             StatusCard(
                 mode = uiState.mode,
                 state = connection,
+                actionsEnabled = loaded,
                 onRequestPermission = onRequestPermission,
                 onConnect = onConnect,
                 onDisconnect = onDisconnect,
@@ -142,6 +144,7 @@ fun StatusScreen(
 private fun StatusCard(
     mode: BackendMode,
     state: ConnectionState,
+    actionsEnabled: Boolean,
     onRequestPermission: () -> Unit,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
@@ -255,6 +258,7 @@ private fun StatusCard(
             } else {
                 StatusActionButton(
                     state = state,
+                    enabled = actionsEnabled,
                     onRequestPermission = onRequestPermission,
                     onConnect = onConnect,
                     onRefresh = onRefresh,
@@ -284,6 +288,7 @@ private fun CompactMetaItem(label: String, value: String) {
 @Composable
 private fun StatusActionButton(
     state: ConnectionState,
+    enabled: Boolean,
     onRequestPermission: () -> Unit,
     onConnect: () -> Unit,
     onRefresh: () -> Unit,
@@ -292,6 +297,7 @@ private fun StatusActionButton(
         is ConnectionState.PermissionRequired -> {
             Button(
                 onClick = onRequestPermission,
+                enabled = enabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp),
@@ -303,6 +309,7 @@ private fun StatusActionButton(
         is ConnectionState.Disconnected -> {
             Button(
                 onClick = onConnect,
+                enabled = enabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp),
@@ -345,6 +352,7 @@ private fun StatusActionButton(
         -> {
             Button(
                 onClick = onRefresh,
+                enabled = enabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp),

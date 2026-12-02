@@ -59,6 +59,7 @@ private val PillBorder = Color(0xFF323B52)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    loaded: Boolean,
     onBack: () -> Unit,
     onPointerSensitivityChange: (Float) -> Unit,
     onScrollSpeedChange: (Float) -> Unit,
@@ -92,7 +93,7 @@ fun SettingsScreen(
                 .displayCutoutPadding(),
         ) {
             SettingsTopBar(
-                canReset = hasChanges,
+                canReset = loaded && hasChanges,
                 onBack = onBack,
                 onRequestReset = { showResetDialog = true },
             )
@@ -128,6 +129,7 @@ fun SettingsScreen(
                                     pointerSensitivity = pointerSensitivityDraft,
                                     scrollSpeed = scrollSpeedDraft,
                                     naturalScroll = settings.naturalScroll,
+                                    enabled = loaded,
                                     onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
                                     onPointerSensitivityCommit = {
                                         onPointerSensitivityChange(pointerSensitivityDraft)
@@ -145,11 +147,13 @@ fun SettingsScreen(
                             ) {
                                 FeedbackAndScreenCard(
                                     settings = settings,
+                                    enabled = loaded,
                                     onHapticsEnabledChange = onHapticsEnabledChange,
                                     onKeepScreenOnChange = onKeepScreenOnChange,
                                 )
                                 ConnectionSettingsCard(
                                     selectedMode = settings.backendMode,
+                                    enabled = loaded,
                                     onSelectMode = onBackendModeChange,
                                 )
                             }
@@ -159,6 +163,7 @@ fun SettingsScreen(
                             pointerSensitivity = pointerSensitivityDraft,
                             scrollSpeed = scrollSpeedDraft,
                             naturalScroll = settings.naturalScroll,
+                            enabled = loaded,
                             onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
                             onPointerSensitivityCommit = {
                                 onPointerSensitivityChange(pointerSensitivityDraft)
@@ -171,11 +176,13 @@ fun SettingsScreen(
                         )
                         FeedbackAndScreenCard(
                             settings = settings,
+                            enabled = loaded,
                             onHapticsEnabledChange = onHapticsEnabledChange,
                             onKeepScreenOnChange = onKeepScreenOnChange,
                         )
                         ConnectionSettingsCard(
                             selectedMode = settings.backendMode,
+                            enabled = loaded,
                             onSelectMode = onBackendModeChange,
                         )
                     }
@@ -282,6 +289,7 @@ private fun TouchpadSettingsCard(
     pointerSensitivity: Float,
     scrollSpeed: Float,
     naturalScroll: Boolean,
+    enabled: Boolean,
     onPointerSensitivityDraftChange: (Float) -> Unit,
     onPointerSensitivityCommit: () -> Unit,
     onScrollSpeedDraftChange: (Float) -> Unit,
@@ -295,6 +303,7 @@ private fun TouchpadSettingsCard(
             valueRange = AppSettings.MIN_POINTER_SENSITIVITY..AppSettings.MAX_POINTER_SENSITIVITY,
             onValueChange = onPointerSensitivityDraftChange,
             onValueChangeFinished = onPointerSensitivityCommit,
+            enabled = enabled,
         )
         SettingsSliderRow(
             label = "Scroll Speed",
@@ -302,6 +311,7 @@ private fun TouchpadSettingsCard(
             valueRange = AppSettings.MIN_SCROLL_SPEED..AppSettings.MAX_SCROLL_SPEED,
             onValueChange = onScrollSpeedDraftChange,
             onValueChangeFinished = onScrollSpeedCommit,
+            enabled = enabled,
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         SettingsSwitchRow(
@@ -309,6 +319,7 @@ private fun TouchpadSettingsCard(
             subtitle = "Content follows two-finger movement direction",
             checked = naturalScroll,
             onCheckedChange = onNaturalScrollChange,
+            enabled = enabled,
         )
     }
 }
@@ -316,6 +327,7 @@ private fun TouchpadSettingsCard(
 @Composable
 private fun FeedbackAndScreenCard(
     settings: AppSettings,
+    enabled: Boolean,
     onHapticsEnabledChange: (Boolean) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
 ) {
@@ -325,6 +337,7 @@ private fun FeedbackAndScreenCard(
             subtitle = "Touchpad taps, clicks, and key presses",
             checked = settings.hapticsEnabled,
             onCheckedChange = onHapticsEnabledChange,
+            enabled = enabled,
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         SettingsSwitchRow(
@@ -332,6 +345,7 @@ private fun FeedbackAndScreenCard(
             subtitle = "Prevent display sleep while Farra is open",
             checked = settings.keepScreenOn,
             onCheckedChange = onKeepScreenOnChange,
+            enabled = enabled,
         )
     }
 }
@@ -339,6 +353,7 @@ private fun FeedbackAndScreenCard(
 @Composable
 private fun ConnectionSettingsCard(
     selectedMode: BackendMode,
+    enabled: Boolean,
     onSelectMode: (BackendMode) -> Unit,
 ) {
     SettingsSectionCard(title = "Connection") {
@@ -349,7 +364,7 @@ private fun ConnectionSettingsCard(
         )
         BackendModeSelector(
             selectedMode = selectedMode,
-            onSelectMode = onSelectMode,
+            onSelectMode = { if (enabled) onSelectMode(it) },
         )
     }
 }
@@ -390,6 +405,7 @@ private fun SettingsSliderRow(
     valueRange: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
+    enabled: Boolean,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
@@ -415,6 +431,7 @@ private fun SettingsSliderRow(
             onValueChange = onValueChange,
             onValueChangeFinished = onValueChangeFinished,
             valueRange = valueRange,
+            enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -426,6 +443,7 @@ private fun SettingsSwitchRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean,
 ) {
     Row(
         modifier = Modifier
@@ -433,6 +451,7 @@ private fun SettingsSwitchRow(
             .clip(RoundedCornerShape(10.dp))
             .toggleable(
                 value = checked,
+                enabled = enabled,
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             )
@@ -460,6 +479,7 @@ private fun SettingsSwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = null,
+            enabled = enabled,
         )
     }
 }
