@@ -1,0 +1,45 @@
+package com.thedonmoose.farra.settings
+
+import android.content.Context
+import android.content.SharedPreferences
+
+private const val SETTINGS_PREFS_NAME = "farra_settings"
+
+class SharedPreferencesKeyValueStore(
+    private val prefs: SharedPreferences,
+) : KeyValueStore {
+    override fun getFloat(key: String, defaultValue: Float): Float =
+        prefs.getFloat(key, defaultValue)
+
+    override fun getBoolean(key: String, defaultValue: Boolean): Boolean =
+        prefs.getBoolean(key, defaultValue)
+
+    override fun getString(key: String, defaultValue: String?): String? =
+        prefs.getString(key, defaultValue)
+
+    override fun edit(block: KeyValueEditor.() -> Unit) {
+        prefs.edit().apply {
+            val editor = object : KeyValueEditor {
+                override fun putFloat(key: String, value: Float) {
+                    this@apply.putFloat(key, value)
+                }
+
+                override fun putBoolean(key: String, value: Boolean) {
+                    this@apply.putBoolean(key, value)
+                }
+
+                override fun putString(key: String, value: String) {
+                    this@apply.putString(key, value)
+                }
+            }
+            editor.block()
+        }.apply()
+    }
+}
+
+fun createSettingsStore(context: Context): SettingsStore =
+    KeyValueSettingsStore(
+        SharedPreferencesKeyValueStore(
+            context.applicationContext.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE),
+        ),
+    )

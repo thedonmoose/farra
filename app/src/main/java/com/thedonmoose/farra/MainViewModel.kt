@@ -3,6 +3,9 @@ package com.thedonmoose.farra
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.thedonmoose.farra.keyboard.KeyboardAction
+import com.thedonmoose.farra.settings.AppSettings
+import com.thedonmoose.farra.settings.SettingsRepository
+import com.thedonmoose.farra.settings.createSettingsStore
 import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
 import com.thedonmoose.farra.shizuku.HidBackendController
@@ -10,11 +13,43 @@ import com.thedonmoose.farra.touchpad.TouchpadAction
 import kotlinx.coroutines.flow.StateFlow
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
-    private val backendController = HidBackendController(application).apply { start() }
+    private val settingsRepository = SettingsRepository(createSettingsStore(application))
+    private val backendController = HidBackendController(application).apply {
+        start(settingsRepository.settings.value.backendMode)
+    }
 
     val state: StateFlow<BackendUiState> = backendController.state
+    val settings: StateFlow<AppSettings> = settingsRepository.settings
 
-    fun setBackendMode(mode: BackendMode) = backendController.setBackendMode(mode)
+    fun setBackendMode(mode: BackendMode) {
+        val updated = settingsRepository.update { it.copy(backendMode = mode) }
+        backendController.setBackendMode(updated.backendMode)
+    }
+
+    fun setPointerSensitivity(pointerSensitivity: Float) {
+        settingsRepository.update { it.copy(pointerSensitivity = pointerSensitivity) }
+    }
+
+    fun setScrollSpeed(scrollSpeed: Float) {
+        settingsRepository.update { it.copy(scrollSpeed = scrollSpeed) }
+    }
+
+    fun setNaturalScroll(naturalScroll: Boolean) {
+        settingsRepository.update { it.copy(naturalScroll = naturalScroll) }
+    }
+
+    fun setHapticsEnabled(hapticsEnabled: Boolean) {
+        settingsRepository.update { it.copy(hapticsEnabled = hapticsEnabled) }
+    }
+
+    fun setKeepScreenOn(keepScreenOn: Boolean) {
+        settingsRepository.update { it.copy(keepScreenOn = keepScreenOn) }
+    }
+
+    fun resetSettingsToDefaults() {
+        val defaults = settingsRepository.resetToDefaults()
+        backendController.setBackendMode(defaults.backendMode)
+    }
 
     fun requestPermission() = backendController.requestPermission()
 

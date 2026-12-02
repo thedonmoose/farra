@@ -44,7 +44,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.thedonmoose.farra.keyboard.KeyboardAction
+import com.thedonmoose.farra.settings.AppSettings
 import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
 import com.thedonmoose.farra.shizuku.ConnectionState
@@ -93,8 +93,8 @@ private val ButtonIdleBackground = Color(0xFF171B24)
 private val ButtonPressedBackground = Color(0xFF23324D)
 private val ButtonPressedBorder = Color(0xFF38BDF8)
 private val ActiveDotGreen = Color(0xFF4ADE80)
-private val DebugPillBackground = Color(0xFF202636)
-private val DebugPillBorder = Color(0xFF323B52)
+private val TopBarPillBackground = Color(0xFF202636)
+private val TopBarPillBorder = Color(0xFF323B52)
 private val SheetBackground = Color(0xFF131720)
 
 private class TouchpadViewHolder(var view: TouchpadSurfaceView? = null)
@@ -104,6 +104,10 @@ private class TouchpadViewHolder(var view: TouchpadSurfaceView? = null)
 fun TouchpadScreen(
     uiState: BackendUiState,
     connected: ConnectionState.Connected,
+    settings: AppSettings,
+    inputMode: InputMode,
+    onInputModeChange: (InputMode) -> Unit,
+    onOpenSettings: () -> Unit,
     onSelectBackendMode: (BackendMode) -> Unit,
     onTouchpadAction: (TouchpadAction) -> Unit,
     onKeyboardAction: (KeyboardAction) -> Unit,
@@ -112,7 +116,6 @@ fun TouchpadScreen(
     onDisconnect: () -> Unit,
     uhidCallbacks: UhidDebugCallbacks,
 ) {
-    var inputMode by rememberSaveable { mutableStateOf(InputMode.PAD) }
     var showDebugSheet by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     val touchpadHolder = remember { TouchpadViewHolder() }
@@ -145,11 +148,18 @@ fun TouchpadScreen(
                 if (nextMode != inputMode) {
                     touchpadHolder.view?.resetInput()
                     onReleaseAll()
-                    inputMode = nextMode
+                    onInputModeChange(nextMode)
                 }
             },
             showOverflowMenu = showOverflowMenu,
+            onOpenSettings = {
+                showOverflowMenu = false
+                touchpadHolder.view?.resetInput()
+                onReleaseAll()
+                onOpenSettings()
+            },
             onOpenDebug = {
+                showOverflowMenu = false
                 touchpadHolder.view?.resetInput()
                 showDebugSheet = true
             },
@@ -183,11 +193,23 @@ fun TouchpadScreen(
                     view.actionListener = TouchpadActionListener { action ->
                         currentOnTouchpadAction(action)
                     }
+                    view.updateSettings(
+                        pointerBaseSensitivity = settings.pointerSensitivity,
+                        scrollSpeed = settings.scrollSpeed,
+                        naturalScroll = settings.naturalScroll,
+                        hapticsEnabled = settings.hapticsEnabled,
+                    )
                     view.isEnabled = inputEnabled
                 }
             },
             update = { view ->
                 touchpadHolder.view = view
+                view.updateSettings(
+                    pointerBaseSensitivity = settings.pointerSensitivity,
+                    scrollSpeed = settings.scrollSpeed,
+                    naturalScroll = settings.naturalScroll,
+                    hapticsEnabled = settings.hapticsEnabled,
+                )
                 if (view.isEnabled != inputEnabled) {
                     view.isEnabled = inputEnabled
                 }
@@ -216,6 +238,7 @@ fun TouchpadScreen(
                         buttonMask = HidDescriptors.BUTTON_LEFT,
                         heldButtonsMask = connected.uhid.heldButtonsMask,
                         enabled = inputEnabled,
+                        hapticsEnabled = settings.hapticsEnabled,
                         onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_LEFT, down) },
                         modifier = Modifier
                             .weight(1f)
@@ -228,6 +251,7 @@ fun TouchpadScreen(
                         buttonMask = HidDescriptors.BUTTON_RIGHT,
                         heldButtonsMask = connected.uhid.heldButtonsMask,
                         enabled = inputEnabled,
+                        hapticsEnabled = settings.hapticsEnabled,
                         onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_RIGHT, down) },
                         modifier = Modifier
                             .weight(1f)
@@ -244,6 +268,7 @@ fun TouchpadScreen(
                     modifier = Modifier
                         .weight(0.58f)
                         .fillMaxWidth(),
+                    hapticsEnabled = settings.hapticsEnabled,
                 )
             }
         }
@@ -285,6 +310,7 @@ private fun TouchpadTopBar(
     inputMode: InputMode,
     onSelectMode: (InputMode) -> Unit,
     showOverflowMenu: Boolean,
+    onOpenSettings: () -> Unit,
     onOpenDebug: () -> Unit,
     onToggleOverflow: () -> Unit,
     onDismissOverflow: () -> Unit,
@@ -330,14 +356,14 @@ private fun TouchpadTopBar(
         ) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = DebugPillBackground,
+                color = TopBarPillBackground,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .border(1.dp, DebugPillBorder, RoundedCornerShape(999.dp))
-                    .clickable(role = Role.Button, onClick = onOpenDebug),
+                    .border(1.dp, TopBarPillBorder, RoundedCornerShape(999.dp))
+                    .clickable(role = Role.Button, onClick = onOpenSettings),
             ) {
                 Text(
-                    text = "Debug",
+                    text = "Settings",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
                     color = Color(0xFFE2E8F0),
@@ -372,6 +398,10 @@ private fun TouchpadTopBar(
                     onDismissRequest = onDismissOverflow,
                     properties = PopupProperties(focusable = false),
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("Debug Panel") },
+                        onClick = onOpenDebug,
+                    )
                     DropdownMenuItem(
                         text = { Text("Release All Inputs") },
                         onClick = onReleaseAll,
@@ -446,6 +476,7 @@ private fun RawMouseButtonPanel(
     buttonMask: Int,
     heldButtonsMask: Int,
     enabled: Boolean,
+    hapticsEnabled: Boolean,
     onButtonChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -454,6 +485,7 @@ private fun RawMouseButtonPanel(
     var localPressed by remember { mutableStateOf(false) }
     val currentOnButtonChanged by rememberUpdatedState(onButtonChanged)
     val currentEnabled by rememberUpdatedState(enabled)
+    val currentHapticsEnabled by rememberUpdatedState(hapticsEnabled)
 
     fun releaseLocalPress() {
         if (localPressed) {
@@ -510,7 +542,9 @@ private fun RawMouseButtonPanel(
                 } else {
                     onClick(label = label) {
                         if (!currentEnabled) return@onClick false
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        if (currentHapticsEnabled) {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
                         currentOnButtonChanged(true)
                         currentOnButtonChanged(false)
                         true
@@ -523,7 +557,9 @@ private fun RawMouseButtonPanel(
                     awaitFirstDown(requireUnconsumed = false)
                     if (!currentEnabled) return@awaitEachGesture
                     localPressed = true
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    if (currentHapticsEnabled) {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
                     currentOnButtonChanged(true)
                     try {
                         waitForUpOrCancellation()

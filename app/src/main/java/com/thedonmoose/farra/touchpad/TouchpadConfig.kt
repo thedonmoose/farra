@@ -29,13 +29,15 @@ data class TouchpadConfig(
             density: Float,
             naturalScroll: Boolean = true,
             pointerBaseSensitivity: Float = 1.15f,
+            scrollSpeed: Float = 1.0f,
         ): TouchpadConfig {
             val safeDensity = if (density.isFinite() && density > 0f) density else 1f
+            val safeScrollSpeed = if (scrollSpeed.isFinite() && scrollSpeed > 0f) scrollSpeed else 1f
             return TouchpadConfig(
                 pointerBaseSensitivity = pointerBaseSensitivity,
                 accelLowVelocityPxPerSec = ACCEL_LOW_VELOCITY_DP_PER_SEC * safeDensity,
                 accelHighVelocityPxPerSec = ACCEL_HIGH_VELOCITY_DP_PER_SEC * safeDensity,
-                scrollStepPx = SCROLL_STEP_DP * safeDensity,
+                scrollStepPx = (SCROLL_STEP_DP / safeScrollSpeed) * safeDensity,
                 naturalScroll = naturalScroll,
                 tapSlopPx = TAP_SLOP_DP * safeDensity,
                 longPressSlopPx = LONG_PRESS_SLOP_DP * safeDensity,

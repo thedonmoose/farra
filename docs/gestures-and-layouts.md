@@ -1,6 +1,6 @@
 # Gestures & Layouts
 
-When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` exposes two input views switched via the `Pad | Keys` pill in the `46dp` `TouchpadTopBar`.
+When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` exposes two input views switched via the `Pad | Keys` pill in the `46dp` `TouchpadTopBar`, alongside a `Settings` pill and a 3-dot overflow menu (`Debug Panel`, `Release All Inputs`, `Disconnect`).
 
 ## View 1 — Full Touchpad (`InputMode.PAD`)
 
@@ -19,17 +19,17 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(1f)`) → `
 | Raw `Left` / `Right` panels | Hold-to-drag mouse buttons | `awaitFirstDown` presses immediately with `CLOCK_TICK` haptic; `waitForUpOrCancellation` `finally` releases. `UhidCommandBridge` refcounts `LEFT_SOURCE_BUTTON` independently from `LEFT_SOURCE_DRAG`. |
 | Edge gesture exclusion | Vertical edge swipe protection | `TouchpadSurfaceView.onLayout` sets `systemGestureExclusionRects` on left/right edges (`24dp` wide, centered up to `200dp` tall — Android's per-edge limit) with matching edge guide lines. |
 
-### Default Touchpad Configuration (`TouchpadConfig`)
+### Touchpad Configuration (`TouchpadConfig` & `AppSettings`)
 
-`TouchpadSurfaceView` instantiates `TouchpadConfig.fromDensity(density)` (scaling dp constants by `displayMetrics.density`). `TouchpadConfig()` also defines raw pixel defaults for unit tests.
+`TouchpadSurfaceView` instantiates `TouchpadConfig.fromDensity(density, naturalScroll, pointerBaseSensitivity, scrollSpeed)` (scaling dp constants by `displayMetrics.density`) and updates it from `AppSettings` only when `pointerSensitivity` (`0.4f..2.5f`), `scrollSpeed` (`0.4f..2.5f`), or `naturalScroll` changes. `AppSettings.hapticsEnabled` (`true` by default) gates `TouchpadSurfaceView`, `RawMouseButtonPanel`, and `PhysicalKeyboardView` haptic feedback. `TouchpadConfig()` also defines raw pixel defaults for unit tests.
 
-| Parameter | `fromDensity(density)` | `TouchpadConfig()` Default | Meaning |
+| Parameter | `fromDensity(density, ...)` | `TouchpadConfig()` Default | Meaning |
 |---|---|---|---|
-| `pointerBaseSensitivity` | `1.15f` | `1.15f` | Base cursor multiplier |
+| `pointerBaseSensitivity` | `1.15f` (`0.4f..2.5f`) | `1.15f` | Base cursor multiplier (`AppSettings.pointerSensitivity`) |
 | `accelMinMultiplier` / `accelMaxMultiplier` | `0.75f` / `2.4f` | `0.75f` / `2.4f` | Smoothstep velocity curve bounds |
 | `accelLowVelocity` / `accelHighVelocity` | `80 dp/s` / `1100 dp/s` | `200 px/s` / `2800 px/s` | Speed clamps (`minVelocityDtMs = 4`, `maxVelocityDtMs = 100`) |
-| `scrollStep` | `18 dp` | `48 px` | Accumulated pointer travel per integer scroll unit |
-| `naturalScroll` | `true` | `true` | Content-follows-fingers scroll direction |
+| `scrollStep` | `18 dp / scrollSpeed` | `48 px` | Accumulated pointer travel per integer scroll unit (`AppSettings.scrollSpeed` `0.4f..2.5f`) |
+| `naturalScroll` | `true` | `true` | Content-follows-fingers scroll direction (`AppSettings.naturalScroll`) |
 | `tapSlop` | `10 dp` | `24 px` | Max travel for 1-finger tap / move threshold |
 | `longPressSlop` | `3.5 dp` | `8.4 px` | Max travel before cancelling pending long-press |
 | `twoFingerSlop` | `12 dp` | `28 px` | Per-finger travel threshold to enter 2-finger scroll |

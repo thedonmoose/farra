@@ -208,6 +208,54 @@ class TouchpadGestureEngineTest {
     }
 
     @Test
+    fun configFromDensityScalesScrollStepByScrollSpeedAndFallsBackWhenInvalid() {
+        val normal = TouchpadConfig.fromDensity(density = 2f, scrollSpeed = 1.0f)
+        val fast = TouchpadConfig.fromDensity(density = 2f, scrollSpeed = 2.0f)
+        val slow = TouchpadConfig.fromDensity(density = 2f, scrollSpeed = 0.5f)
+        val zero = TouchpadConfig.fromDensity(density = 2f, scrollSpeed = 0f)
+        val negative = TouchpadConfig.fromDensity(density = 2f, scrollSpeed = -1.5f)
+        val nan = TouchpadConfig.fromDensity(density = 2f, scrollSpeed = Float.NaN)
+
+        assertEquals(36f, normal.scrollStepPx, 1e-5f)
+        assertEquals(18f, fast.scrollStepPx, 1e-5f)
+        assertEquals(72f, slow.scrollStepPx, 1e-5f)
+        assertEquals(normal.scrollStepPx, zero.scrollStepPx, 1e-5f)
+        assertEquals(normal.scrollStepPx, negative.scrollStepPx, 1e-5f)
+        assertEquals(normal.scrollStepPx, nan.scrollStepPx, 1e-5f)
+
+        val (fastEngine, _, fastActions) = createEngine(fast)
+        fastEngine.onFrame(FrameAction.DOWN, listOf(PointerSample(0, 100f, 100f)), 0L)
+        fastEngine.onFrame(
+            FrameAction.POINTER_DOWN,
+            listOf(PointerSample(0, 100f, 100f), PointerSample(1, 200f, 100f)),
+            10L,
+            actionPointerId = 1,
+        )
+        fastEngine.onFrame(
+            FrameAction.MOVE,
+            listOf(PointerSample(0, 100f, 136f), PointerSample(1, 200f, 136f)),
+            30L,
+        )
+
+        val (slowEngine, _, slowActions) = createEngine(slow)
+        slowEngine.onFrame(FrameAction.DOWN, listOf(PointerSample(0, 100f, 100f)), 0L)
+        slowEngine.onFrame(
+            FrameAction.POINTER_DOWN,
+            listOf(PointerSample(0, 100f, 100f), PointerSample(1, 200f, 100f)),
+            10L,
+            actionPointerId = 1,
+        )
+        slowEngine.onFrame(
+            FrameAction.MOVE,
+            listOf(PointerSample(0, 100f, 172f), PointerSample(1, 200f, 172f)),
+            30L,
+        )
+
+        assertEquals(listOf(TouchpadAction.Scroll(vertical = 2, horizontal = 0)), fastActions)
+        assertEquals(listOf(TouchpadAction.Scroll(vertical = 1, horizontal = 0)), slowActions)
+    }
+
+    @Test
     fun longPressCancelledWhenMovingBeyondSlopBeforeTimeout() {
         val (engine, scheduler, actions) = createEngine()
 

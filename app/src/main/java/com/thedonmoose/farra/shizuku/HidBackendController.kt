@@ -50,11 +50,11 @@ class HidBackendController internal constructor(
     private var activeDirectBackend: HidBackend? = null
     private var shizukuStarted: Boolean = false
 
-    fun start() {
+    fun start(initialMode: BackendMode = BackendMode.AUTO) {
         synchronized(shizukuOpLock) {
             val action = synchronized(stateLock) {
                 if (!isStarted.compareAndSet(false, true)) return
-                activateModeLocked(BackendMode.AUTO)
+                activateModeLocked(initialMode)
             }
             action?.invoke()
         }

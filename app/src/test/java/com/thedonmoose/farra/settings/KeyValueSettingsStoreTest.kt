@@ -1,0 +1,96 @@
+package com.thedonmoose.farra.settings
+
+import com.thedonmoose.farra.shizuku.BackendMode
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class KeyValueSettingsStoreTest {
+
+    private class FakeKeyValueStore : KeyValueStore {
+        val values = linkedMapOf<String, Any>()
+
+        override fun getFloat(key: String, defaultValue: Float): Float =
+            values[key] as? Float ?: defaultValue
+
+        override fun getBoolean(key: String, defaultValue: Boolean): Boolean =
+            values[key] as? Boolean ?: defaultValue
+
+        override fun getString(key: String, defaultValue: String?): String? =
+            values[key] as? String ?: defaultValue
+
+        override fun edit(block: KeyValueEditor.() -> Unit) {
+            val pending = linkedMapOf<String, Any>()
+            val editor = object : KeyValueEditor {
+                override fun putFloat(key: String, value: Float) {
+                    pending[key] = value
+                }
+
+                override fun putBoolean(key: String, value: Boolean) {
+                    pending[key] = value
+                }
+
+                override fun putString(key: String, value: String) {
+                    pending[key] = value
+                }
+            }
+            editor.block()
+            values.putAll(pending)
+        }
+    }
+
+    @Test
+    fun emptyStoreLoadsDefaultSettings() {
+        val store = KeyValueSettingsStore(FakeKeyValueStore())
+        assertEquals(AppSettings(), store.load())
+    }
+
+    @Test
+    fun saveAndLoadRoundTripsAllFields() {
+        val kv = FakeKeyValueStore()
+        val store = KeyValueSettingsStore(kv)
+        val custom = AppSettings(
+            pointerSensitivity = 1.85f,
+            scrollSpeed = 0.75f,
+            naturalScroll = false,
+            hapticsEnabled = false,
+            keepScreenOn = true,
+            backendMode = BackendMode.SHIZUKU,
+        )
+
+        store.save(custom)
+        assertEquals(custom, store.load())
+    }
+
+    @Test
+    fun loadFallsBackSafelyOnUnknownBackendModeAndInvalidFloats() {
+        val kv = FakeKeyValueStore()
+        kv.values["backend_mode"] = "UNKNOWN_MODE"
+        kv.values["pointer_sensitivity"] = Float.NaN
+        kv.values["scroll_speed"] = 99.0f
+
+        val loaded = KeyValueSettingsStore(kv).load()
+
+        assertEquals(BackendMode.AUTO, loaded.backendMode)
+        assertEquals(AppSettings.DEFAULT_POINTER_SENSITIVITY, loaded.pointerSensitivity, 1e-6f)
+        assertEquals(AppSettings.MAX_SCROLL_SPEED, loaded.scrollSpeed, 1e-6f)
+    }
+
+    @Test
+    fun saveSanitizesOutOfBoundsValuesBeforePersisting() {
+        val kv = FakeKeyValueStore()
+        val store = KeyValueSettingsStore(kv)
+
+        store.save(
+            AppSettings(
+                pointerSensitivity = 0.1f,
+                scrollSpeed = Float.POSITIVE_INFINITY,
+                backendMode = BackendMode.DIRECT_UINPUT,
+            ),
+        )
+
+        val loaded = store.load()
+        assertEquals(AppSettings.MIN_POINTER_SENSITIVITY, loaded.pointerSensitivity, 1e-6f)
+        assertEquals(AppSettings.DEFAULT_SCROLL_SPEED, loaded.scrollSpeed, 1e-6f)
+        assertEquals(BackendMode.DIRECT_UINPUT, loaded.backendMode)
+    }
+}
