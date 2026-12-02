@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
                 keepDebugSheetAcrossSwitch = false
             }
 
-            LaunchedEffect(connection, showSettings, keepDebugSheetAcrossSwitch) {
+            LaunchedEffect(connection, showSettings) {
                 if (showSettings) {
                     clearDebugSheet()
                 } else if (connection is ConnectionState.Connected && connection.uhid.uhidReady) {
