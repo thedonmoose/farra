@@ -1,0 +1,76 @@
+# Gestures & Layouts
+
+When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` exposes two input views switched via the `Pad | Keys` pill in the `46dp` `TouchpadTopBar`.
+
+## View 1 — Full Touchpad (`InputMode.PAD`)
+
+Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(1f)`) → `RawMouseButtonPanel` bar (`84dp`, split `Left` `"hold to drag"` | `Right`).
+
+### Gesture Behavior
+
+| Input | Behavior | Implementation Notes |
+|---|---|---|
+| 1-finger move | Relative cursor motion (`TouchpadAction.Move`) | Enters `SingleMove` once distance `> tapSlop`; scales deltas with smoothstep velocity curve (`3t² - 2t³`) and `SubPixelAccumulator`. `TouchpadSurfaceView` replays `MotionEvent` history (`0 until historySize`) before current samples. |
+| 1-finger tap | Zero-delay left click (`TapClick(BUTTON_LEFT)`) | Release within `tapSlop` and `tapTimeoutMs` (`220 ms`). No double-tap-drag wait is imposed, so single taps fire immediately on `UP`. |
+| Long-press & drag | Left-button drag (`DragStart` → `DragEnd`) | Holding 1 finger within `longPressSlop` for `longPressTimeoutMs` (`500 ms`) triggers `LONG_PRESS` haptic, cyan ring/glow, and `LEFT_SOURCE_DRAG` hold until pointer release. Moving past `longPressSlop` cancels long-press without emitting motion until `tapSlop` is exceeded. |
+| 2-finger scroll | Natural vertical & horizontal scroll (`Scroll`) | Triggered when either finger exceeds `twoFingerSlop`; averages both deltas, divides by `scrollStep`, and accumulates via `SubPixelAccumulator`. With `naturalScroll = true`, dragging down (`+dy`) emits `+vertical` and dragging right (`+dx`) emits `-horizontal`. |
+| 2-finger tap | Right click (`TapClick(BUTTON_RIGHT)`) | Both pointers lift within `twoFingerTapTimeoutMs` (`260 ms`), supporting staggered release (`TwoFingerTapCompleting`) within `tapSlop`. |
+| 3+ fingers | Ignored (`IgnoredMultiTouch`) | Cancels active scroll/tap tracking until all pointers lift. |
+| Raw `Left` / `Right` panels | Hold-to-drag mouse buttons | `awaitFirstDown` presses immediately with `CLOCK_TICK` haptic; `waitForUpOrCancellation` `finally` releases. `UhidCommandBridge` refcounts `LEFT_SOURCE_BUTTON` independently from `LEFT_SOURCE_DRAG`. |
+| Edge gesture exclusion | Vertical edge swipe protection | `TouchpadSurfaceView.onLayout` sets `systemGestureExclusionRects` on left/right edges (`24dp` wide, centered up to `200dp` tall — Android's per-edge limit) with matching edge guide lines. |
+
+### Default Touchpad Configuration (`TouchpadConfig`)
+
+`TouchpadSurfaceView` instantiates `TouchpadConfig.fromDensity(density)` (scaling dp constants by `displayMetrics.density`). `TouchpadConfig()` also defines raw pixel defaults for unit tests.
+
+| Parameter | `fromDensity(density)` | `TouchpadConfig()` Default | Meaning |
+|---|---|---|---|
+| `pointerBaseSensitivity` | `1.15f` | `1.15f` | Base cursor multiplier |
+| `accelMinMultiplier` / `accelMaxMultiplier` | `0.75f` / `2.4f` | `0.75f` / `2.4f` | Smoothstep velocity curve bounds |
+| `accelLowVelocity` / `accelHighVelocity` | `80 dp/s` / `1100 dp/s` | `200 px/s` / `2800 px/s` | Speed clamps (`minVelocityDtMs = 4`, `maxVelocityDtMs = 100`) |
+| `scrollStep` | `18 dp` | `48 px` | Accumulated pointer travel per integer scroll unit |
+| `naturalScroll` | `true` | `true` | Content-follows-fingers scroll direction |
+| `tapSlop` | `10 dp` | `24 px` | Max travel for 1-finger tap / move threshold |
+| `longPressSlop` | `3.5 dp` | `8.4 px` | Max travel before cancelling pending long-press |
+| `twoFingerSlop` | `12 dp` | `28 px` | Per-finger travel threshold to enter 2-finger scroll |
+| `tapTimeoutMs` | `220 ms` | `220 ms` | Max duration for 1-finger tap |
+| `twoFingerTapTimeoutMs` | `260 ms` | `260 ms` | Max duration for 2-finger right-click tap |
+| `longPressTimeoutMs` | `500 ms` | `500 ms` | Hold duration to trigger `DragStart` |
+
+## View 2 — Split Touchpad Strip + Keyboard (`InputMode.KEYS`)
+
+Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42%) → `1dp` divider → `PhysicalKeyboardView` (`weight(0.58f)`, 58%).
+
+### Input & Engine Mechanics
+
+- **Strip drag capture:** `TouchpadSurfaceView` calls `parent?.requestDisallowInterceptTouchEvent(true)` on `ACTION_DOWN`, so drags starting in the 42% strip continue smoothly across the keyboard area without triggering key presses.
+- **Multi-touch hold-only modifiers:** `KeyboardEngine` emits `KeyDown` on press and `KeyUp` on release for modifiers (`⇧`, `Ctrl`, `Alt`, `⌘`), using purely momentary hold state without latching.
+- **Direct 1-tap shifted symbols:** Keys with `requiresShift = true` acquire `KEY_LEFT_SHIFT` (`0xE1`) before acquiring their base usage code and release in reverse order. Per-usage `usageRefCounts` prevents releasing Shift while `⇧` or another shifted symbol is still held.
+- **Lock-on-down & native OS repeat:** `PhysicalKeyboardView` resolves `hitTestKey` once on pointer down and binds that `KeySpec` to the active pointer ID until lift. `KeyboardEngine` sends discrete `KeyDown`/`KeyUp` events; key repeat is driven by the target OS.
+- **Safe release ordering:** `KeyboardEngine.reset()` emits `KeyUp` for non-modifier usages first and modifier usages second.
+
+### `Thumb-First Hybrid` Keymap (`5 rows × 20 columns`)
+
+#### `KeyboardLayer.PRIMARY`
+
+| Row | Layout (`[span]` where ≠ 2) |
+|---|---|
+| 0 (`NUMBER`) | `1` `!` \| `2` `@` \| `3` `#` \| `4` `$` \| `5` `%` \| `6` `^` \| `7` `&` \| `8` `*` \| `9` `(` \| `0` `)` |
+| 1 | `q` \| `w` \| `e` \| `r` \| `t` \| `y` \| `u` \| `i` \| `o` \| `p` |
+| 2 | `[1 spacer]` \| `a` \| `s` \| `d` \| `f` \| `g` \| `h` \| `j` \| `k` \| `l` \| `[1 spacer]` |
+| 3 | `⇧` `[3]` \| `z` \| `x` \| `c` \| `v` \| `b` \| `n` \| `m` \| `⌫` `[3]` |
+| 4 | `!#1` `[3]` \| `Ctrl` \| `,` \| `space` `[8]` \| `.` \| `↵` `[3]` |
+
+#### `KeyboardLayer.SYMBOLS`
+
+| Row | Layout (`[span]` where ≠ 2; `*` = `requiresShift = true`) |
+|---|---|
+| 0 | `Esc` \| `@*` \| `#*` \| `$*` \| `%*` \| `^*` \| `&*` \| `**` \| `(*` \| `)*` |
+| 1 | `Tab` \| `!*` \| `-` \| `_*` \| `=` \| `+*` \| `[` \| `]` \| `/` \| `\` |
+| 2 | `>*` \| `` ` `` \| `~*` \| `{*` \| `}*` \| `\|*` \| `:*` \| `"*` \| `;` \| `'` |
+| 3 | `⇧` `[3]` \| `Ctrl` \| `Del` \| `Home` \| `End` \| `Alt` \| **`↑`** \| `?*` \| `⌫` `[3]` |
+| 4 | `ABC` `[3]` \| `⌘` \| `space` `[6]` \| **`←`** \| **`↓`** \| **`→`** \| `↵` `[3]` |
+
+#### 0-Pixel Inverted-T Column-Grid Invariant
+
+`KeyRow` enforces `keys.sumOf { it.colSpan } == 20` on construction, and `PhysicalKeyboardView` places and hit-tests every key from `cellWidthPx = widthPx / 20f` using `(startCol * cellWidthPx).roundToInt()` and `((startCol + colSpan) * cellWidthPx).roundToInt()`. On `SYMBOLS`, `↑` (Row 3, after `3+2+2+2+2+2 = 13`) and `↓` (Row 4, after `3+2+6+2 = 13`) both span columns `13..15`, guaranteeing identical pixel `left` and `right` bounds.

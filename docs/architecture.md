@@ -1,0 +1,67 @@
+# Architecture
+
+Farra provides virtual HID mouse and keyboard input from an Android UI to the local kernel via direct `/dev/uinput` or a Shizuku-hosted `/dev/uhid` service.
+
+## Dataflow
+
+```text
+TouchpadScreen / StatusScreen (Compose)
+  ├── TouchpadSurfaceView ──► TouchpadGestureEngine ──► TouchpadAction ──┐
+  ├── RawMouseButtonPanel ────────────────────────────► setButtonHeld  ──┼──► MainViewModel
+  └── PhysicalKeyboardView ─► KeyboardEngine ─────────► KeyboardAction ──┘         │
+                                                                                   ▼
+                                                                       HidBackendController
+                                                                                   │
+                                                                                   ▼
+                                                                     UhidCommandBridge (farra-uhid-ipc)
+                                                                                   │
+                                             ┌─────────────────────────────────────┴─────────────────────────────────────┐
+                                             ▼ (Priority 1: Direct)                                                      ▼ (Priority 2: Shizuku)
+                                       UinputManager                                                             ShizukuHidBackend
+                                             │                                                                           │ (AIDL IFarraService)
+                                       JniUinputTransport                                                        FarraUserService (:uhid)
+                                             │ (libfarra_uinput.so)                                                      │
+                                        /dev/uinput                                                                  UhidManager ──► /dev/uhid
+```
+
+- `MainActivity` collects `MainViewModel.state` (`StateFlow<BackendUiState>`) and renders `StatusScreen` until `ConnectionState.Connected` with `uhid.uhidReady == true`, then switches to `TouchpadScreen`.
+- `HidBackendController` owns backend mode (`Auto`, `Direct`, `Shizuku`) and generation-guarded probing; `UhidCommandBridge` owns the single-threaded IPC executor and input state coalescing.
+
+## Package Map
+
+| Package | Responsibility | Android Dependency |
+|---|---|---|
+| `com.thedonmoose.farra` | `MainActivity` host, dark theme, lifecycle/focus hooks, `MainViewModel` routing | Activity, Lifecycle, Compose |
+| `com.thedonmoose.farra.ui` | `StatusScreen`, `TouchpadScreen`, `PhysicalKeyboardView`, `BackendModeCard`, `UhidDebugPanel` | Compose, View, Haptics, Lifecycle |
+| `com.thedonmoose.farra.touchpad` (engine) | `TouchpadConfig`, `TouchpadAction`, `TouchpadGestureEngine`, `PointerAcceleration`, `SubPixelAccumulator` | None (pure Kotlin) |
+| `com.thedonmoose.farra.touchpad` (view) | `TouchpadSurfaceView` (`MotionEvent` history, dot grid, edge exclusions, long-press `Handler`) | View, Canvas, Handler, Haptics |
+| `com.thedonmoose.farra.keyboard` | `KeyboardModel`, `KeyboardLayouts` (`THUMB_FIRST_HYBRID`), `KeyboardEngine` | None (pure Kotlin) |
+| `com.thedonmoose.farra.uhid` (core) | `HidBackend`, `HidDescriptors`, `UhidProtocol`, `HidInputState`, `AsciiHidMapper`, `UhidManager` | None (pure Kotlin / `java.nio`) |
+| `com.thedonmoose.farra.uhid` (`UhidDevice`) | `UhidDevice` event draining and `AndroidUhidTransport` for `/dev/uhid` | `android.system.Os` |
+| `com.thedonmoose.farra.uinput` + `cpp/` | `HidToLinuxKeyMap`, `UinputManager`, `JniUinputTransport`, `uinput_jni.c` (`libfarra_uinput.so`) | JNI (`System.loadLibrary`), Linux `<linux/uinput.h>` |
+| `com.thedonmoose.farra.shizuku` | `HidBackendController`, `UhidCommandBridge`, `ShizukuServiceController`, `ShizukuHidBackend`, `ShizukuState`, `UidIdentity` | Shizuku API, AIDL/Binder, `android.system.Os` |
+| `com.thedonmoose.farra.service` + `aidl/` | `IFarraService.aidl`, `FarraUserService` (`:uhid` process delegating to `UhidManager`) | Binder/AIDL, `android.system.Os` |
+
+`ShizukuState.kt` and `UidIdentity.kt` in `shizuku/`, plus `HidToLinuxKeyMap.kt` and `UinputManager.kt` in `uinput/`, contain no `android.*` imports.
+
+## Hot-Path & Ordering Invariants
+
+- **Single-threaded IPC serialization:** `UhidCommandBridge` executes all backend probes, HID creation/teardown, motion drains, clicks, and key events on one daemon thread (`farra-uhid-ipc`).
+- **Motion coalescing:** `dispatchTouchpadMove` and `dispatchTouchpadScroll` accumulate deltas under `motionLock` via saturating `Int` addition (`pendingMoveDx`, `pendingMoveDy`, `pendingScrollV`, `pendingScrollH`) and schedule at most one `drainPendingMotion` task (`motionDrainScheduled`) while non-zero deltas are pending.
+- **Zero `StateFlow` churn on hot paths:** `dispatchTouchpadMove`, `dispatchTouchpadScroll`, `tapClick`, and `dispatchKey` do not emit `mutableState` updates on success, avoiding Compose recompositions during cursor motion or typing. `applyButtonHoldUpdate` updates `mutableState` only when `heldButtonsMask` changes or an explicit debug `actionName` is supplied.
+- **Chronological drain before discrete events:** `enqueueBackendCall(..., drainMotion = true)` (used by `dispatchKey`, `tapClick`, `setButtonHeld`, `setTouchpadDragHeld`, `clickButton`, `tapKey`, `typeText`, `moveCursor`, `scroll`) flushes `drainPendingMotion` before running the discrete event so cursor moves precede clicks or keystrokes.
+- **Independent left-button source refcounting:** `UhidCommandBridge` tracks `LEFT_SOURCE_BUTTON` (`RawMouseButtonPanel`), `LEFT_SOURCE_DRAG` (`TouchpadGestureEngine` long-press drag), and `LEFT_SOURCE_DEBUG` (`UhidDebugPanel`) separately; releasing one source preserves any other active hold, and `performMomentaryClick` re-presses still-held bits after releasing a tap click.
+- **Cancellation & pending-motion drop:** `releaseAll()`, `destroyUhidDevices()`, `detach()`, and `release()` increment `cancelGeneration` (aborting `sweepCursor` / `typeText` loops), call `clearPendingMotion()` without draining (`drainMotion = false`), and reset local hold state.
+
+## Stuck-Input & Lifecycle Safety Invariants
+
+| Trigger | Local UI / Engine Action | Backend / Bridge Action |
+|---|---|---|
+| `Lifecycle.Event.ON_PAUSE` or `ON_STOP` | `TouchpadSurfaceView.resetInput()` (emits `DragEnd` if dragging); `RawMouseButtonPanel.releaseLocalPress()`; `PhysicalKeyboardView.resetKeyboard()` (releases non-modifiers then modifiers) | `MainActivity` calls `viewModel.releaseAll()` (`cancelGeneration++`, drops pending motion, clears holds, calls `backend.releaseAll()`) |
+| `onWindowFocusChanged(false)` | Same reset across `TouchpadSurfaceView`, `RawMouseButtonPanel`, and `PhysicalKeyboardView` | `MainActivity` calls `viewModel.releaseAll()` |
+| Overlay open (`showDebugSheet` or `showOverflowMenu`) | `TouchpadSurfaceView.resetInput()` on open/toggle; `PhysicalKeyboardView` receives `enabled = false` and runs `resetKeyboard()` | `DragEnd` / `KeyUp` emitted by engine resets; `Release All` menu item also calls `releaseAll()` |
+| `Pad \| Keys` mode switch | `TouchpadSurfaceView.resetInput()`; leaving `KEYS` disposes `PhysicalKeyboardView` and runs `resetKeyboard()` | `TouchpadTopBar` invokes `onReleaseAll()` before switching `inputMode` |
+| Pointer `ACTION_CANCEL`, view disabled, or detach | `TouchpadSurfaceView.resetInput()`; `RawMouseButtonPanel` `finally` / `onDispose` releases press; `PhysicalKeyboardView` `finally` / `onDispose` resets engine | Dispatches corresponding `DragEnd`, `button(false)`, and `KeyUp` events |
+| Disconnect, mode change, or `onCleared()` | Active UI leaves `TouchpadScreen` or disposes views | `detach()` / `release()` / `destroyUhidDevices()` clears holds, drops motion, runs `backend.releaseAll()` + `backend.destroyDevices()`, and unbinds Shizuku |
+| Kernel / binder write failure | Surfaces error in `UhidUiState.uhidError` / `ConnectionState` | `UinputManager` and `UhidManager` call `releaseAndDestroyUnlocked()`; `UhidCommandBridge.handleIpcFailure` drops motion and clears holds |
+| Process exit | — | Direct `/dev/uinput`: kernel closes fds and destroys virtual devices automatically. Shizuku `/dev/uhid`: non-daemon `FarraUserService` runs `destroyDevices()` (`UHID_DESTROY` + close fd) on `destroy()` / `exit()` |

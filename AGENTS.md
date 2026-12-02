@@ -28,3 +28,15 @@
 - Encode invariants we control with types, runtime checks, tests, or lint instead of `IMPORTANT` or `do not remove` comments.
 
 - Audit the diff before committing or opening a PR; remove any comment outside the keep list and refactor code that relied on it.
+
+## Documentation Rules
+
+- Before opening or updating a PR, assess whether the change affects `docs/` and whether a doc update is needed.
+
+- Be conservative with doc additions (same bar as comments): prefer updating an existing doc over creating a new one, and skip doc edits when code and types already express the change.
+
+- Document only verified behavior present in the repository today; omit roadmap items, planned features, and unconfirmed hypotheses.
+
+- Limit prose and avoid filler: prefer concise tables, structured specs, and diagrams over narration.
+
+- Keep machine-specific paths, device quirks, and scratch notes out of tracked docs.
