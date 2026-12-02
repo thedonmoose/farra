@@ -905,6 +905,128 @@ class UhidCommandBridgeTest {
         bridge.release()
     }
 
+    @Test
+    fun dispatchKeyForwardsEventsInFifoOrderWithoutUpdatingState() {
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
+        val service = FakeFarraService()
+        val bridge = UhidCommandBridge(state, sleeper = {})
+
+        connectShizuku(bridge, service)
+        drain(bridge)
+        service.calls.clear()
+        val stateBeforeKeys = state.value
+
+        bridge.dispatchKey(HidDescriptors.KEY_LEFT_SHIFT, true)
+        bridge.dispatchKey(HidDescriptors.KEY_A, true)
+        bridge.dispatchKey(HidDescriptors.KEY_A, false)
+        bridge.dispatchKey(HidDescriptors.KEY_LEFT_SHIFT, false)
+        drain(bridge)
+
+        assertSame(stateBeforeKeys, state.value)
+        assertEquals(
+            "UHID devices ready",
+            (state.value.connection as ConnectionState.Connected).uhid.lastAction,
+        )
+        assertEquals(
+            listOf(
+                "key(${HidDescriptors.KEY_LEFT_SHIFT},true)",
+                "key(${HidDescriptors.KEY_A},true)",
+                "key(${HidDescriptors.KEY_A},false)",
+                "key(${HidDescriptors.KEY_LEFT_SHIFT},false)",
+            ),
+            service.calls,
+        )
+        bridge.release()
+    }
+
+    @Test
+    fun dispatchKeyDrainsPendingCoalescedMotionBeforeCallingKey() {
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
+        val service = FakeFarraService()
+        val bridge = UhidCommandBridge(state, sleeper = {})
+
+        connectShizuku(bridge, service)
+        drain(bridge)
+        service.calls.clear()
+        val stateBefore = state.value
+
+        val gate = CountDownLatch(1)
+        val enteredGate = CountDownLatch(1)
+        bridge.submit {
+            enteredGate.countDown()
+            gate.await(2, TimeUnit.SECONDS)
+        }
+        assertTrue(enteredGate.await(2, TimeUnit.SECONDS))
+
+        bridge.dispatchTouchpadMove(14, -6)
+        bridge.dispatchTouchpadMove(6, 10)
+        bridge.dispatchTouchpadScroll(2, -1)
+        bridge.dispatchKey(HidDescriptors.KEY_LEFT_SHIFT, true)
+        bridge.dispatchKey(HidDescriptors.KEY_LEFT_SHIFT, false)
+        gate.countDown()
+        drain(bridge)
+
+        assertSame(stateBefore, state.value)
+        assertEquals(
+            listOf(
+                "move(20,4)",
+                "scroll(2,-1)",
+                "key(${HidDescriptors.KEY_LEFT_SHIFT},true)",
+                "key(${HidDescriptors.KEY_LEFT_SHIFT},false)",
+            ),
+            service.calls,
+        )
+        bridge.release()
+    }
+
+    @Test
+    fun dispatchKeyRoutesIllegalStateAndRemoteExceptionsThroughHandleIpcFailure() {
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
+        val service = FakeFarraService()
+        val bridge = UhidCommandBridge(state, sleeper = {})
+
+        connectShizuku(bridge, service)
+        bridge.setTouchpadDragHeld(true)
+        drain(bridge)
+        service.calls.clear()
+
+        service.failOnKey = IllegalStateException("Keyboard write failed")
+        service.readyOverride = false
+        bridge.dispatchKey(HidDescriptors.KEY_A, true)
+        drain(bridge)
+
+        val afterIllegalState = state.value.connection as ConnectionState.Connected
+        assertFalse(afterIllegalState.uhid.uhidReady)
+        assertFalse(afterIllegalState.uhid.heldLeftButton)
+        assertEquals("Keyboard write failed", afterIllegalState.uhid.uhidError)
+        assertEquals("Key failed: Keyboard write failed", afterIllegalState.uhid.lastAction)
+        assertEquals(
+            listOf("key(${HidDescriptors.KEY_A},true)", "isUhidReady"),
+            service.calls,
+        )
+
+        service.failOnKey = null
+        service.readyOverride = null
+        bridge.ensureUhidDevices()
+        drain(bridge)
+        service.calls.clear()
+
+        service.failOnKey = RemoteException()
+        service.readyOverride = true
+        bridge.dispatchKey(HidDescriptors.KEY_ENTER, true)
+        drain(bridge)
+
+        val afterRemoteException = state.value.connection as ConnectionState.Connected
+        assertTrue(afterRemoteException.uhid.uhidReady)
+        assertEquals("RemoteException", afterRemoteException.uhid.uhidError)
+        assertEquals("Key failed: RemoteException", afterRemoteException.uhid.lastAction)
+        assertEquals(
+            listOf("key(${HidDescriptors.KEY_ENTER},true)", "isUhidReady", "releaseAll", "isUhidReady"),
+            service.calls,
+        )
+        bridge.release()
+    }
+
     private fun connectShizuku(
         bridge: UhidCommandBridge,
         service: FakeFarraService,
@@ -939,6 +1061,7 @@ class UhidCommandBridgeTest {
         private val failOnReleaseAll: Throwable? = null,
         private val onEnsureUhidDevices: (() -> Unit)? = null,
         var failOnMove: Throwable? = null,
+        var failOnKey: Throwable? = null,
         var failOnIsUhidReady: Throwable? = null,
         var readyOverride: Boolean? = null,
     ) : IFarraService {
@@ -996,6 +1119,7 @@ class UhidCommandBridgeTest {
 
         override fun key(usageCode: Int, down: Boolean) {
             record("key($usageCode,$down)")
+            failOnKey?.let { throw it }
         }
 
         override fun releaseAll() {

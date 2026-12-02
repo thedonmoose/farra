@@ -1,0 +1,418 @@
+package com.thedonmoose.farra.ui
+
+import android.view.HapticFeedbackConstants
+import android.view.ViewTreeObserver
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.thedonmoose.farra.keyboard.KeyBehavior
+import com.thedonmoose.farra.keyboard.KeyRow
+import com.thedonmoose.farra.keyboard.KeySpec
+import com.thedonmoose.farra.keyboard.KeyStyle
+import com.thedonmoose.farra.keyboard.KeyboardAction
+import com.thedonmoose.farra.keyboard.KeyboardEngine
+import com.thedonmoose.farra.keyboard.KeyboardLayouts
+import kotlin.math.roundToInt
+
+private val KeyboardPanelBackground = Color(0xFF181A1F)
+private val KeyStandardBg = Color(0xFF2F333D)
+private val KeyStandardPressedBg = Color(0xFF474E61)
+private val KeyStandardLabel = Color(0xFFEEF1F6)
+private val KeyNumberBg = Color(0xFF262A33)
+private val KeyNumberPressedBg = Color(0xFF3B4252)
+private val KeyNumberLabel = Color(0xFFD7DCE6)
+private val KeyNumberHint = Color(0xFF6B768A)
+private val KeyModifierBg = Color(0xFF222630)
+private val KeyModifierPressedBg = Color(0xFF2563EB)
+private val KeyModifierLabel = Color(0xFFB7C2D4)
+private val KeyNavBg = Color(0xFF24334D)
+private val KeyNavPressedBg = Color(0xFF2563EB)
+private val KeyNavBorder = Color(0x3860A5FA)
+private val KeyNavLabel = Color(0xFF93C5FD)
+private val KeyPillBg = Color(0xFF272D3B)
+private val KeyPillPressedBg = Color(0xFF3C465E)
+private val KeyPillLabel = Color(0xFFD7E0EF)
+private val KeyEnterBg = Color(0xFF2C5296)
+private val KeyEnterPressedBg = Color(0xFF3B6AC2)
+private val KeyEnterLabel = Color(0xFFEFF6FF)
+private val KeySpaceLabel = Color(0xFF7C8596)
+private val KeyRoundedShape = RoundedCornerShape(6.dp)
+
+private class PointerIdTracker {
+    val active = HashMap<Long, Int>()
+    var nextId = 0
+
+    fun getOrAllocate(rawId: Long): Int =
+        active.getOrPut(rawId) { nextId++ }
+}
+
+private data class PlacedKey(
+    val rowIndex: Int,
+    val startCol: Int,
+    val key: KeySpec,
+)
+
+private data class KeyVisualSpec(
+    val background: Color,
+    val pressedBackground: Color,
+    val labelColor: Color,
+    val pressedLabelColor: Color,
+    val fontSize: TextUnit,
+    val fontWeight: FontWeight,
+    val shape: androidx.compose.ui.graphics.Shape,
+    val borderColor: Color? = null,
+)
+
+@Composable
+fun PhysicalKeyboardView(
+    enabled: Boolean,
+    onKeyboardAction: (KeyboardAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnAction by rememberUpdatedState(onKeyboardAction)
+    val engine = remember {
+        KeyboardEngine(
+            layout = KeyboardLayouts.THUMB_FIRST_HYBRID,
+            listener = { action -> latestOnAction(action) },
+        )
+    }
+    var snapshot by remember { mutableStateOf(engine.snapshot) }
+    val pointerTracker = remember { PointerIdTracker() }
+
+    fun resetKeyboard() {
+        pointerTracker.active.clear()
+        engine.reset()
+        snapshot = engine.snapshot
+    }
+
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            resetKeyboard()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                resetKeyboard()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    DisposableEffect(view) {
+        val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            if (!hasFocus) {
+                resetKeyboard()
+            }
+        }
+        view.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
+        onDispose {
+            view.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            resetKeyboard()
+        }
+    }
+
+    val rows = remember(snapshot.activeLayer) { engine.currentRows() }
+    val placedKeys = remember(rows) { buildPlacedKeys(rows) }
+
+    Box(
+        modifier = modifier
+            .background(KeyboardPanelBackground)
+            .padding(start = 5.dp, end = 5.dp, top = 6.dp, bottom = 7.dp),
+    ) {
+        Layout(
+            content = {
+                for (placed in placedKeys) {
+                    key(placed.key.id) {
+                        KeyCap(
+                            key = placed.key,
+                            isPressed = enabled && placed.key.id in snapshot.pressedKeyIds,
+                        )
+                    }
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    awaitPointerEventScope {
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                var changed = false
+                                for (change in event.changes) {
+                                    val rawId = change.id.value
+                                    when {
+                                        !change.previousPressed && change.pressed -> {
+                                            val hitKey = hitTestKey(
+                                                x = change.position.x,
+                                                y = change.position.y,
+                                                widthPx = size.width.toFloat(),
+                                                heightPx = size.height.toFloat(),
+                                                rows = engine.currentRows(),
+                                            )
+                                            if (hitKey != null) {
+                                                val enginePointerId = pointerTracker.getOrAllocate(rawId)
+                                                if (engine.onPointerDown(enginePointerId, hitKey)) {
+                                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                    changed = true
+                                                } else {
+                                                    pointerTracker.active.remove(rawId)
+                                                }
+                                                change.consume()
+                                            }
+                                        }
+                                        !change.pressed -> {
+                                            val enginePointerId = pointerTracker.active.remove(rawId)
+                                            if (enginePointerId != null) {
+                                                engine.onPointerUp(enginePointerId)
+                                                changed = true
+                                                change.consume()
+                                            }
+                                        }
+                                        change.pressed -> {
+                                            if (rawId in pointerTracker.active) {
+                                                change.consume()
+                                            }
+                                        }
+                                    }
+                                }
+                                if (changed) {
+                                    snapshot = engine.snapshot
+                                }
+                            }
+                        } finally {
+                            resetKeyboard()
+                        }
+                    }
+                },
+        ) { measurables, constraints ->
+            val widthPx = constraints.maxWidth
+            val heightPx = constraints.maxHeight
+            val rowCount = rows.size
+            val rowHeightPx = if (rowCount > 0) heightPx.toFloat() / rowCount else 0f
+            val placements = placedKeys.mapIndexed { index, placed ->
+                val totalCols = rows[placed.rowIndex].totalCols
+                val cellWidthPx = widthPx.toFloat() / totalCols
+                val left = (placed.startCol * cellWidthPx).roundToInt()
+                val right = ((placed.startCol + placed.key.colSpan) * cellWidthPx).roundToInt()
+                val top = (placed.rowIndex * rowHeightPx).roundToInt()
+                val bottom = ((placed.rowIndex + 1) * rowHeightPx).roundToInt()
+                val placeable = measurables[index].measure(
+                    Constraints.fixed(
+                        width = (right - left).coerceAtLeast(0),
+                        height = (bottom - top).coerceAtLeast(0),
+                    ),
+                )
+                Triple(placeable, left, top)
+            }
+            layout(widthPx, heightPx) {
+                for ((placeable, left, top) in placements) {
+                    placeable.placeRelative(left, top)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyCap(
+    key: KeySpec,
+    isPressed: Boolean,
+) {
+    val visual = visualSpecFor(key.style)
+    val background = if (isPressed) visual.pressedBackground else visual.background
+    val labelColor = if (isPressed) visual.pressedLabelColor else visual.labelColor
+    val borderModifier = if (visual.borderColor != null) {
+        Modifier.border(1.dp, visual.borderColor, visual.shape)
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(2.dp)
+            .clip(visual.shape)
+            .background(background)
+            .then(borderModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = key.label,
+            color = labelColor,
+            fontSize = visual.fontSize,
+            fontWeight = visual.fontWeight,
+            maxLines = 1,
+            softWrap = false,
+        )
+        if (key.style == KeyStyle.NUMBER && key.hint != null) {
+            Text(
+                text = key.hint,
+                color = KeyNumberHint,
+                fontSize = 9.sp,
+                lineHeight = 9.sp,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 3.dp, end = 5.dp),
+            )
+        }
+    }
+}
+
+private fun visualSpecFor(style: KeyStyle): KeyVisualSpec = when (style) {
+    KeyStyle.STANDARD -> KeyVisualSpec(
+        background = KeyStandardBg,
+        pressedBackground = KeyStandardPressedBg,
+        labelColor = KeyStandardLabel,
+        pressedLabelColor = KeyStandardLabel,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.Medium,
+        shape = KeyRoundedShape,
+    )
+    KeyStyle.NUMBER -> KeyVisualSpec(
+        background = KeyNumberBg,
+        pressedBackground = KeyNumberPressedBg,
+        labelColor = KeyNumberLabel,
+        pressedLabelColor = KeyNumberLabel,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Medium,
+        shape = KeyRoundedShape,
+    )
+    KeyStyle.MODIFIER -> KeyVisualSpec(
+        background = KeyModifierBg,
+        pressedBackground = KeyModifierPressedBg,
+        labelColor = KeyModifierLabel,
+        pressedLabelColor = Color.White,
+        fontSize = 12.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        shape = KeyRoundedShape,
+    )
+    KeyStyle.NAV -> KeyVisualSpec(
+        background = KeyNavBg,
+        pressedBackground = KeyNavPressedBg,
+        labelColor = KeyNavLabel,
+        pressedLabelColor = Color.White,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.Bold,
+        shape = KeyRoundedShape,
+        borderColor = KeyNavBorder,
+    )
+    KeyStyle.PILL -> KeyVisualSpec(
+        background = KeyPillBg,
+        pressedBackground = KeyPillPressedBg,
+        labelColor = KeyPillLabel,
+        pressedLabelColor = KeyPillLabel,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        shape = CircleShape,
+    )
+    KeyStyle.ENTER -> KeyVisualSpec(
+        background = KeyEnterBg,
+        pressedBackground = KeyEnterPressedBg,
+        labelColor = KeyEnterLabel,
+        pressedLabelColor = KeyEnterLabel,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.Bold,
+        shape = CircleShape,
+    )
+    KeyStyle.SPACE -> KeyVisualSpec(
+        background = KeyStandardBg,
+        pressedBackground = KeyStandardPressedBg,
+        labelColor = KeySpaceLabel,
+        pressedLabelColor = KeySpaceLabel,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        shape = KeyRoundedShape,
+    )
+    KeyStyle.SPACER -> KeyVisualSpec(
+        background = Color.Transparent,
+        pressedBackground = Color.Transparent,
+        labelColor = Color.Transparent,
+        pressedLabelColor = Color.Transparent,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Normal,
+        shape = KeyRoundedShape,
+    )
+}
+
+private fun buildPlacedKeys(rows: List<KeyRow>): List<PlacedKey> = buildList {
+    rows.forEachIndexed { rowIndex, row ->
+        var startCol = 0
+        for (key in row.keys) {
+            if (key.style != KeyStyle.SPACER && key.behavior !is KeyBehavior.Spacer) {
+                add(PlacedKey(rowIndex = rowIndex, startCol = startCol, key = key))
+            }
+            startCol += key.colSpan
+        }
+    }
+}
+
+private fun hitTestKey(
+    x: Float,
+    y: Float,
+    widthPx: Float,
+    heightPx: Float,
+    rows: List<KeyRow>,
+): KeySpec? {
+    if (widthPx <= 0f || heightPx <= 0f || rows.isEmpty()) return null
+    if (x < 0f || x > widthPx || y < 0f || y > heightPx) return null
+
+    val rowHeightPx = heightPx / rows.size
+    val rowIndex = (y / rowHeightPx).toInt().coerceIn(0, rows.lastIndex)
+    val row = rows[rowIndex]
+    val cellWidthPx = widthPx / row.totalCols
+
+    var startCol = 0
+    for (key in row.keys) {
+        val endCol = startCol + key.colSpan
+        val isLastKey = endCol == row.totalCols
+        if (isLastKey || (x >= startCol * cellWidthPx && x < endCol * cellWidthPx)) {
+            return key.takeUnless { it.behavior is KeyBehavior.Spacer }
+        }
+        startCol = endCol
+    }
+    return null
+}

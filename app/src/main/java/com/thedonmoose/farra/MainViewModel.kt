@@ -2,6 +2,7 @@ package com.thedonmoose.farra
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import com.thedonmoose.farra.keyboard.KeyboardAction
 import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
 import com.thedonmoose.farra.shizuku.HidBackendController
@@ -44,6 +45,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             is TouchpadAction.TapClick -> backendController.tapClick(action.buttonMask)
             TouchpadAction.DragStart -> backendController.setTouchpadDragHeld(true)
             TouchpadAction.DragEnd -> backendController.setTouchpadDragHeld(false)
+        }
+    }
+
+    fun onKeyboardAction(action: KeyboardAction) {
+        when (action) {
+            is KeyboardAction.KeyDown -> backendController.dispatchKey(action.usageCode, true)
+            is KeyboardAction.KeyUp -> backendController.dispatchKey(action.usageCode, false)
         }
     }
 

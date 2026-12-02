@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
                         connected = connection,
                         onSelectBackendMode = viewModel::setBackendMode,
                         onTouchpadAction = viewModel::onTouchpadAction,
+                        onKeyboardAction = viewModel::onKeyboardAction,
                         onButtonHeld = viewModel::setButtonHeld,
                         onReleaseAll = viewModel::releaseAll,
                         onDisconnect = viewModel::disconnect,

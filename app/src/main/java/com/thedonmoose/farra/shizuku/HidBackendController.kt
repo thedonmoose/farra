@@ -228,6 +228,8 @@ class HidBackendController internal constructor(
 
     fun scroll(vertical: Int, horizontal: Int) = uhidBridge.scroll(vertical, horizontal)
 
+    fun dispatchKey(usageCode: Int, down: Boolean) = uhidBridge.dispatchKey(usageCode, down)
+
     fun tapKey(usageCode: Int, shift: Boolean = false) = uhidBridge.tapKey(usageCode, shift)
 
     fun typeText(text: String) = uhidBridge.typeText(text)
