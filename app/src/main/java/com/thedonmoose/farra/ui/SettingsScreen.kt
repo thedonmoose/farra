@@ -73,10 +73,10 @@ fun SettingsScreen(
 
     var showResetDialog by remember { mutableStateOf(false) }
     var resetGeneration by remember { mutableIntStateOf(0) }
-    var pointerSensitivityDraft by remember(settings.pointerSensitivity, resetGeneration) {
+    var pointerSensitivityDraft by remember(resetGeneration) {
         mutableFloatStateOf(settings.pointerSensitivity)
     }
-    var scrollSpeedDraft by remember(settings.scrollSpeed, resetGeneration) {
+    var scrollSpeedDraft by remember(resetGeneration) {
         mutableFloatStateOf(settings.scrollSpeed)
     }
     val hasChanges = settings != AppSettings()
