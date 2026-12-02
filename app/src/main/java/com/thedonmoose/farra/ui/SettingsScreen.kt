@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +32,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,7 +70,17 @@ fun SettingsScreen(
     BackHandler(onBack = onBack)
 
     var showResetDialog by remember { mutableStateOf(false) }
-    val hasChanges = settings != AppSettings()
+    var resetGeneration by remember { mutableIntStateOf(0) }
+    var pointerSensitivityDraft by remember(settings.pointerSensitivity, resetGeneration) {
+        mutableFloatStateOf(settings.pointerSensitivity)
+    }
+    var scrollSpeedDraft by remember(settings.scrollSpeed, resetGeneration) {
+        mutableFloatStateOf(settings.scrollSpeed)
+    }
+    val hasChanges = settings.copy(
+        pointerSensitivity = pointerSensitivityDraft,
+        scrollSpeed = scrollSpeedDraft,
+    ) != AppSettings()
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -110,9 +123,17 @@ fun SettingsScreen(
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 TouchpadSettingsCard(
-                                    settings = settings,
-                                    onPointerSensitivityChange = onPointerSensitivityChange,
-                                    onScrollSpeedChange = onScrollSpeedChange,
+                                    pointerSensitivity = pointerSensitivityDraft,
+                                    scrollSpeed = scrollSpeedDraft,
+                                    naturalScroll = settings.naturalScroll,
+                                    onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
+                                    onPointerSensitivityCommit = {
+                                        onPointerSensitivityChange(pointerSensitivityDraft)
+                                    },
+                                    onScrollSpeedDraftChange = { scrollSpeedDraft = it },
+                                    onScrollSpeedCommit = {
+                                        onScrollSpeedChange(scrollSpeedDraft)
+                                    },
                                     onNaturalScrollChange = onNaturalScrollChange,
                                 )
                             }
@@ -133,9 +154,17 @@ fun SettingsScreen(
                         }
                     } else {
                         TouchpadSettingsCard(
-                            settings = settings,
-                            onPointerSensitivityChange = onPointerSensitivityChange,
-                            onScrollSpeedChange = onScrollSpeedChange,
+                            pointerSensitivity = pointerSensitivityDraft,
+                            scrollSpeed = scrollSpeedDraft,
+                            naturalScroll = settings.naturalScroll,
+                            onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
+                            onPointerSensitivityCommit = {
+                                onPointerSensitivityChange(pointerSensitivityDraft)
+                            },
+                            onScrollSpeedDraftChange = { scrollSpeedDraft = it },
+                            onScrollSpeedCommit = {
+                                onScrollSpeedChange(scrollSpeedDraft)
+                            },
                             onNaturalScrollChange = onNaturalScrollChange,
                         )
                         FeedbackAndScreenCard(
@@ -168,6 +197,7 @@ fun SettingsScreen(
                 TextButton(
                     onClick = {
                         showResetDialog = false
+                        resetGeneration++
                         onResetDefaults()
                     },
                 ) {
@@ -192,26 +222,32 @@ private fun SettingsTopBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .height(48.dp)
             .background(TopBarBackground)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 4.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = PillBackground,
+        Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
+                .fillMaxHeight()
                 .clip(RoundedCornerShape(999.dp))
-                .border(1.dp, PillBorder, RoundedCornerShape(999.dp))
-                .clickable(role = Role.Button, onClick = onBack),
+                .clickable(role = Role.Button, onClick = onBack)
+                .padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "← Back",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                color = Color(0xFFE2E8F0),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = PillBackground,
+                modifier = Modifier.border(1.dp, PillBorder, RoundedCornerShape(999.dp)),
+            ) {
+                Text(
+                    text = "← Back",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFFE2E8F0),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                )
+            }
         }
 
         Text(
@@ -225,8 +261,10 @@ private fun SettingsTopBar(
         TextButton(
             onClick = onRequestReset,
             enabled = canReset,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            modifier = Modifier.align(Alignment.CenterEnd),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight(),
         ) {
             Text(
                 text = "Reset",
@@ -239,29 +277,35 @@ private fun SettingsTopBar(
 
 @Composable
 private fun TouchpadSettingsCard(
-    settings: AppSettings,
-    onPointerSensitivityChange: (Float) -> Unit,
-    onScrollSpeedChange: (Float) -> Unit,
+    pointerSensitivity: Float,
+    scrollSpeed: Float,
+    naturalScroll: Boolean,
+    onPointerSensitivityDraftChange: (Float) -> Unit,
+    onPointerSensitivityCommit: () -> Unit,
+    onScrollSpeedDraftChange: (Float) -> Unit,
+    onScrollSpeedCommit: () -> Unit,
     onNaturalScrollChange: (Boolean) -> Unit,
 ) {
     SettingsSectionCard(title = "Touchpad") {
         SettingsSliderRow(
             label = "Pointer Sensitivity",
-            value = settings.pointerSensitivity,
+            value = pointerSensitivity,
             valueRange = AppSettings.MIN_POINTER_SENSITIVITY..AppSettings.MAX_POINTER_SENSITIVITY,
-            onValueChange = onPointerSensitivityChange,
+            onValueChange = onPointerSensitivityDraftChange,
+            onValueChangeFinished = onPointerSensitivityCommit,
         )
         SettingsSliderRow(
             label = "Scroll Speed",
-            value = settings.scrollSpeed,
+            value = scrollSpeed,
             valueRange = AppSettings.MIN_SCROLL_SPEED..AppSettings.MAX_SCROLL_SPEED,
-            onValueChange = onScrollSpeedChange,
+            onValueChange = onScrollSpeedDraftChange,
+            onValueChangeFinished = onScrollSpeedCommit,
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         SettingsSwitchRow(
             title = "Natural Scroll",
             subtitle = "Content follows two-finger movement direction",
-            checked = settings.naturalScroll,
+            checked = naturalScroll,
             onCheckedChange = onNaturalScrollChange,
         )
     }
@@ -342,6 +386,7 @@ private fun SettingsSliderRow(
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
@@ -365,6 +410,7 @@ private fun SettingsSliderRow(
         Slider(
             value = value,
             onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
             valueRange = valueRange,
             modifier = Modifier.fillMaxWidth(),
         )
