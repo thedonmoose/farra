@@ -12,14 +12,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -116,6 +118,7 @@ fun TouchpadScreen(
     val touchpadHolder = remember { TouchpadViewHolder() }
     val currentOnTouchpadAction by rememberUpdatedState(onTouchpadAction)
     val lifecycleOwner = LocalLifecycleOwner.current
+    val inputEnabled = connected.uhid.uhidReady && !showOverflowMenu && !showDebugSheet
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -133,7 +136,8 @@ fun TouchpadScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(ScreenBackground)
-            .safeDrawingPadding(),
+            .systemBarsPadding()
+            .displayCutoutPadding(),
     ) {
         TouchpadTopBar(
             inputMode = inputMode,
@@ -179,14 +183,13 @@ fun TouchpadScreen(
                     view.actionListener = TouchpadActionListener { action ->
                         currentOnTouchpadAction(action)
                     }
-                    view.isEnabled = connected.uhid.uhidReady
+                    view.isEnabled = inputEnabled
                 }
             },
             update = { view ->
                 touchpadHolder.view = view
-                val enabled = connected.uhid.uhidReady
-                if (view.isEnabled != enabled) {
-                    view.isEnabled = enabled
+                if (view.isEnabled != inputEnabled) {
+                    view.isEnabled = inputEnabled
                 }
             },
             onRelease = { view ->
@@ -212,7 +215,7 @@ fun TouchpadScreen(
                         subtitle = "hold to drag",
                         buttonMask = HidDescriptors.BUTTON_LEFT,
                         heldButtonsMask = connected.uhid.heldButtonsMask,
-                        enabled = connected.uhid.uhidReady,
+                        enabled = inputEnabled,
                         onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_LEFT, down) },
                         modifier = Modifier
                             .weight(1f)
@@ -224,7 +227,7 @@ fun TouchpadScreen(
                         subtitle = null,
                         buttonMask = HidDescriptors.BUTTON_RIGHT,
                         heldButtonsMask = connected.uhid.heldButtonsMask,
-                        enabled = connected.uhid.uhidReady,
+                        enabled = inputEnabled,
                         onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_RIGHT, down) },
                         modifier = Modifier
                             .weight(1f)
@@ -236,7 +239,7 @@ fun TouchpadScreen(
                 HorizontalDivider(thickness = 1.dp, color = KeysDividerColor)
 
                 PhysicalKeyboardView(
-                    enabled = connected.uhid.uhidReady && !showDebugSheet && !showOverflowMenu,
+                    enabled = inputEnabled,
                     onKeyboardAction = onKeyboardAction,
                     modifier = Modifier
                         .weight(0.58f)
@@ -367,6 +370,7 @@ private fun TouchpadTopBar(
                 DropdownMenu(
                     expanded = showOverflowMenu,
                     onDismissRequest = onDismissOverflow,
+                    properties = PopupProperties(focusable = false),
                 ) {
                     DropdownMenuItem(
                         text = { Text("Release All Inputs") },

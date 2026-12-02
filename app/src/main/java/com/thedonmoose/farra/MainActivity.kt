@@ -1,11 +1,13 @@
 package com.thedonmoose.farra
 
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.Lifecycle
@@ -37,6 +39,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
+        updateNonFocusableFlag(shouldUseNonFocusableWindow(viewModel.state.value.connection))
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
@@ -60,8 +63,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.state.collectAsStateWithLifecycle()
+            val connection = uiState.connection
+
+            SideEffect {
+                updateNonFocusableFlag(shouldUseNonFocusableWindow(connection))
+            }
+
             MaterialTheme(colorScheme = FarraDarkColorScheme) {
-                val connection = uiState.connection
                 if (connection is ConnectionState.Connected && connection.uhid.uhidReady) {
                     TouchpadScreen(
                         uiState = uiState,
@@ -95,4 +103,18 @@ class MainActivity : ComponentActivity() {
             viewModel.releaseAll()
         }
     }
+
+    private fun updateNonFocusableFlag(nonFocusable: Boolean) {
+        val hasFlag = (window.attributes.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0
+        if (nonFocusable == hasFlag) return
+        if (nonFocusable) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        }
+    }
 }
+
+internal fun shouldUseNonFocusableWindow(connection: ConnectionState): Boolean =
+    connection is ConnectionState.ProbingDirect ||
+        (connection is ConnectionState.Connected && connection.uhid.uhidReady)
