@@ -1,0 +1,40 @@
+package com.thedonmoose.farra.settings
+
+import com.thedonmoose.farra.shizuku.BackendMode
+
+data class AppSettings(
+    val pointerSensitivity: Float = DEFAULT_POINTER_SENSITIVITY,
+    val scrollSpeed: Float = DEFAULT_SCROLL_SPEED,
+    val naturalScroll: Boolean = true,
+    val hapticsEnabled: Boolean = true,
+    val keepScreenOn: Boolean = false,
+    val backendMode: BackendMode = BackendMode.AUTO,
+) {
+    fun sanitized(): AppSettings = copy(
+        pointerSensitivity = sanitizeFloat(
+            value = pointerSensitivity,
+            default = DEFAULT_POINTER_SENSITIVITY,
+            min = MIN_POINTER_SENSITIVITY,
+            max = MAX_POINTER_SENSITIVITY,
+        ),
+        scrollSpeed = sanitizeFloat(
+            value = scrollSpeed,
+            default = DEFAULT_SCROLL_SPEED,
+            min = MIN_SCROLL_SPEED,
+            max = MAX_SCROLL_SPEED,
+        ),
+    )
+
+    companion object {
+        const val DEFAULT_POINTER_SENSITIVITY = 1.15f
+        const val MIN_POINTER_SENSITIVITY = 0.4f
+        const val MAX_POINTER_SENSITIVITY = 2.5f
+
+        const val DEFAULT_SCROLL_SPEED = 1.0f
+        const val MIN_SCROLL_SPEED = 0.4f
+        const val MAX_SCROLL_SPEED = 2.5f
+
+        private fun sanitizeFloat(value: Float, default: Float, min: Float, max: Float): Float =
+            if (value.isFinite()) value.coerceIn(min, max) else default
+    }
+}

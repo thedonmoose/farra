@@ -11,6 +11,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import androidx.core.graphics.withClip
+import com.thedonmoose.farra.settings.AppSettings
 import kotlin.math.roundToInt
 
 class TouchpadSurfaceView @JvmOverloads constructor(
@@ -20,6 +21,11 @@ class TouchpadSurfaceView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     var actionListener: TouchpadActionListener? = null
+    var hapticsEnabled: Boolean = true
+
+    private var appliedPointerBaseSensitivity: Float = Float.NaN
+    private var appliedScrollSpeed: Float = Float.NaN
+    private var appliedNaturalScroll: Boolean = true
 
     private val density: Float = resources.displayMetrics.density.let {
         if (it.isFinite() && it > 0f) it else 1f
@@ -51,11 +57,17 @@ class TouchpadSurfaceView @JvmOverloads constructor(
         listener = TouchpadActionListener { action ->
             when (action) {
                 TouchpadAction.DragStart -> {
-                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    if (hapticsEnabled) {
+                        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    }
                     invalidate()
                 }
                 TouchpadAction.DragEnd -> invalidate()
-                is TouchpadAction.TapClick -> performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                is TouchpadAction.TapClick -> {
+                    if (hapticsEnabled) {
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
+                }
                 is TouchpadAction.Move, is TouchpadAction.Scroll -> Unit
             }
             actionListener?.onAction(action)
@@ -119,20 +131,34 @@ class TouchpadSurfaceView @JvmOverloads constructor(
     private val dragGlowRadiusPx = 33f * density
 
     fun updateConfig(config: TouchpadConfig) {
+        appliedPointerBaseSensitivity = Float.NaN
         engine.updateConfig(config)
     }
 
     fun updateSettings(
-        pointerBaseSensitivity: Float = 1.15f,
+        pointerBaseSensitivity: Float = AppSettings.DEFAULT_POINTER_SENSITIVITY,
+        scrollSpeed: Float = AppSettings.DEFAULT_SCROLL_SPEED,
         naturalScroll: Boolean = true,
+        hapticsEnabled: Boolean = true,
     ) {
-        engine.updateConfig(
-            TouchpadConfig.fromDensity(
-                density = density,
-                naturalScroll = naturalScroll,
-                pointerBaseSensitivity = pointerBaseSensitivity,
-            ),
-        )
+        this.hapticsEnabled = hapticsEnabled
+        if (
+            pointerBaseSensitivity != appliedPointerBaseSensitivity ||
+            scrollSpeed != appliedScrollSpeed ||
+            naturalScroll != appliedNaturalScroll
+        ) {
+            appliedPointerBaseSensitivity = pointerBaseSensitivity
+            appliedScrollSpeed = scrollSpeed
+            appliedNaturalScroll = naturalScroll
+            engine.updateConfig(
+                TouchpadConfig.fromDensity(
+                    density = density,
+                    naturalScroll = naturalScroll,
+                    pointerBaseSensitivity = pointerBaseSensitivity,
+                    scrollSpeed = scrollSpeed,
+                ),
+            )
+        }
     }
 
     fun resetInput() {

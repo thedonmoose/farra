@@ -36,17 +36,19 @@ internal fun BackendModeSelector(
     selectedMode: BackendMode,
     onSelectMode: (BackendMode) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         for (mode in BackendMode.entries) {
             val selected = mode == selectedMode
             if (selected) {
                 FilledTonalButton(
                     onClick = { onSelectMode(mode) },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    enabled = enabled,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                         contentColor = MaterialTheme.colorScheme.primary,
@@ -60,7 +62,8 @@ internal fun BackendModeSelector(
             } else {
                 OutlinedButton(
                     onClick = { onSelectMode(mode) },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    enabled = enabled,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 38.dp),

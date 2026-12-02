@@ -1,0 +1,66 @@
+package com.thedonmoose.farra.settings
+
+import com.thedonmoose.farra.shizuku.BackendMode
+
+interface KeyValueEditor {
+    fun putFloat(key: String, value: Float)
+
+    fun putBoolean(key: String, value: Boolean)
+
+    fun putString(key: String, value: String)
+}
+
+interface KeyValueStore {
+    fun getFloat(key: String, defaultValue: Float): Float
+
+    fun getBoolean(key: String, defaultValue: Boolean): Boolean
+
+    fun getString(key: String, defaultValue: String?): String?
+
+    fun edit(block: KeyValueEditor.() -> Unit)
+}
+
+interface SettingsStore {
+    fun load(): AppSettings
+
+    fun save(settings: AppSettings)
+}
+
+class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
+    override fun load(): AppSettings {
+        val defaults = AppSettings()
+        val backendModeName = store.getString(KEY_BACKEND_MODE, null)
+        val backendMode = BackendMode.entries.firstOrNull { it.name == backendModeName }
+            ?: defaults.backendMode
+
+        return AppSettings(
+            pointerSensitivity = store.getFloat(KEY_POINTER_SENSITIVITY, defaults.pointerSensitivity),
+            scrollSpeed = store.getFloat(KEY_SCROLL_SPEED, defaults.scrollSpeed),
+            naturalScroll = store.getBoolean(KEY_NATURAL_SCROLL, defaults.naturalScroll),
+            hapticsEnabled = store.getBoolean(KEY_HAPTICS_ENABLED, defaults.hapticsEnabled),
+            keepScreenOn = store.getBoolean(KEY_KEEP_SCREEN_ON, defaults.keepScreenOn),
+            backendMode = backendMode,
+        ).sanitized()
+    }
+
+    override fun save(settings: AppSettings) {
+        val sanitized = settings.sanitized()
+        store.edit {
+            putFloat(KEY_POINTER_SENSITIVITY, sanitized.pointerSensitivity)
+            putFloat(KEY_SCROLL_SPEED, sanitized.scrollSpeed)
+            putBoolean(KEY_NATURAL_SCROLL, sanitized.naturalScroll)
+            putBoolean(KEY_HAPTICS_ENABLED, sanitized.hapticsEnabled)
+            putBoolean(KEY_KEEP_SCREEN_ON, sanitized.keepScreenOn)
+            putString(KEY_BACKEND_MODE, sanitized.backendMode.name)
+        }
+    }
+
+    private companion object {
+        const val KEY_POINTER_SENSITIVITY = "pointer_sensitivity"
+        const val KEY_SCROLL_SPEED = "scroll_speed"
+        const val KEY_NATURAL_SCROLL = "natural_scroll"
+        const val KEY_HAPTICS_ENABLED = "haptics_enabled"
+        const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+        const val KEY_BACKEND_MODE = "backend_mode"
+    }
+}

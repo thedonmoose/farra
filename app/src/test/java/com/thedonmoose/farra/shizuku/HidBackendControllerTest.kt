@@ -233,6 +233,26 @@ class HidBackendControllerTest {
         controller.release()
     }
 
+    @Test
+    fun startWithShizukuInitialModeActivatesShizukuWithoutProbingDirectFirst() {
+        val direct = FakeHidBackend(ensureError = null)
+        val shizuku = FakeShizukuGateway()
+        val controller = createController(
+            directFactory = { direct },
+            shizuku = shizuku,
+        )
+
+        controller.start(initialMode = BackendMode.SHIZUKU)
+        drain(controller)
+
+        assertEquals(BackendMode.SHIZUKU, controller.state.value.mode)
+        assertEquals(ConnectionState.WaitingForBinder, controller.state.value.connection)
+        assertEquals(1, shizuku.startCalls)
+        assertTrue(direct.calls.isEmpty())
+
+        controller.release()
+    }
+
     private fun createController(
         directFactory: () -> HidBackend,
         shizuku: FakeShizukuGateway,

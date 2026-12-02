@@ -97,10 +97,12 @@ fun PhysicalKeyboardView(
     enabled: Boolean,
     onKeyboardAction: (KeyboardAction) -> Unit,
     modifier: Modifier = Modifier,
+    hapticsEnabled: Boolean = true,
 ) {
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnAction by rememberUpdatedState(onKeyboardAction)
+    val currentHapticsEnabled by rememberUpdatedState(hapticsEnabled)
     val engine = remember {
         KeyboardEngine(
             layout = KeyboardLayouts.THUMB_FIRST_HYBRID,
@@ -194,7 +196,9 @@ fun PhysicalKeyboardView(
                                             if (hitKey != null) {
                                                 val enginePointerId = pointerTracker.getOrAllocate(rawId)
                                                 if (engine.onPointerDown(enginePointerId, hitKey)) {
-                                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                    if (currentHapticsEnabled) {
+                                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                    }
                                                     changed = true
                                                 } else {
                                                     pointerTracker.active.remove(rawId)

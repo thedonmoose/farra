@@ -1,6 +1,8 @@
 package com.thedonmoose.farra.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,15 +47,19 @@ private val StatusGreen = Color(0xFF4ADE80)
 private val StatusAmber = Color(0xFFFBBF24)
 private val StatusRed = Color(0xFFF87171)
 private val StatusBlue = Color(0xFF60A5FA)
+private val SettingsPillBackground = Color(0xFF202636)
+private val SettingsPillBorder = Color(0xFF323B52)
 
 @Composable
 fun StatusScreen(
     uiState: BackendUiState,
+    loaded: Boolean,
     onSelectBackendMode: (BackendMode) -> Unit,
     onRequestPermission: () -> Unit,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onRefresh: () -> Unit,
+    onOpenSettings: () -> Unit,
     uhidCallbacks: UhidDebugCallbacks,
 ) {
     val connection = uiState.connection
@@ -80,11 +87,32 @@ fun StatusScreen(
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Text(
-                    text = "Mode: ${uiState.mode.label}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Mode: ${uiState.mode.label}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = SettingsPillBackground,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .border(1.dp, SettingsPillBorder, RoundedCornerShape(999.dp))
+                            .clickable(role = Role.Button, onClick = onOpenSettings),
+                    ) {
+                        Text(
+                            text = "Settings",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFFE2E8F0),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
             }
 
             BackendSummaryCard(
@@ -95,6 +123,7 @@ fun StatusScreen(
             StatusCard(
                 mode = uiState.mode,
                 state = connection,
+                actionsEnabled = loaded,
                 onRequestPermission = onRequestPermission,
                 onConnect = onConnect,
                 onDisconnect = onDisconnect,
@@ -115,6 +144,7 @@ fun StatusScreen(
 private fun StatusCard(
     mode: BackendMode,
     state: ConnectionState,
+    actionsEnabled: Boolean,
     onRequestPermission: () -> Unit,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
@@ -228,6 +258,7 @@ private fun StatusCard(
             } else {
                 StatusActionButton(
                     state = state,
+                    enabled = actionsEnabled,
                     onRequestPermission = onRequestPermission,
                     onConnect = onConnect,
                     onRefresh = onRefresh,
@@ -257,6 +288,7 @@ private fun CompactMetaItem(label: String, value: String) {
 @Composable
 private fun StatusActionButton(
     state: ConnectionState,
+    enabled: Boolean,
     onRequestPermission: () -> Unit,
     onConnect: () -> Unit,
     onRefresh: () -> Unit,
@@ -265,6 +297,7 @@ private fun StatusActionButton(
         is ConnectionState.PermissionRequired -> {
             Button(
                 onClick = onRequestPermission,
+                enabled = enabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp),
@@ -276,6 +309,7 @@ private fun StatusActionButton(
         is ConnectionState.Disconnected -> {
             Button(
                 onClick = onConnect,
+                enabled = enabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp),
@@ -318,6 +352,7 @@ private fun StatusActionButton(
         -> {
             Button(
                 onClick = onRefresh,
+                enabled = enabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp),

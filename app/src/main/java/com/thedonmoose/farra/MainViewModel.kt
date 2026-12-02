@@ -1,20 +1,102 @@
 package com.thedonmoose.farra
 
 import android.app.Application
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import com.thedonmoose.farra.keyboard.KeyboardAction
+import com.thedonmoose.farra.settings.AppSettings
+import com.thedonmoose.farra.settings.SettingsRepository
+import com.thedonmoose.farra.settings.createSettingsStore
 import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
 import com.thedonmoose.farra.shizuku.HidBackendController
 import com.thedonmoose.farra.touchpad.TouchpadAction
 import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.Executors
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
-    private val backendController = HidBackendController(application).apply { start() }
+    private val settingsRepository = SettingsRepository(
+        storeProvider = { createSettingsStore(application) },
+        loadOnInit = false,
+    )
+    private val backendController = HidBackendController(application)
+    private val settingsExecutor = Executors.newSingleThreadExecutor()
+    private val executorLock = Any()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var released = false
 
     val state: StateFlow<BackendUiState> = backendController.state
+    val settings: StateFlow<AppSettings> = settingsRepository.settings
+    val settingsLoaded: StateFlow<Boolean> = settingsRepository.loaded
 
-    fun setBackendMode(mode: BackendMode) = backendController.setBackendMode(mode)
+    init {
+        settingsExecutor.execute {
+            runCatching {
+                val initial = settingsRepository.ensureLoaded()
+                postToMain { backendController.start(initial.backendMode) }
+            }.onFailure {
+                Log.e(TAG, "Failed to load settings", it)
+                postToMain { backendController.start(AppSettings().backendMode) }
+            }
+        }
+    }
+
+    fun setBackendMode(mode: BackendMode) {
+        updateSettings(applyBackendMode = true) { it.copy(backendMode = mode) }
+    }
+
+    fun setPointerSensitivity(pointerSensitivity: Float) {
+        updateSettings { it.copy(pointerSensitivity = pointerSensitivity) }
+    }
+
+    fun setScrollSpeed(scrollSpeed: Float) {
+        updateSettings { it.copy(scrollSpeed = scrollSpeed) }
+    }
+
+    fun setNaturalScroll(naturalScroll: Boolean) {
+        updateSettings { it.copy(naturalScroll = naturalScroll) }
+    }
+
+    fun setHapticsEnabled(hapticsEnabled: Boolean) {
+        updateSettings { it.copy(hapticsEnabled = hapticsEnabled) }
+    }
+
+    fun setKeepScreenOn(keepScreenOn: Boolean) {
+        updateSettings { it.copy(keepScreenOn = keepScreenOn) }
+    }
+
+    fun resetSettingsToDefaults() {
+        updateSettings(applyBackendMode = true) { AppSettings() }
+    }
+
+    private fun isReleased(): Boolean = synchronized(executorLock) { released }
+
+    private fun postToMain(block: () -> Unit) {
+        mainHandler.post {
+            if (!isReleased()) block()
+        }
+    }
+
+    private fun updateSettings(
+        applyBackendMode: Boolean = false,
+        transform: (AppSettings) -> AppSettings,
+    ) {
+        synchronized(executorLock) {
+            if (released) return
+            settingsExecutor.execute {
+                runCatching {
+                    val updated = settingsRepository.update(transform)
+                    if (applyBackendMode) {
+                        postToMain { backendController.setBackendMode(updated.backendMode) }
+                    }
+                }.onFailure {
+                    Log.e(TAG, "Failed to update settings", it)
+                }
+            }
+        }
+    }
 
     fun requestPermission() = backendController.requestPermission()
 
@@ -64,6 +146,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun releaseAll() = backendController.releaseAll()
 
     override fun onCleared() {
+        backendController.releaseAll()
         backendController.release()
+        synchronized(executorLock) {
+            released = true
+            settingsExecutor.shutdown()
+        }
+        mainHandler.removeCallbacksAndMessages(null)
+    }
+
+    private companion object {
+        const val TAG = "MainViewModel"
     }
 }

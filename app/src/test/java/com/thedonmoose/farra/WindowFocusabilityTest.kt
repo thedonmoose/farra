@@ -47,4 +47,19 @@ class WindowFocusabilityTest {
             assertFalse("Expected focusable window for $state", shouldUseNonFocusableWindow(state))
         }
     }
+
+    @Test
+    fun `non-focusable cleared while settings screen is open`() {
+        val readyConnected = ConnectionState.Connected(
+            backend = ActiveBackend.DIRECT_UINPUT,
+            uid = 10155,
+            pid = 1000,
+            uhid = UhidUiState(uhidReady = true),
+        )
+
+        assertTrue(shouldUseNonFocusableWindow(ConnectionState.ProbingDirect, showSettings = false))
+        assertTrue(shouldUseNonFocusableWindow(readyConnected, showSettings = false))
+        assertFalse(shouldUseNonFocusableWindow(ConnectionState.ProbingDirect, showSettings = true))
+        assertFalse(shouldUseNonFocusableWindow(readyConnected, showSettings = true))
+    }
 }

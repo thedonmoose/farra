@@ -7,14 +7,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thedonmoose.farra.shizuku.ConnectionState
+import com.thedonmoose.farra.ui.InputMode
+import com.thedonmoose.farra.ui.SettingsScreen
 import com.thedonmoose.farra.ui.StatusScreen
 import com.thedonmoose.farra.ui.TouchpadScreen
 import com.thedonmoose.farra.ui.UhidDebugCallbacks
@@ -63,35 +68,78 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.state.collectAsStateWithLifecycle()
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val settingsLoaded by viewModel.settingsLoaded.collectAsStateWithLifecycle()
+            var showSettings by rememberSaveable { mutableStateOf(false) }
+            var inputMode by rememberSaveable { mutableStateOf(InputMode.PAD) }
             val connection = uiState.connection
 
-            SideEffect {
-                updateNonFocusableFlag(shouldUseNonFocusableWindow(connection))
+            val nonFocusable = shouldUseNonFocusableWindow(connection, showSettings)
+
+            DisposableEffect(nonFocusable) {
+                updateNonFocusableFlag(nonFocusable)
+                onDispose {}
+            }
+
+            DisposableEffect(settings.keepScreenOn) {
+                if (settings.keepScreenOn) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                onDispose {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
             }
 
             MaterialTheme(colorScheme = FarraDarkColorScheme) {
-                if (connection is ConnectionState.Connected && connection.uhid.uhidReady) {
-                    TouchpadScreen(
-                        uiState = uiState,
-                        connected = connection,
-                        onSelectBackendMode = viewModel::setBackendMode,
-                        onTouchpadAction = viewModel::onTouchpadAction,
-                        onKeyboardAction = viewModel::onKeyboardAction,
-                        onButtonHeld = viewModel::setButtonHeld,
-                        onReleaseAll = viewModel::releaseAll,
-                        onDisconnect = viewModel::disconnect,
-                        uhidCallbacks = uhidCallbacks,
-                    )
-                } else {
-                    StatusScreen(
-                        uiState = uiState,
-                        onSelectBackendMode = viewModel::setBackendMode,
-                        onRequestPermission = viewModel::requestPermission,
-                        onConnect = viewModel::connect,
-                        onDisconnect = viewModel::disconnect,
-                        onRefresh = viewModel::refresh,
-                        uhidCallbacks = uhidCallbacks,
-                    )
+                when {
+                    showSettings -> {
+                        SettingsScreen(
+                            settings = settings,
+                            loaded = settingsLoaded,
+                            onBack = { showSettings = false },
+                            onPointerSensitivityChange = viewModel::setPointerSensitivity,
+                            onScrollSpeedChange = viewModel::setScrollSpeed,
+                            onNaturalScrollChange = viewModel::setNaturalScroll,
+                            onHapticsEnabledChange = viewModel::setHapticsEnabled,
+                            onKeepScreenOnChange = viewModel::setKeepScreenOn,
+                            onBackendModeChange = viewModel::setBackendMode,
+                            onResetDefaults = viewModel::resetSettingsToDefaults,
+                        )
+                    }
+
+                    connection is ConnectionState.Connected && connection.uhid.uhidReady -> {
+                        TouchpadScreen(
+                            uiState = uiState,
+                            connected = connection,
+                            settings = settings,
+                            inputMode = inputMode,
+                            onInputModeChange = { inputMode = it },
+                            onOpenSettings = { showSettings = true },
+                            onSelectBackendMode = viewModel::setBackendMode,
+                            onTouchpadAction = viewModel::onTouchpadAction,
+                            onKeyboardAction = viewModel::onKeyboardAction,
+                            onButtonHeld = viewModel::setButtonHeld,
+                            onReleaseAll = viewModel::releaseAll,
+                            onDisconnect = viewModel::disconnect,
+                            uhidCallbacks = uhidCallbacks,
+                        )
+                    }
+
+                    else -> {
+                        StatusScreen(
+                            uiState = uiState,
+                            loaded = settingsLoaded,
+                            onSelectBackendMode = viewModel::setBackendMode,
+                            onRequestPermission = viewModel::requestPermission,
+                            onConnect = viewModel::connect,
+                            onDisconnect = viewModel::disconnect,
+                            onRefresh = viewModel::refresh,
+                            onOpenSettings = { showSettings = true },
+                            uhidCallbacks = uhidCallbacks,
+                        )
+                    }
                 }
             }
         }
@@ -115,6 +163,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-internal fun shouldUseNonFocusableWindow(connection: ConnectionState): Boolean =
-    connection is ConnectionState.ProbingDirect ||
-        (connection is ConnectionState.Connected && connection.uhid.uhidReady)
+internal fun shouldUseNonFocusableWindow(
+    connection: ConnectionState,
+    showSettings: Boolean = false,
+): Boolean =
+    !showSettings && (
+        connection is ConnectionState.ProbingDirect ||
+            (connection is ConnectionState.Connected && connection.uhid.uhidReady)
+        )
