@@ -4,6 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,11 +35,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,12 +76,23 @@ fun SettingsScreen(
     BackHandler(onBack = onBack)
 
     var showResetDialog by remember { mutableStateOf(false) }
-    var resetGeneration by remember { mutableIntStateOf(0) }
-    var pointerSensitivityDraft by remember(resetGeneration) {
-        mutableFloatStateOf(settings.pointerSensitivity)
+    var pointerSensitivityDraft by remember { mutableFloatStateOf(settings.pointerSensitivity) }
+    var scrollSpeedDraft by remember { mutableFloatStateOf(settings.scrollSpeed) }
+    val pointerSensitivityInteraction = remember { MutableInteractionSource() }
+    val scrollSpeedInteraction = remember { MutableInteractionSource() }
+    val pointerSensitivityDragged by pointerSensitivityInteraction.collectIsDraggedAsState()
+    val pointerSensitivityPressed by pointerSensitivityInteraction.collectIsPressedAsState()
+    val scrollSpeedDragged by scrollSpeedInteraction.collectIsDraggedAsState()
+    val scrollSpeedPressed by scrollSpeedInteraction.collectIsPressedAsState()
+    val pointerSensitivityInteracting by rememberUpdatedState(
+        pointerSensitivityDragged || pointerSensitivityPressed,
+    )
+    val scrollSpeedInteracting by rememberUpdatedState(scrollSpeedDragged || scrollSpeedPressed)
+    LaunchedEffect(settings.pointerSensitivity) {
+        if (!pointerSensitivityInteracting) pointerSensitivityDraft = settings.pointerSensitivity
     }
-    var scrollSpeedDraft by remember(resetGeneration) {
-        mutableFloatStateOf(settings.scrollSpeed)
+    LaunchedEffect(settings.scrollSpeed) {
+        if (!scrollSpeedInteracting) scrollSpeedDraft = settings.scrollSpeed
     }
     val hasChanges = settings != AppSettings()
 
@@ -128,6 +143,8 @@ fun SettingsScreen(
                                 TouchpadSettingsCard(
                                     pointerSensitivity = pointerSensitivityDraft,
                                     scrollSpeed = scrollSpeedDraft,
+                                    pointerSensitivityInteractionSource = pointerSensitivityInteraction,
+                                    scrollSpeedInteractionSource = scrollSpeedInteraction,
                                     naturalScroll = settings.naturalScroll,
                                     enabled = loaded,
                                     onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
@@ -162,6 +179,8 @@ fun SettingsScreen(
                         TouchpadSettingsCard(
                             pointerSensitivity = pointerSensitivityDraft,
                             scrollSpeed = scrollSpeedDraft,
+                            pointerSensitivityInteractionSource = pointerSensitivityInteraction,
+                            scrollSpeedInteractionSource = scrollSpeedInteraction,
                             naturalScroll = settings.naturalScroll,
                             enabled = loaded,
                             onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
@@ -206,7 +225,6 @@ fun SettingsScreen(
                 TextButton(
                     onClick = {
                         showResetDialog = false
-                        resetGeneration++
                         onResetDefaults()
                     },
                 ) {
@@ -288,6 +306,8 @@ private fun SettingsTopBar(
 private fun TouchpadSettingsCard(
     pointerSensitivity: Float,
     scrollSpeed: Float,
+    pointerSensitivityInteractionSource: MutableInteractionSource,
+    scrollSpeedInteractionSource: MutableInteractionSource,
     naturalScroll: Boolean,
     enabled: Boolean,
     onPointerSensitivityDraftChange: (Float) -> Unit,
@@ -303,6 +323,7 @@ private fun TouchpadSettingsCard(
             valueRange = AppSettings.MIN_POINTER_SENSITIVITY..AppSettings.MAX_POINTER_SENSITIVITY,
             onValueChange = onPointerSensitivityDraftChange,
             onValueChangeFinished = onPointerSensitivityCommit,
+            interactionSource = pointerSensitivityInteractionSource,
             enabled = enabled,
         )
         SettingsSliderRow(
@@ -311,6 +332,7 @@ private fun TouchpadSettingsCard(
             valueRange = AppSettings.MIN_SCROLL_SPEED..AppSettings.MAX_SCROLL_SPEED,
             onValueChange = onScrollSpeedDraftChange,
             onValueChangeFinished = onScrollSpeedCommit,
+            interactionSource = scrollSpeedInteractionSource,
             enabled = enabled,
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -406,6 +428,7 @@ private fun SettingsSliderRow(
     valueRange: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
+    interactionSource: MutableInteractionSource,
     enabled: Boolean,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -433,6 +456,7 @@ private fun SettingsSliderRow(
             onValueChangeFinished = onValueChangeFinished,
             valueRange = valueRange,
             enabled = enabled,
+            interactionSource = interactionSource,
             modifier = Modifier.fillMaxWidth(),
         )
     }
