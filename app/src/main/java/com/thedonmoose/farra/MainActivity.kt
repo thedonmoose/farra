@@ -8,7 +8,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,8 +73,11 @@ class MainActivity : ComponentActivity() {
             var inputMode by rememberSaveable { mutableStateOf(InputMode.PAD) }
             val connection = uiState.connection
 
-            SideEffect {
-                updateNonFocusableFlag(shouldUseNonFocusableWindow(connection, showSettings))
+            val nonFocusable = shouldUseNonFocusableWindow(connection, showSettings)
+
+            DisposableEffect(nonFocusable) {
+                updateNonFocusableFlag(nonFocusable)
+                onDispose {}
             }
 
             DisposableEffect(settings.keepScreenOn) {
