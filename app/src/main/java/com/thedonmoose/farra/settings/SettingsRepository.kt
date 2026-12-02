@@ -33,8 +33,8 @@ class SettingsRepository(
         if (!populated) {
             try {
                 mutableSettings.value = store.load().sanitized()
-                populated = true
             } finally {
+                populated = true
                 mutableLoaded.value = true
             }
         }

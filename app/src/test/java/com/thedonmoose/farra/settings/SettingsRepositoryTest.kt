@@ -161,7 +161,7 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun loadedBecomesTrueWithDefaultsWithoutSavingWhenStoreLoadFails() {
+    fun failedLoadYieldsDefaultsAndNextUpdateSavesWithoutRetryingLoad() {
         val store = FakeSettingsStore().apply { failLoad = true }
         val repository = SettingsRepository(storeProvider = { store }, loadOnInit = false)
 
@@ -170,5 +170,12 @@ class SettingsRepositoryTest {
         assertTrue(repository.loaded.value)
         assertEquals(AppSettings(), repository.settings.value)
         assertEquals(0, store.saveCalls)
+
+        val updated = repository.update { it.copy(keepScreenOn = true) }
+
+        assertEquals(1, store.loadCalls)
+        assertEquals(1, store.saveCalls)
+        assertEquals(AppSettings().copy(keepScreenOn = true), updated)
+        assertEquals(updated, store.current)
     }
 }
