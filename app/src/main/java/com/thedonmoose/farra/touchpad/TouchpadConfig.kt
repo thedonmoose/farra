@@ -1,7 +1,9 @@
 package com.thedonmoose.farra.touchpad
 
+import com.thedonmoose.farra.settings.AppSettings
+
 data class TouchpadConfig(
-    val pointerBaseSensitivity: Float = 1.15f,
+    val pointerBaseSensitivity: Float = AppSettings.DEFAULT_POINTER_SENSITIVITY,
     val accelMinMultiplier: Float = 0.75f,
     val accelMaxMultiplier: Float = 2.4f,
     val accelLowVelocityPxPerSec: Float = 200f,
@@ -28,8 +30,8 @@ data class TouchpadConfig(
         fun fromDensity(
             density: Float,
             naturalScroll: Boolean = true,
-            pointerBaseSensitivity: Float = 1.15f,
-            scrollSpeed: Float = 1.0f,
+            pointerBaseSensitivity: Float = AppSettings.DEFAULT_POINTER_SENSITIVITY,
+            scrollSpeed: Float = AppSettings.DEFAULT_SCROLL_SPEED,
         ): TouchpadConfig {
             val safeDensity = if (density.isFinite() && density > 0f) density else 1f
             val safeScrollSpeed = if (scrollSpeed.isFinite() && scrollSpeed > 0f) scrollSpeed else 1f

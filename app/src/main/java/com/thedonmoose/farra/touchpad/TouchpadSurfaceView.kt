@@ -11,6 +11,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import androidx.core.graphics.withClip
+import com.thedonmoose.farra.settings.AppSettings
 import kotlin.math.roundToInt
 
 class TouchpadSurfaceView @JvmOverloads constructor(
@@ -22,8 +23,8 @@ class TouchpadSurfaceView @JvmOverloads constructor(
     var actionListener: TouchpadActionListener? = null
     var hapticsEnabled: Boolean = true
 
-    private var appliedPointerBaseSensitivity: Float = 1.15f
-    private var appliedScrollSpeed: Float = 1.0f
+    private var appliedPointerBaseSensitivity: Float = Float.NaN
+    private var appliedScrollSpeed: Float = Float.NaN
     private var appliedNaturalScroll: Boolean = true
 
     private val density: Float = resources.displayMetrics.density.let {
@@ -135,8 +136,8 @@ class TouchpadSurfaceView @JvmOverloads constructor(
     }
 
     fun updateSettings(
-        pointerBaseSensitivity: Float = 1.15f,
-        scrollSpeed: Float = 1.0f,
+        pointerBaseSensitivity: Float = AppSettings.DEFAULT_POINTER_SENSITIVITY,
+        scrollSpeed: Float = AppSettings.DEFAULT_SCROLL_SPEED,
         naturalScroll: Boolean = true,
         hapticsEnabled: Boolean = true,
     ) {
