@@ -102,6 +102,7 @@ internal fun BackendSummaryCard(
     uiState: BackendUiState,
     onSelectBackendMode: (BackendMode) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val activeLabel = uiState.activeBackend?.displayName ?: "Selecting..."
     Card(
@@ -139,6 +140,7 @@ internal fun BackendSummaryCard(
             BackendModeSelector(
                 selectedMode = uiState.mode,
                 onSelectMode = onSelectBackendMode,
+                enabled = enabled,
             )
             uiState.fallbackDiagnostic?.let { diagnostic ->
                 FallbackDiagnosticBanner(diagnostic = diagnostic)
