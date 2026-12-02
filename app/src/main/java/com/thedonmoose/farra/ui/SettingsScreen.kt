@@ -10,12 +10,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,11 +86,13 @@ fun SettingsScreen(
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = ScreenBackground,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .safeDrawingPadding(),
+                .systemBarsPadding()
+                .displayCutoutPadding(),
         ) {
             SettingsTopBar(
                 canReset = hasChanges,
@@ -103,24 +106,26 @@ fun SettingsScreen(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                val useTwoColumns = maxWidth >= 600.dp
+                val useTwoColumns = maxWidth >= 500.dp || (maxWidth >= 480.dp && maxWidth > maxHeight)
+                val outerPadding = if (useTwoColumns) 12.dp else 16.dp
+                val sectionSpacing = if (useTwoColumns) 10.dp else 12.dp
 
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(outerPadding),
+                    verticalArrangement = Arrangement.spacedBy(sectionSpacing),
                 ) {
                     if (useTwoColumns) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
                             verticalAlignment = Alignment.Top,
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(sectionSpacing),
                             ) {
                                 TouchpadSettingsCard(
                                     pointerSensitivity = pointerSensitivityDraft,
@@ -139,7 +144,7 @@ fun SettingsScreen(
                             }
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(sectionSpacing),
                             ) {
                                 FeedbackAndScreenCard(
                                     settings = settings,
@@ -362,6 +367,7 @@ private fun SettingsSectionCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
         Column(
