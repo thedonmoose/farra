@@ -2,7 +2,6 @@ package com.thedonmoose.farra
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import com.thedonmoose.farra.keyboard.KeyboardAction
 import com.thedonmoose.farra.settings.AppSettings
 import com.thedonmoose.farra.settings.SettingsRepository
@@ -11,9 +10,8 @@ import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
 import com.thedonmoose.farra.shizuku.HidBackendController
 import com.thedonmoose.farra.touchpad.TouchpadAction
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
+import java.util.concurrent.Executors
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepository = SettingsRepository(
@@ -21,57 +19,64 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadOnInit = false,
     )
     private val backendController = HidBackendController(application)
-    private val backendStartLock = Any()
+    private val settingsExecutor = Executors.newSingleThreadExecutor()
+    private val executorLock = Any()
     private var released = false
 
     val state: StateFlow<BackendUiState> = backendController.state
     val settings: StateFlow<AppSettings> = settingsRepository.settings
 
     init {
-        viewModelScope.launch(Dispatchers.IO) {
-            settingsRepository.ensureLoaded()
-            synchronized(backendStartLock) {
-                if (!released) {
-                    backendController.start(settingsRepository.settings.value.backendMode)
-                }
+        settingsExecutor.execute {
+            val initial = settingsRepository.ensureLoaded()
+            if (!isReleased()) {
+                backendController.start(initial.backendMode)
             }
         }
     }
 
     fun setBackendMode(mode: BackendMode) {
-        val updated = settingsRepository.update { it.copy(backendMode = mode) }
-        synchronized(backendStartLock) {
-            if (!released) {
-                backendController.setBackendMode(updated.backendMode)
-            }
-        }
+        updateSettings(applyBackendMode = true) { it.copy(backendMode = mode) }
     }
 
     fun setPointerSensitivity(pointerSensitivity: Float) {
-        settingsRepository.update { it.copy(pointerSensitivity = pointerSensitivity) }
+        updateSettings { it.copy(pointerSensitivity = pointerSensitivity) }
     }
 
     fun setScrollSpeed(scrollSpeed: Float) {
-        settingsRepository.update { it.copy(scrollSpeed = scrollSpeed) }
+        updateSettings { it.copy(scrollSpeed = scrollSpeed) }
     }
 
     fun setNaturalScroll(naturalScroll: Boolean) {
-        settingsRepository.update { it.copy(naturalScroll = naturalScroll) }
+        updateSettings { it.copy(naturalScroll = naturalScroll) }
     }
 
     fun setHapticsEnabled(hapticsEnabled: Boolean) {
-        settingsRepository.update { it.copy(hapticsEnabled = hapticsEnabled) }
+        updateSettings { it.copy(hapticsEnabled = hapticsEnabled) }
     }
 
     fun setKeepScreenOn(keepScreenOn: Boolean) {
-        settingsRepository.update { it.copy(keepScreenOn = keepScreenOn) }
+        updateSettings { it.copy(keepScreenOn = keepScreenOn) }
     }
 
     fun resetSettingsToDefaults() {
-        val defaults = settingsRepository.resetToDefaults()
-        synchronized(backendStartLock) {
-            if (!released) {
-                backendController.setBackendMode(defaults.backendMode)
+        updateSettings(applyBackendMode = true) { AppSettings() }
+    }
+
+    private fun isReleased(): Boolean = synchronized(executorLock) { released }
+
+    private fun updateSettings(
+        applyBackendMode: Boolean = false,
+        transform: (AppSettings) -> AppSettings,
+    ) {
+        synchronized(executorLock) {
+            if (released) return
+            settingsExecutor.execute {
+                if (isReleased()) return@execute
+                val updated = settingsRepository.update(transform)
+                if (applyBackendMode && !isReleased()) {
+                    backendController.setBackendMode(updated.backendMode)
+                }
             }
         }
     }
@@ -124,9 +129,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun releaseAll() = backendController.releaseAll()
 
     override fun onCleared() {
-        synchronized(backendStartLock) {
+        synchronized(executorLock) {
+            if (released) return
             released = true
-            backendController.release()
+            settingsExecutor.execute {
+                backendController.release()
+            }
+            settingsExecutor.shutdown()
         }
     }
 }
