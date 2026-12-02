@@ -12,6 +12,7 @@ import com.thedonmoose.farra.shizuku.HidBackendController
 import com.thedonmoose.farra.touchpad.TouchpadAction
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepository = SettingsRepository(
@@ -72,7 +73,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         synchronized(executorLock) {
             if (released) return
             settingsExecutor.execute {
-                if (isReleased()) return@execute
                 val updated = settingsRepository.update(transform)
                 if (applyBackendMode && !isReleased()) {
                     backendController.setBackendMode(updated.backendMode)
@@ -129,6 +129,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun releaseAll() = backendController.releaseAll()
 
     override fun onCleared() {
+        backendController.releaseAll()
         synchronized(executorLock) {
             if (released) return
             released = true
@@ -136,6 +137,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 backendController.release()
             }
             settingsExecutor.shutdown()
+        }
+        try {
+            if (!settingsExecutor.awaitTermination(500, TimeUnit.MILLISECONDS)) {
+                backendController.release()
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            backendController.release()
         }
     }
 }
