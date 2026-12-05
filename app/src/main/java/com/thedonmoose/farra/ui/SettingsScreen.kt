@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -45,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -244,6 +247,10 @@ private fun ResetConfirmationOverlay(
     onConfirm: () -> Unit,
 ) {
     val scrimInteraction = remember { MutableInteractionSource() }
+    val overlayFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        overlayFocusRequester.requestFocus()
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -272,6 +279,8 @@ private fun ResetConfirmationOverlay(
                     .padding(24.dp)
                     .widthIn(max = 400.dp)
                     .fillMaxWidth()
+                    .focusRequester(overlayFocusRequester)
+                    .focusable()
                     .semantics {
                         paneTitle = "Reset settings confirmation"
                         dialog()
