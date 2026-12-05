@@ -54,13 +54,7 @@ class MainActivity : ComponentActivity() {
         showSettings = savedInstanceState?.getBoolean(KEY_SHOW_SETTINGS, false) == true
         refreshCurrentDisplayId()
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
-        updateNonFocusableFlag(
-            shouldUseNonFocusableWindow(
-                connection = viewModel.state.value.connection,
-                showSettings = showSettings,
-                displayId = currentDisplayId,
-            ),
-        )
+        updateNonFocusableFlag(shouldUseNonFocusableWindow(displayId = currentDisplayId))
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
@@ -112,11 +106,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val nonFocusable = shouldUseNonFocusableWindow(
-                connection = connection,
-                showSettings = showSettings,
-                displayId = currentDisplayId,
-            )
+            val nonFocusable = shouldUseNonFocusableWindow(displayId = currentDisplayId)
 
             DisposableEffect(nonFocusable) {
                 updateNonFocusableFlag(nonFocusable)
@@ -271,15 +261,8 @@ class MainActivity : ComponentActivity() {
 }
 
 internal fun shouldUseNonFocusableWindow(
-    connection: ConnectionState,
-    showSettings: Boolean = false,
     displayId: Int = Display.DEFAULT_DISPLAY,
-): Boolean =
-    displayId != Display.DEFAULT_DISPLAY &&
-        !showSettings && (
-            connection is ConnectionState.ProbingDirect ||
-                (connection is ConnectionState.Connected && connection.uhid.uhidReady)
-            )
+): Boolean = displayId != Display.DEFAULT_DISPLAY
 
 internal fun shouldKeepDebugSheetOpen(
     showDebugSheet: Boolean,

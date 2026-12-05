@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -20,11 +21,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -45,8 +46,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.dialog
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -101,142 +111,217 @@ fun SettingsScreen(
         color = ScreenBackground,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (showResetDialog) {
+                            Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .systemBarsPadding()
+                    .displayCutoutPadding(),
+            ) {
+                SettingsTopBar(
+                    canReset = loaded && hasChanges,
+                    onBack = onBack,
+                    onRequestReset = { showResetDialog = true },
+                )
+                HorizontalDivider(thickness = 1.dp, color = DividerColor)
+
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    val useTwoColumns = maxWidth >= 500.dp || (maxWidth >= 480.dp && maxWidth > maxHeight)
+                    val outerPadding = if (useTwoColumns) 12.dp else 16.dp
+                    val sectionSpacing = if (useTwoColumns) 10.dp else 12.dp
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(outerPadding),
+                        verticalArrangement = Arrangement.spacedBy(sectionSpacing),
+                    ) {
+                        if (useTwoColumns) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(sectionSpacing),
+                                ) {
+                                    TouchpadSettingsCard(
+                                        pointerSensitivity = pointerSensitivityDraft,
+                                        scrollSpeed = scrollSpeedDraft,
+                                        pointerSensitivityInteractionSource = pointerSensitivityInteraction,
+                                        scrollSpeedInteractionSource = scrollSpeedInteraction,
+                                        naturalScroll = settings.naturalScroll,
+                                        enabled = loaded,
+                                        onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
+                                        onPointerSensitivityCommit = {
+                                            onPointerSensitivityChange(pointerSensitivityDraft)
+                                        },
+                                        onScrollSpeedDraftChange = { scrollSpeedDraft = it },
+                                        onScrollSpeedCommit = {
+                                            onScrollSpeedChange(scrollSpeedDraft)
+                                        },
+                                        onNaturalScrollChange = onNaturalScrollChange,
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(sectionSpacing),
+                                ) {
+                                    FeedbackAndScreenCard(
+                                        settings = settings,
+                                        enabled = loaded,
+                                        onHapticsEnabledChange = onHapticsEnabledChange,
+                                        onKeepScreenOnChange = onKeepScreenOnChange,
+                                    )
+                                    ConnectionSettingsCard(
+                                        selectedMode = settings.backendMode,
+                                        enabled = loaded,
+                                        onSelectMode = onBackendModeChange,
+                                    )
+                                }
+                            }
+                        } else {
+                            TouchpadSettingsCard(
+                                pointerSensitivity = pointerSensitivityDraft,
+                                scrollSpeed = scrollSpeedDraft,
+                                pointerSensitivityInteractionSource = pointerSensitivityInteraction,
+                                scrollSpeedInteractionSource = scrollSpeedInteraction,
+                                naturalScroll = settings.naturalScroll,
+                                enabled = loaded,
+                                onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
+                                onPointerSensitivityCommit = {
+                                    onPointerSensitivityChange(pointerSensitivityDraft)
+                                },
+                                onScrollSpeedDraftChange = { scrollSpeedDraft = it },
+                                onScrollSpeedCommit = {
+                                    onScrollSpeedChange(scrollSpeedDraft)
+                                },
+                                onNaturalScrollChange = onNaturalScrollChange,
+                            )
+                            FeedbackAndScreenCard(
+                                settings = settings,
+                                enabled = loaded,
+                                onHapticsEnabledChange = onHapticsEnabledChange,
+                                onKeepScreenOnChange = onKeepScreenOnChange,
+                            )
+                            ConnectionSettingsCard(
+                                selectedMode = settings.backendMode,
+                                enabled = loaded,
+                                onSelectMode = onBackendModeChange,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (showResetDialog) {
+                BackHandler(enabled = true) { showResetDialog = false }
+                ResetConfirmationOverlay(
+                    onDismiss = { showResetDialog = false },
+                    onConfirm = {
+                        showResetDialog = false
+                        onResetDefaults()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResetConfirmationOverlay(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val scrimInteraction = remember { MutableInteractionSource() }
+    val overlayFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        overlayFocusRequester.requestFocus()
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.6f))
+                .clickable(
+                    interactionSource = scrimInteraction,
+                    indication = null,
+                    onClickLabel = "Dismiss",
+                    onClick = onDismiss,
+                ),
+        )
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
                 .displayCutoutPadding(),
+            contentAlignment = Alignment.Center,
         ) {
-            SettingsTopBar(
-                canReset = loaded && hasChanges,
-                onBack = onBack,
-                onRequestReset = { showResetDialog = true },
-            )
-            HorizontalDivider(thickness = 1.dp, color = DividerColor)
-
-            BoxWithConstraints(
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF1B2230),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 6.dp,
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                val useTwoColumns = maxWidth >= 500.dp || (maxWidth >= 480.dp && maxWidth > maxHeight)
-                val outerPadding = if (useTwoColumns) 12.dp else 16.dp
-                val sectionSpacing = if (useTwoColumns) 10.dp else 12.dp
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(outerPadding),
-                    verticalArrangement = Arrangement.spacedBy(sectionSpacing),
-                ) {
-                    if (useTwoColumns) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(sectionSpacing),
-                            ) {
-                                TouchpadSettingsCard(
-                                    pointerSensitivity = pointerSensitivityDraft,
-                                    scrollSpeed = scrollSpeedDraft,
-                                    pointerSensitivityInteractionSource = pointerSensitivityInteraction,
-                                    scrollSpeedInteractionSource = scrollSpeedInteraction,
-                                    naturalScroll = settings.naturalScroll,
-                                    enabled = loaded,
-                                    onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
-                                    onPointerSensitivityCommit = {
-                                        onPointerSensitivityChange(pointerSensitivityDraft)
-                                    },
-                                    onScrollSpeedDraftChange = { scrollSpeedDraft = it },
-                                    onScrollSpeedCommit = {
-                                        onScrollSpeedChange(scrollSpeedDraft)
-                                    },
-                                    onNaturalScrollChange = onNaturalScrollChange,
-                                )
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(sectionSpacing),
-                            ) {
-                                FeedbackAndScreenCard(
-                                    settings = settings,
-                                    enabled = loaded,
-                                    onHapticsEnabledChange = onHapticsEnabledChange,
-                                    onKeepScreenOnChange = onKeepScreenOnChange,
-                                )
-                                ConnectionSettingsCard(
-                                    selectedMode = settings.backendMode,
-                                    enabled = loaded,
-                                    onSelectMode = onBackendModeChange,
-                                )
+                    .padding(24.dp)
+                    .widthIn(max = 400.dp)
+                    .fillMaxWidth()
+                    .focusRequester(overlayFocusRequester)
+                    .focusable()
+                    .semantics {
+                        paneTitle = "Reset settings confirmation"
+                        dialog()
+                        isTraversalGroup = true
+                    }
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent()
                             }
                         }
-                    } else {
-                        TouchpadSettingsCard(
-                            pointerSensitivity = pointerSensitivityDraft,
-                            scrollSpeed = scrollSpeedDraft,
-                            pointerSensitivityInteractionSource = pointerSensitivityInteraction,
-                            scrollSpeedInteractionSource = scrollSpeedInteraction,
-                            naturalScroll = settings.naturalScroll,
-                            enabled = loaded,
-                            onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
-                            onPointerSensitivityCommit = {
-                                onPointerSensitivityChange(pointerSensitivityDraft)
-                            },
-                            onScrollSpeedDraftChange = { scrollSpeedDraft = it },
-                            onScrollSpeedCommit = {
-                                onScrollSpeedChange(scrollSpeedDraft)
-                            },
-                            onNaturalScrollChange = onNaturalScrollChange,
-                        )
-                        FeedbackAndScreenCard(
-                            settings = settings,
-                            enabled = loaded,
-                            onHapticsEnabledChange = onHapticsEnabledChange,
-                            onKeepScreenOnChange = onKeepScreenOnChange,
-                        )
-                        ConnectionSettingsCard(
-                            selectedMode = settings.backendMode,
-                            enabled = loaded,
-                            onSelectMode = onBackendModeChange,
-                        )
+                    },
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Reset settings?",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "Restore touchpad, feedback, screen, and backend preferences to their defaults.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text("Cancel")
+                        }
+                        TextButton(onClick = onConfirm) {
+                            Text("Reset")
+                        }
                     }
                 }
             }
         }
-    }
-
-    if (showResetDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            title = { Text("Reset settings?") },
-            text = {
-                Text(
-                    text = "Restore touchpad, feedback, screen, and backend preferences to their defaults.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showResetDialog = false
-                        onResetDefaults()
-                    },
-                ) {
-                    Text("Reset")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
-                    Text("Cancel")
-                }
-            },
-        )
     }
 }
 

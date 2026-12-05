@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -22,21 +20,15 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.shizuku.UhidUiState
@@ -327,14 +319,6 @@ private fun VirtualKeyboardSection(
     uhidReady: Boolean,
     callbacks: UhidDebugCallbacks,
 ) {
-    var textInput by rememberSaveable { mutableStateOf("") }
-
-    fun sendCustomText() {
-        if (!uhidReady || textInput.isEmpty()) return
-        callbacks.onTypeText(textInput)
-        textInput = ""
-    }
-
     SectionCard(title = "Virtual Keyboard") {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -376,31 +360,6 @@ private fun VirtualKeyboardSection(
                 onClick = { callbacks.onTapKey(HidDescriptors.KEY_SPACE, false) },
                 modifier = Modifier.weight(1f),
             )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = textInput,
-                onValueChange = { textInput = it },
-                enabled = uhidReady,
-                singleLine = true,
-                placeholder = { Text("ASCII text") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { sendCustomText() }),
-                modifier = Modifier.weight(1f),
-            )
-            Button(
-                onClick = { sendCustomText() },
-                enabled = uhidReady && textInput.isNotEmpty(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                modifier = Modifier.heightIn(min = 52.dp),
-            ) {
-                Text("Send")
-            }
         }
     }
 }

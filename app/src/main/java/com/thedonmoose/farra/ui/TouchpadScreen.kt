@@ -1,15 +1,20 @@
 package com.thedonmoose.farra.ui
 
 import android.view.HapticFeedbackConstants
+import android.view.View
 import android.view.ViewTreeObserver
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.displayCutoutPadding
@@ -17,10 +22,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,17 +36,16 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,13 +55,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.dialog
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -99,7 +112,6 @@ private val SheetBackground = Color(0xFF131720)
 
 private class TouchpadViewHolder(var view: TouchpadSurfaceView? = null)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TouchpadScreen(
     uiState: BackendUiState,
@@ -137,174 +149,296 @@ fun TouchpadScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ScreenBackground)
-            .systemBarsPadding()
-            .displayCutoutPadding(),
+            .background(ScreenBackground),
     ) {
-        TouchpadTopBar(
-            inputMode = inputMode,
-            onSelectMode = { nextMode ->
-                if (nextMode != inputMode) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (showDebugSheet) {
+                        Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                    } else {
+                        Modifier
+                    },
+                )
+                .systemBarsPadding()
+                .displayCutoutPadding(),
+        ) {
+            TouchpadTopBar(
+                inputMode = inputMode,
+                onSelectMode = { nextMode ->
+                    if (nextMode != inputMode) {
+                        touchpadHolder.view?.resetInput()
+                        onReleaseAll()
+                        onInputModeChange(nextMode)
+                    }
+                },
+                showOverflowMenu = showOverflowMenu,
+                onOpenSettings = {
+                    showOverflowMenu = false
+                    onShowDebugSheetChange(false)
                     touchpadHolder.view?.resetInput()
                     onReleaseAll()
-                    onInputModeChange(nextMode)
-                }
-            },
-            showOverflowMenu = showOverflowMenu,
-            onOpenSettings = {
-                showOverflowMenu = false
-                onShowDebugSheetChange(false)
-                touchpadHolder.view?.resetInput()
-                onReleaseAll()
-                onOpenSettings()
-            },
-            onOpenDebug = {
-                showOverflowMenu = false
-                touchpadHolder.view?.resetInput()
-                onShowDebugSheetChange(true)
-            },
-            onToggleOverflow = {
-                touchpadHolder.view?.resetInput()
-                showOverflowMenu = !showOverflowMenu
-            },
-            onDismissOverflow = { showOverflowMenu = false },
-            onReleaseAll = {
-                showOverflowMenu = false
-                touchpadHolder.view?.resetInput()
-                onReleaseAll()
-            },
-            onDisconnect = {
-                showOverflowMenu = false
-                onShowDebugSheetChange(false)
-                touchpadHolder.view?.resetInput()
-                onDisconnect()
-            },
-        )
+                    onOpenSettings()
+                },
+                onOpenDebug = {
+                    showOverflowMenu = false
+                    touchpadHolder.view?.resetInput()
+                    onShowDebugSheetChange(true)
+                },
+                onToggleOverflow = {
+                    touchpadHolder.view?.resetInput()
+                    showOverflowMenu = !showOverflowMenu
+                },
+                onDismissOverflow = { showOverflowMenu = false },
+                onReleaseAll = {
+                    showOverflowMenu = false
+                    touchpadHolder.view?.resetInput()
+                    onReleaseAll()
+                },
+                onDisconnect = {
+                    showOverflowMenu = false
+                    onShowDebugSheetChange(false)
+                    touchpadHolder.view?.resetInput()
+                    onDisconnect()
+                },
+            )
 
-        HorizontalDivider(thickness = 1.dp, color = DividerColor)
+            HorizontalDivider(thickness = 1.dp, color = DividerColor)
 
-        AndroidView(
-            modifier = Modifier
-                .weight(if (inputMode == InputMode.PAD) 1f else 0.42f)
-                .fillMaxWidth()
-                .clipToBounds(),
-            factory = { context ->
-                TouchpadSurfaceView(context).also { view ->
-                    touchpadHolder.view = view
-                    view.actionListener = TouchpadActionListener { action ->
-                        currentOnTouchpadAction(action)
+            AndroidView(
+                modifier = Modifier
+                    .weight(if (inputMode == InputMode.PAD) 1f else 0.42f)
+                    .fillMaxWidth()
+                    .clipToBounds(),
+                factory = { context ->
+                    TouchpadSurfaceView(context).also { view ->
+                        touchpadHolder.view = view
+                        view.actionListener = TouchpadActionListener { action ->
+                            currentOnTouchpadAction(action)
+                        }
+                        view.updateSettings(
+                            pointerBaseSensitivity = settings.pointerSensitivity,
+                            scrollSpeed = settings.scrollSpeed,
+                            naturalScroll = settings.naturalScroll,
+                            hapticsEnabled = settings.hapticsEnabled,
+                        )
+                        view.isEnabled = inputEnabled
+                        view.importantForAccessibility = if (showDebugSheet) {
+                            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                        } else {
+                            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                        }
                     }
+                },
+                update = { view ->
+                    touchpadHolder.view = view
                     view.updateSettings(
                         pointerBaseSensitivity = settings.pointerSensitivity,
                         scrollSpeed = settings.scrollSpeed,
                         naturalScroll = settings.naturalScroll,
                         hapticsEnabled = settings.hapticsEnabled,
                     )
-                    view.isEnabled = inputEnabled
-                }
-            },
-            update = { view ->
-                touchpadHolder.view = view
-                view.updateSettings(
-                    pointerBaseSensitivity = settings.pointerSensitivity,
-                    scrollSpeed = settings.scrollSpeed,
-                    naturalScroll = settings.naturalScroll,
-                    hapticsEnabled = settings.hapticsEnabled,
-                )
-                if (view.isEnabled != inputEnabled) {
-                    view.isEnabled = inputEnabled
-                }
-            },
-            onRelease = { view ->
-                view.resetInput()
-                view.actionListener = null
-                if (touchpadHolder.view === view) {
-                    touchpadHolder.view = null
-                }
-            },
-        )
+                    if (view.isEnabled != inputEnabled) {
+                        view.isEnabled = inputEnabled
+                    }
+                    val targetAccessibility = if (showDebugSheet) {
+                        View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    } else {
+                        View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    }
+                    if (view.importantForAccessibility != targetAccessibility) {
+                        view.importantForAccessibility = targetAccessibility
+                    }
+                },
+                onRelease = { view ->
+                    view.resetInput()
+                    view.actionListener = null
+                    if (touchpadHolder.view === view) {
+                        touchpadHolder.view = null
+                    }
+                },
+            )
 
-        when (inputMode) {
-            InputMode.PAD -> {
-                HorizontalDivider(thickness = 1.dp, color = DividerColor)
+            when (inputMode) {
+                InputMode.PAD -> {
+                    HorizontalDivider(thickness = 1.dp, color = DividerColor)
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(84.dp),
-                ) {
-                    RawMouseButtonPanel(
-                        label = "Left",
-                        subtitle = "hold to drag",
-                        buttonMask = HidDescriptors.BUTTON_LEFT,
-                        heldButtonsMask = connected.uhid.heldButtonsMask,
-                        enabled = inputEnabled,
-                        hapticsEnabled = settings.hapticsEnabled,
-                        onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_LEFT, down) },
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                    VerticalDivider(thickness = 1.dp, color = DividerColor)
-                    RawMouseButtonPanel(
-                        label = "Right",
-                        subtitle = null,
-                        buttonMask = HidDescriptors.BUTTON_RIGHT,
-                        heldButtonsMask = connected.uhid.heldButtonsMask,
+                            .fillMaxWidth()
+                            .height(84.dp),
+                    ) {
+                        RawMouseButtonPanel(
+                            label = "Left",
+                            subtitle = "hold to drag",
+                            buttonMask = HidDescriptors.BUTTON_LEFT,
+                            heldButtonsMask = connected.uhid.heldButtonsMask,
+                            enabled = inputEnabled,
+                            hapticsEnabled = settings.hapticsEnabled,
+                            onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_LEFT, down) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                        VerticalDivider(thickness = 1.dp, color = DividerColor)
+                        RawMouseButtonPanel(
+                            label = "Right",
+                            subtitle = null,
+                            buttonMask = HidDescriptors.BUTTON_RIGHT,
+                            heldButtonsMask = connected.uhid.heldButtonsMask,
+                            enabled = inputEnabled,
+                            hapticsEnabled = settings.hapticsEnabled,
+                            onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_RIGHT, down) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                    }
+                }
+                InputMode.KEYS -> {
+                    HorizontalDivider(thickness = 1.dp, color = KeysDividerColor)
+
+                    PhysicalKeyboardView(
                         enabled = inputEnabled,
-                        hapticsEnabled = settings.hapticsEnabled,
-                        onButtonChanged = { down -> onButtonHeld(HidDescriptors.BUTTON_RIGHT, down) },
+                        onKeyboardAction = onKeyboardAction,
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
+                            .weight(0.58f)
+                            .fillMaxWidth(),
+                        hapticsEnabled = settings.hapticsEnabled,
                     )
                 }
-            }
-            InputMode.KEYS -> {
-                HorizontalDivider(thickness = 1.dp, color = KeysDividerColor)
-
-                PhysicalKeyboardView(
-                    enabled = inputEnabled,
-                    onKeyboardAction = onKeyboardAction,
-                    modifier = Modifier
-                        .weight(0.58f)
-                        .fillMaxWidth(),
-                    hapticsEnabled = settings.hapticsEnabled,
-                )
             }
         }
-    }
 
-    if (showDebugSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { onShowDebugSheetChange(false) },
-            sheetState = sheetState,
-            containerColor = SheetBackground,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+        if (showDebugSheet) {
+            BackHandler(enabled = true) { onShowDebugSheetChange(false) }
+            DebugSheetOverlay(
+                uiState = uiState,
+                connected = connected,
+                loaded = loaded,
+                onSelectBackendMode = onSelectBackendMode,
+                uhidCallbacks = uhidCallbacks,
+                onDismiss = { onShowDebugSheetChange(false) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DebugSheetOverlay(
+    uiState: BackendUiState,
+    connected: ConnectionState.Connected,
+    loaded: Boolean,
+    onSelectBackendMode: (BackendMode) -> Unit,
+    uhidCallbacks: UhidDebugCallbacks,
+    onDismiss: () -> Unit,
+) {
+    val scrimInteraction = remember { MutableInteractionSource() }
+    val overlayFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        overlayFocusRequester.requestFocus()
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.6f))
+                .clickable(
+                    interactionSource = scrimInteraction,
+                    indication = null,
+                    onClickLabel = "Dismiss",
+                    onClick = onDismiss,
+                ),
+        )
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .displayCutoutPadding(),
+            contentAlignment = Alignment.BottomCenter,
         ) {
-            Column(
+            Surface(
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                color = SheetBackground,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
+                    .widthIn(max = 640.dp)
                     .fillMaxWidth()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .heightIn(max = maxHeight * 0.88f)
+                    .focusRequester(overlayFocusRequester)
+                    .focusable()
+                    .semantics {
+                        paneTitle = "HID Debug"
+                        dialog()
+                        isTraversalGroup = true
+                    }
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent()
+                            }
+                        }
+                    },
             ) {
-                ConnectionMetadataCard(
-                    uiState = uiState,
-                    connected = connected,
-                    loaded = loaded,
-                    onSelectBackendMode = onSelectBackendMode,
-                )
-                UhidDebugPanel(
-                    uhid = connected.uhid,
-                    callbacks = uhidCallbacks,
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(36.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF475569)),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Debug Panel",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.semantics { contentDescription = "Close debug panel" },
+                        ) {
+                            Text("Close")
+                        }
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = DividerColor)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .padding(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ConnectionMetadataCard(
+                            uiState = uiState,
+                            connected = connected,
+                            loaded = loaded,
+                            onSelectBackendMode = onSelectBackendMode,
+                        )
+                        UhidDebugPanel(
+                            uhid = connected.uhid,
+                            callbacks = uhidCallbacks,
+                        )
+                    }
+                }
             }
         }
     }
