@@ -1,6 +1,7 @@
 package com.thedonmoose.farra.ui
 
 import android.view.HapticFeedbackConstants
+import android.view.View
 import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -56,9 +57,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.dialog
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -147,6 +153,13 @@ fun TouchpadScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (showDebugSheet) {
+                        Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                    } else {
+                        Modifier
+                    },
+                )
                 .systemBarsPadding()
                 .displayCutoutPadding(),
         ) {
@@ -210,6 +223,11 @@ fun TouchpadScreen(
                             hapticsEnabled = settings.hapticsEnabled,
                         )
                         view.isEnabled = inputEnabled
+                        view.importantForAccessibility = if (showDebugSheet) {
+                            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                        } else {
+                            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                        }
                     }
                 },
                 update = { view ->
@@ -222,6 +240,14 @@ fun TouchpadScreen(
                     )
                     if (view.isEnabled != inputEnabled) {
                         view.isEnabled = inputEnabled
+                    }
+                    val targetAccessibility = if (showDebugSheet) {
+                        View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    } else {
+                        View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    }
+                    if (view.importantForAccessibility != targetAccessibility) {
+                        view.importantForAccessibility = targetAccessibility
                     }
                 },
                 onRelease = { view ->
@@ -335,6 +361,11 @@ private fun DebugSheetOverlay(
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .heightIn(max = maxHeight * 0.88f)
+                    .semantics {
+                        paneTitle = "HID Debug"
+                        dialog()
+                        isTraversalGroup = true
+                    }
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
                             while (true) {

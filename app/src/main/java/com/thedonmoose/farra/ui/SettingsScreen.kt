@@ -48,6 +48,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.dialog
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -106,6 +112,13 @@ fun SettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(
+                        if (showResetDialog) {
+                            Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .systemBarsPadding()
                     .displayCutoutPadding(),
             ) {
@@ -259,6 +272,11 @@ private fun ResetConfirmationOverlay(
                     .padding(24.dp)
                     .widthIn(max = 400.dp)
                     .fillMaxWidth()
+                    .semantics {
+                        paneTitle = "Reset settings confirmation"
+                        dialog()
+                        isTraversalGroup = true
+                    }
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
                             while (true) {
