@@ -505,7 +505,7 @@ private fun TouchpadTopBar(
         center = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 MinimizeButton(onClick = onMinimize)
                 InputModeSwitcher(

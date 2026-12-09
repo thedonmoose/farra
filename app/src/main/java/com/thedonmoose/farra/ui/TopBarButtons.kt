@@ -2,6 +2,7 @@ package com.thedonmoose.farra.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -19,9 +20,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.R
 
-private val MinimizeTint = Color(0xFFCBD5E1)
-private val QuitTint = Color(0xFFF08A8A)
+private val ButtonDiameter = 34.dp
+private val MinimizeTint = Color(0xFFE2E8F0)
+private val MinimizeBackground = Color(0xFF202636)
+private val MinimizeBorder = Color(0xFF323B52)
+private val QuitTint = Color(0xFFF87171)
 private val QuitBackground = Color(0x1FF87171)
+private val QuitBorder = Color(0x59F87171)
 
 @Composable
 private fun TopBarIconButton(
@@ -29,14 +34,16 @@ private fun TopBarIconButton(
     description: String,
     tint: Color,
     background: Color,
+    border: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier
-            .size(34.dp)
+            .size(ButtonDiameter)
             .clip(CircleShape)
             .background(background)
+            .border(1.dp, border, CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -56,7 +63,8 @@ internal fun MinimizeButton(onClick: () -> Unit, modifier: Modifier = Modifier) 
         iconRes = R.drawable.ic_minimize,
         description = "Minimize Farra",
         tint = MinimizeTint,
-        background = Color.Transparent,
+        background = MinimizeBackground,
+        border = MinimizeBorder,
         onClick = onClick,
         modifier = modifier,
     )
@@ -69,6 +77,7 @@ internal fun QuitButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         description = "Quit Farra",
         tint = QuitTint,
         background = QuitBackground,
+        border = QuitBorder,
         onClick = onClick,
         modifier = modifier,
     )

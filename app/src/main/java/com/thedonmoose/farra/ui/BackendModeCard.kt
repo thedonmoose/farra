@@ -24,7 +24,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.thedonmoose.farra.settings.RestoreTrigger
 import com.thedonmoose.farra.shizuku.ActiveBackend
 import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
@@ -44,23 +43,6 @@ internal fun BackendModeSelector(
         selected = selectedMode,
         label = { it.label },
         onSelect = onSelectMode,
-        modifier = modifier,
-        enabled = enabled,
-    )
-}
-
-@Composable
-internal fun RestoreTriggerSelector(
-    selected: RestoreTrigger,
-    onSelect: (RestoreTrigger) -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    SegmentedOptionSelector(
-        options = RestoreTrigger.entries,
-        selected = selected,
-        label = { it.label },
-        onSelect = onSelect,
         modifier = modifier,
         enabled = enabled,
     )
