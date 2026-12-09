@@ -55,9 +55,11 @@ class KeyValueSettingsStoreTest {
             hapticsEnabled = false,
             keepScreenOn = true,
             backendMode = BackendMode.SHIZUKU,
+            restoreTrigger = RestoreTrigger.FLOATING_PILL,
         )
 
         store.save(custom)
+        assertEquals("FLOATING_PILL", kv.values["restore_trigger"])
         assertEquals(custom, store.load())
     }
 
@@ -65,12 +67,14 @@ class KeyValueSettingsStoreTest {
     fun loadFallsBackSafelyOnUnknownBackendModeAndInvalidFloats() {
         val kv = FakeKeyValueStore()
         kv.values["backend_mode"] = "UNKNOWN_MODE"
+        kv.values["restore_trigger"] = "UNKNOWN_TRIGGER"
         kv.values["pointer_sensitivity"] = Float.NaN
         kv.values["scroll_speed"] = 99.0f
 
         val loaded = KeyValueSettingsStore(kv).load()
 
         assertEquals(BackendMode.AUTO, loaded.backendMode)
+        assertEquals(RestoreTrigger.NONE, loaded.restoreTrigger)
         assertEquals(AppSettings.DEFAULT_POINTER_SENSITIVITY, loaded.pointerSensitivity, 1e-6f)
         assertEquals(AppSettings.MAX_SCROLL_SPEED, loaded.scrollSpeed, 1e-6f)
     }

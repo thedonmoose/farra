@@ -20,6 +20,7 @@ class AppSettingsTest {
         assertTrue(defaults.hapticsEnabled)
         assertFalse(defaults.keepScreenOn)
         assertEquals(BackendMode.AUTO, defaults.backendMode)
+        assertEquals(RestoreTrigger.NONE, defaults.restoreTrigger)
     }
 
     @Test

@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import com.thedonmoose.farra.keyboard.KeyboardAction
 import com.thedonmoose.farra.settings.AppSettings
+import com.thedonmoose.farra.settings.RestoreTrigger
 import com.thedonmoose.farra.settings.SettingsRepository
 import com.thedonmoose.farra.settings.createSettingsStore
 import com.thedonmoose.farra.shizuku.BackendMode
@@ -15,6 +16,7 @@ import com.thedonmoose.farra.shizuku.HidBackendController
 import com.thedonmoose.farra.touchpad.TouchpadAction
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepository = SettingsRepository(
@@ -65,6 +67,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setKeepScreenOn(keepScreenOn: Boolean) {
         updateSettings { it.copy(keepScreenOn = keepScreenOn) }
+    }
+
+    fun setRestoreTrigger(restoreTrigger: RestoreTrigger) {
+        updateSettings { it.copy(restoreTrigger = restoreTrigger) }
     }
 
     fun resetSettingsToDefaults() {
@@ -145,6 +151,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun releaseAll() = backendController.releaseAll()
 
+    fun quit(onFinished: () -> Unit) {
+        val finished = AtomicBoolean(false)
+        val finishOnce = {
+            if (finished.compareAndSet(false, true)) {
+                mainHandler.post(onFinished)
+            }
+        }
+        mainHandler.postDelayed(finishOnce, QUIT_TIMEOUT_MS)
+        backendController.releaseAll()
+        backendController.release { finishOnce() }
+    }
+
     override fun onCleared() {
         backendController.releaseAll()
         backendController.release()
@@ -157,5 +175,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val TAG = "MainViewModel"
+        const val QUIT_TIMEOUT_MS = 400L
     }
 }

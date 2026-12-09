@@ -32,6 +32,9 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
         val backendModeName = store.getString(KEY_BACKEND_MODE, null)
         val backendMode = BackendMode.entries.firstOrNull { it.name == backendModeName }
             ?: defaults.backendMode
+        val restoreTriggerName = store.getString(KEY_RESTORE_TRIGGER, null)
+        val restoreTrigger = RestoreTrigger.entries.firstOrNull { it.name == restoreTriggerName }
+            ?: defaults.restoreTrigger
 
         return AppSettings(
             pointerSensitivity = store.getFloat(KEY_POINTER_SENSITIVITY, defaults.pointerSensitivity),
@@ -40,6 +43,7 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             hapticsEnabled = store.getBoolean(KEY_HAPTICS_ENABLED, defaults.hapticsEnabled),
             keepScreenOn = store.getBoolean(KEY_KEEP_SCREEN_ON, defaults.keepScreenOn),
             backendMode = backendMode,
+            restoreTrigger = restoreTrigger,
         ).sanitized()
     }
 
@@ -52,6 +56,7 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             putBoolean(KEY_HAPTICS_ENABLED, sanitized.hapticsEnabled)
             putBoolean(KEY_KEEP_SCREEN_ON, sanitized.keepScreenOn)
             putString(KEY_BACKEND_MODE, sanitized.backendMode.name)
+            putString(KEY_RESTORE_TRIGGER, sanitized.restoreTrigger.name)
         }
     }
 
@@ -62,5 +67,6 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
         const val KEY_HAPTICS_ENABLED = "haptics_enabled"
         const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         const val KEY_BACKEND_MODE = "backend_mode"
+        const val KEY_RESTORE_TRIGGER = "restore_trigger"
     }
 }

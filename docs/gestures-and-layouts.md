@@ -2,6 +2,31 @@
 
 When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` exposes two input views switched via the `Pad | Keys` pill in the `46dp` `TouchpadTopBar`, alongside a `Settings` pill and a 3-dot overflow menu (`Debug Panel`, `Release All Inputs`, `Disconnect`).
 
+`TouchpadTopBar` uses a non-overlapping three-slot layout so controls never collide on ~`400dp` widths; the center cluster stays centered when space allows and otherwise shifts between the start and end slots:
+
+```text
+[● Farra]      [_] [Pad | Keys] [✕]      [Settings] [⋮]
+```
+
+| Control | Action |
+|---|---|
+| `_` (Minimize) | Single tap. Closes overflow menu and debug sheet, resets touchpad input, `releaseAll()`, activates the effective `RestoreTrigger`, then `moveTaskToBack(true)`. Virtual HID devices stay attached. |
+| `✕` (Quit, coral tint) | Single tap, no confirmation. Same input reset, dismisses restore UI, then `MainViewModel.quit` tears down HID and calls `finishAndRemoveTask()`. |
+
+`StatusScreen` shows only `✕` (Quit) in its header row, after the `Settings` pill.
+
+### Minimize & Restore (`RestoreTrigger`)
+
+`SettingsScreen` > `Minimize & Restore` selects `AppSettings.restoreTrigger` (persisted as `restore_trigger`, default `NONE`):
+
+| Trigger | Restore path | Permission |
+|---|---|---|
+| `None` | Recents or launcher icon | — |
+| `Notification` | Silent `IMPORTANCE_LOW` notification; tap and `Restore` start `LaunchActivity`, `Quit` hits non-exported `FarraActionReceiver` | `POST_NOTIFICATIONS` |
+| `Floating Pill` | Draggable `TYPE_APPLICATION_OVERLAY` pill on the display Farra ran on; tap starts `LaunchActivity`, drag snaps to the nearest horizontal edge | `SYSTEM_ALERT_WINDOW` (`Settings.canDrawOverlays`) |
+
+Selecting a trigger without its permission requests it (notification runtime prompt, or the overlay-permission settings screen with the selection applied on `MainActivity.onResume()` if granted). A saved trigger that lost its permission shows an inline hint with `Grant` / `Open Settings`, and Minimize falls back to `None`.
+
 ## View 1 — Full Touchpad (`InputMode.PAD`)
 
 Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(1f)`) → `RawMouseButtonPanel` bar (`84dp`, split `Left` `"hold to drag"` | `Right`).

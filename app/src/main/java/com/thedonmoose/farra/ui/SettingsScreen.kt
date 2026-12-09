@@ -61,6 +61,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.settings.AppSettings
+import com.thedonmoose.farra.settings.RestorePermissions
+import com.thedonmoose.farra.settings.RestoreTrigger
+import com.thedonmoose.farra.settings.isPermissionGranted
 import com.thedonmoose.farra.shizuku.BackendMode
 import java.util.Locale
 
@@ -81,6 +84,10 @@ fun SettingsScreen(
     onHapticsEnabledChange: (Boolean) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
     onBackendModeChange: (BackendMode) -> Unit,
+    restorePermissions: RestorePermissions,
+    notificationsBlocked: Boolean,
+    onSelectRestoreTrigger: (RestoreTrigger) -> Unit,
+    onOpenNotificationSettings: () -> Unit,
     onResetDefaults: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -186,6 +193,14 @@ fun SettingsScreen(
                                         onHapticsEnabledChange = onHapticsEnabledChange,
                                         onKeepScreenOnChange = onKeepScreenOnChange,
                                     )
+                                    RestoreSettingsCard(
+                                        selected = settings.restoreTrigger,
+                                        permissions = restorePermissions,
+                                        notificationsBlocked = notificationsBlocked,
+                                        enabled = loaded,
+                                        onSelect = onSelectRestoreTrigger,
+                                        onOpenNotificationSettings = onOpenNotificationSettings,
+                                    )
                                     ConnectionSettingsCard(
                                         selectedMode = settings.backendMode,
                                         enabled = loaded,
@@ -216,6 +231,14 @@ fun SettingsScreen(
                                 enabled = loaded,
                                 onHapticsEnabledChange = onHapticsEnabledChange,
                                 onKeepScreenOnChange = onKeepScreenOnChange,
+                            )
+                            RestoreSettingsCard(
+                                selected = settings.restoreTrigger,
+                                permissions = restorePermissions,
+                                notificationsBlocked = notificationsBlocked,
+                                enabled = loaded,
+                                onSelect = onSelectRestoreTrigger,
+                                onOpenNotificationSettings = onOpenNotificationSettings,
                             )
                             ConnectionSettingsCard(
                                 selectedMode = settings.backendMode,
@@ -304,7 +327,7 @@ private fun ResetConfirmationOverlay(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "Restore touchpad, feedback, screen, and backend preferences to their defaults.",
+                        text = "Restore touchpad, feedback, screen, minimize & restore, and backend preferences to their defaults.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -454,6 +477,65 @@ private fun FeedbackAndScreenCard(
             onCheckedChange = onKeepScreenOnChange,
             enabled = enabled,
         )
+    }
+}
+
+@Composable
+private fun RestoreSettingsCard(
+    selected: RestoreTrigger,
+    permissions: RestorePermissions,
+    notificationsBlocked: Boolean,
+    enabled: Boolean,
+    onSelect: (RestoreTrigger) -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+) {
+    val missingPermission = !selected.isPermissionGranted(permissions)
+    SettingsSectionCard(title = "Minimize & Restore") {
+        Text(
+            text = "How to bring Farra back after minimizing.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        RestoreTriggerSelector(
+            selected = selected,
+            onSelect = onSelect,
+            enabled = enabled,
+        )
+        val hint = when {
+            missingPermission && selected == RestoreTrigger.NOTIFICATION ->
+                "Notification permission is off. Minimize falls back to None."
+            missingPermission -> "Overlay permission is off. Minimize falls back to None."
+            notificationsBlocked -> "Notifications are blocked for Farra."
+            else -> null
+        }
+        if (hint != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFFBBF24),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                )
+                Row {
+                    if (missingPermission) {
+                        TextButton(onClick = { onSelect(selected) }, enabled = enabled) {
+                            Text("Grant")
+                        }
+                    }
+                    if (selected == RestoreTrigger.NOTIFICATION && (missingPermission || notificationsBlocked)) {
+                        TextButton(onClick = onOpenNotificationSettings) {
+                            Text("Open Settings")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.thedonmoose.farra.settings.RestoreTrigger
 import com.thedonmoose.farra.shizuku.ActiveBackend
 import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
@@ -38,15 +39,50 @@ internal fun BackendModeSelector(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    SegmentedOptionSelector(
+        options = BackendMode.entries,
+        selected = selectedMode,
+        label = { it.label },
+        onSelect = onSelectMode,
+        modifier = modifier,
+        enabled = enabled,
+    )
+}
+
+@Composable
+internal fun RestoreTriggerSelector(
+    selected: RestoreTrigger,
+    onSelect: (RestoreTrigger) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    SegmentedOptionSelector(
+        options = RestoreTrigger.entries,
+        selected = selected,
+        label = { it.label },
+        onSelect = onSelect,
+        modifier = modifier,
+        enabled = enabled,
+    )
+}
+
+@Composable
+private fun <T> SegmentedOptionSelector(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        for (mode in BackendMode.entries) {
-            val selected = mode == selectedMode
-            if (selected) {
+        for (option in options) {
+            if (option == selected) {
                 FilledTonalButton(
-                    onClick = { onSelectMode(mode) },
+                    onClick = { onSelect(option) },
                     enabled = enabled,
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(
@@ -57,18 +93,18 @@ internal fun BackendModeSelector(
                         .weight(1f)
                         .heightIn(min = 38.dp),
                 ) {
-                    Text(mode.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
                 OutlinedButton(
-                    onClick = { onSelectMode(mode) },
+                    onClick = { onSelect(option) },
                     enabled = enabled,
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 38.dp),
                 ) {
-                    Text(mode.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

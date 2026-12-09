@@ -51,6 +51,53 @@ class UhidCommandBridgeTest {
     }
 
     @Test
+    fun releaseRunsOnDetachedAfterQueuedWorkOnExecutorThread() {
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
+        val service = FakeFarraService()
+        val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "test-ipc-thread").apply { isDaemon = true }
+        }
+        val bridge = UhidCommandBridge(state, executor, sleeper = {})
+        connectShizuku(bridge, service)
+        drain(bridge)
+
+        val detached = CountDownLatch(1)
+        var detachThread: String? = null
+        var callsAtDetach: List<String> = emptyList()
+        bridge.release {
+            detachThread = Thread.currentThread().name
+            callsAtDetach = service.calls.toList()
+            detached.countDown()
+        }
+
+        assertTrue(detached.await(2, TimeUnit.SECONDS))
+        assertEquals("test-ipc-thread", detachThread)
+        assertTrue(callsAtDetach.contains("destroyUhidDevices"))
+        assertTrue(executor.isShutdown)
+    }
+
+    @Test
+    fun duplicateReleaseStillInvokesOnDetached() {
+        val bridge = UhidCommandBridge(MutableStateFlow(BackendUiState()), sleeper = {})
+        bridge.release()
+
+        var invoked = 0
+        bridge.release { invoked++ }
+
+        assertEquals(1, invoked)
+    }
+
+    @Test
+    fun releaseWithoutActiveBackendInvokesOnDetachedOnce() {
+        val bridge = UhidCommandBridge(MutableStateFlow(BackendUiState()), sleeper = {})
+        val detached = CountDownLatch(1)
+
+        bridge.release { detached.countDown() }
+
+        assertTrue(detached.await(2, TimeUnit.SECONDS))
+    }
+
+    @Test
     fun onConnectedSurfacesEnsureUhidErrorInConnectedState() {
         val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService(ensureError = "Permission denied on /dev/uhid")

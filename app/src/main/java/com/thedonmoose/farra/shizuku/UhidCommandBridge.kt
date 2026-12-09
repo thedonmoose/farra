@@ -184,13 +184,22 @@ internal class UhidCommandBridge(
     }
 
     fun release(onDetached: () -> Unit = {}) {
+        val alreadyReleased: Boolean
         val backend = synchronized(stateLock) {
-            if (!isReleased.compareAndSet(false, true)) return
-            cancelGeneration.incrementAndGet()
-            clearPendingMotion()
-            clearButtonHoldsLocked()
-            backendActiveCheck.set { false }
-            activeBackend.getAndSet(null)
+            alreadyReleased = !isReleased.compareAndSet(false, true)
+            if (alreadyReleased) {
+                null
+            } else {
+                cancelGeneration.incrementAndGet()
+                clearPendingMotion()
+                clearButtonHoldsLocked()
+                backendActiveCheck.set { false }
+                activeBackend.getAndSet(null)
+            }
+        }
+        if (alreadyReleased) {
+            onDetached()
+            return
         }
         try {
             executor.execute {

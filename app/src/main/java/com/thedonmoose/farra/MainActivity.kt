@@ -1,13 +1,17 @@
 package com.thedonmoose.farra
 
+import android.Manifest
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Display
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.DisposableEffect
@@ -23,6 +27,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thedonmoose.farra.restore.RestoreCoordinator
+import com.thedonmoose.farra.restore.RestoreSession
+import com.thedonmoose.farra.settings.RestorePermissions
+import com.thedonmoose.farra.settings.RestoreSelectionStep
+import com.thedonmoose.farra.settings.RestoreTrigger
+import com.thedonmoose.farra.settings.restoreSelectionStep
 import com.thedonmoose.farra.shizuku.ConnectionState
 import com.thedonmoose.farra.ui.InputMode
 import com.thedonmoose.farra.ui.SettingsScreen
@@ -46,6 +56,18 @@ class MainActivity : ComponentActivity() {
     private lateinit var viewModel: MainViewModel
     private var showSettings by mutableStateOf(false)
     private var currentDisplayId by mutableIntStateOf(Display.DEFAULT_DISPLAY)
+    private var restorePermissions by mutableStateOf(RestorePermissions(false, false))
+    private var notificationsBlocked by mutableStateOf(false)
+    private var pendingOverlayTrigger: RestoreTrigger? = null
+    private val quitFromNotification: () -> Unit = { quitApp() }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        refreshRestorePermissions()
+        notificationsBlocked = !granted
+        if (granted) viewModel.setRestoreTrigger(RestoreTrigger.NOTIFICATION)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,6 +76,8 @@ class MainActivity : ComponentActivity() {
         showSettings = savedInstanceState?.getBoolean(KEY_SHOW_SETTINGS, false) == true
         refreshCurrentDisplayId()
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
+        refreshRestorePermissions()
+        RestoreSession.register(quitFromNotification)
         updateNonFocusableFlag(shouldUseNonFocusableWindow(displayId = currentDisplayId))
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
@@ -137,6 +161,10 @@ class MainActivity : ComponentActivity() {
                             onHapticsEnabledChange = viewModel::setHapticsEnabled,
                             onKeepScreenOnChange = viewModel::setKeepScreenOn,
                             onBackendModeChange = viewModel::setBackendMode,
+                            restorePermissions = restorePermissions,
+                            notificationsBlocked = notificationsBlocked,
+                            onSelectRestoreTrigger = ::selectRestoreTrigger,
+                            onOpenNotificationSettings = ::openNotificationSettings,
                             onResetDefaults = viewModel::resetSettingsToDefaults,
                         )
                     }
@@ -155,6 +183,8 @@ class MainActivity : ComponentActivity() {
                                 clearDebugSheet()
                                 showSettings = true
                             },
+                            onMinimize = ::minimizeApp,
+                            onQuit = ::quitApp,
                             onSelectBackendMode = { mode ->
                                 if (showDebugSheet && mode != uiState.mode) {
                                     keepDebugSheetAcrossSwitch = true
@@ -201,11 +231,61 @@ class MainActivity : ComponentActivity() {
                                 clearDebugSheet()
                                 showSettings = true
                             },
+                            onQuit = ::quitApp,
                             uhidCallbacks = uhidCallbacks,
                         )
                     }
                 }
             }
+        }
+    }
+
+    private fun refreshRestorePermissions() {
+        restorePermissions = RestoreCoordinator.permissions(this)
+    }
+
+    private fun selectRestoreTrigger(trigger: RestoreTrigger) {
+        refreshRestorePermissions()
+        pendingOverlayTrigger = null
+        when (restoreSelectionStep(trigger, restorePermissions)) {
+            RestoreSelectionStep.SAVE -> {
+                notificationsBlocked = false
+                viewModel.setRestoreTrigger(trigger)
+            }
+
+            RestoreSelectionStep.REQUEST_NOTIFICATION_PERMISSION ->
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+
+            RestoreSelectionStep.REQUEST_OVERLAY_PERMISSION -> {
+                pendingOverlayTrigger = trigger
+                val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                runCatching { startActivity(intent) }.onFailure { pendingOverlayTrigger = null }
+            }
+        }
+    }
+
+    private fun openNotificationSettings() {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        runCatching { startActivity(intent) }
+    }
+
+    private fun minimizeApp() {
+        viewModel.releaseAll()
+        RestoreCoordinator.activate(this, viewModel.settings.value.restoreTrigger, currentDisplayId)
+        moveTaskToBack(true)
+    }
+
+    private fun quitApp() {
+        RestoreCoordinator.dismissAll(this)
+        viewModel.quit { finishAndRemoveTask() }
+    }
+
+    private fun resolvePendingOverlayTrigger() {
+        val pending = pendingOverlayTrigger ?: return
+        pendingOverlayTrigger = null
+        if (RestoreCoordinator.permissions(this).overlayGranted) {
+            viewModel.setRestoreTrigger(pending)
         }
     }
 
@@ -217,11 +297,21 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshCurrentDisplayId()
+        RestoreCoordinator.dismissAll(this)
+        refreshRestorePermissions()
+        resolvePendingOverlayTrigger()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         refreshCurrentDisplayId()
+        RestoreCoordinator.dismissAll(this)
+    }
+
+    override fun onDestroy() {
+        RestoreSession.unregister(quitFromNotification)
+        if (isFinishing) RestoreCoordinator.dismissAll(this)
+        super.onDestroy()
     }
 
     override fun onAttachedToWindow() {
