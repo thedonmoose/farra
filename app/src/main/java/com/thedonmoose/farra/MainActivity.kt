@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
     private var restorePermissions by mutableStateOf(RestorePermissions(false, false))
     private var notificationsBlocked by mutableStateOf(false)
     private var pendingOverlayTrigger: RestoreTrigger? = null
+    private var isQuitting = false
     private val quitFromNotification: () -> Unit = { quitApp() }
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -74,6 +75,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         showSettings = savedInstanceState?.getBoolean(KEY_SHOW_SETTINGS, false) == true
+        pendingOverlayTrigger = savedInstanceState?.getString(KEY_PENDING_OVERLAY_TRIGGER)
+            ?.let { name -> RestoreTrigger.entries.firstOrNull { it.name == name } }
         refreshCurrentDisplayId()
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
         refreshRestorePermissions()
@@ -277,6 +280,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun quitApp() {
+        if (isQuitting) return
+        isQuitting = true
         RestoreCoordinator.dismissAll(this)
         viewModel.quit { finishAndRemoveTask() }
     }
@@ -292,6 +297,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(KEY_SHOW_SETTINGS, showSettings)
+        pendingOverlayTrigger?.let { outState.putString(KEY_PENDING_OVERLAY_TRIGGER, it.name) }
     }
 
     override fun onResume() {
@@ -347,6 +353,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val KEY_SHOW_SETTINGS = "show_settings"
+        const val KEY_PENDING_OVERLAY_TRIGGER = "pending_overlay_trigger"
     }
 }
 
