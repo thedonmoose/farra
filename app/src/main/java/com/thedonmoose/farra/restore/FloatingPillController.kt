@@ -36,7 +36,9 @@ internal class FloatingPillController(context: Context) {
             if (displayId == targetDisplayId) dismiss()
         }
 
-        override fun onDisplayChanged(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == targetDisplayId) reclampToDisplay()
+        }
     }
 
     fun show(displayId: Int) {
@@ -80,6 +82,18 @@ internal class FloatingPillController(context: Context) {
         windowManager = manager
         params = layoutParams
         displayManager.registerDisplayListener(displayListener, handler)
+    }
+
+    private fun reclampToDisplay() {
+        val view = pillView ?: return
+        val manager = windowManager ?: return
+        val layoutParams = params ?: return
+        runCatching {
+            val position = positionFor(placement, boundsFor(view.context, manager, view.width, view.height))
+            layoutParams.x = position.x
+            layoutParams.y = position.y
+            updateLayout(manager, view, layoutParams)
+        }
     }
 
     fun dismiss() {

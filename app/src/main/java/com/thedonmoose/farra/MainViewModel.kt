@@ -6,6 +6,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import com.thedonmoose.farra.keyboard.KeyboardAction
+import com.thedonmoose.farra.restore.RestoreSession
 import com.thedonmoose.farra.settings.AppSettings
 import com.thedonmoose.farra.settings.RestoreTrigger
 import com.thedonmoose.farra.settings.SettingsRepository
@@ -163,7 +164,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         backendController.release { finishOnce() }
     }
 
+    private val headlessQuit: (() -> Unit) -> Unit = { onFinished -> quit(onFinished) }
+
+    init {
+        RestoreSession.registerFallback(headlessQuit)
+    }
+
     override fun onCleared() {
+        RestoreSession.unregisterFallback(headlessQuit)
         backendController.releaseAll()
         backendController.release()
         synchronized(executorLock) {
