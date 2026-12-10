@@ -77,9 +77,31 @@ class UhidCommandBridgeTest {
     }
 
     @Test
-    fun duplicateReleaseStillInvokesOnDetached() {
-        val bridge = UhidCommandBridge(MutableStateFlow(BackendUiState()), sleeper = {})
+    fun duplicateReleaseWaitsForFirstCleanupBeforeInvokingOnDetached() {
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
+        val service = FakeFarraService()
+        val bridge = UhidCommandBridge(state, sleeper = {})
+        connectShizuku(bridge, service)
+        drain(bridge)
+
+        val detached = CountDownLatch(1)
+        var callsAtDetach: List<String> = emptyList()
         bridge.release()
+        bridge.release {
+            callsAtDetach = service.calls.toList()
+            detached.countDown()
+        }
+
+        assertTrue(detached.await(2, TimeUnit.SECONDS))
+        assertTrue(callsAtDetach.contains("destroyUhidDevices"))
+    }
+
+    @Test
+    fun releaseAfterCompletedReleaseInvokesOnDetachedImmediately() {
+        val bridge = UhidCommandBridge(MutableStateFlow(BackendUiState()), sleeper = {})
+        val first = CountDownLatch(1)
+        bridge.release { first.countDown() }
+        assertTrue(first.await(2, TimeUnit.SECONDS))
 
         var invoked = 0
         bridge.release { invoked++ }

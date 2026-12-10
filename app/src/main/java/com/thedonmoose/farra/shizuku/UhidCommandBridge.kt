@@ -32,6 +32,8 @@ internal class UhidCommandBridge(
     private val backendActiveCheck = AtomicReference<() -> Boolean>({ true })
     private val cancelGeneration = AtomicLong(0)
     private val isReleased = AtomicBoolean(false)
+    private val detachCallbacks = mutableListOf<() -> Unit>()
+    private var detachCompleted = false
 
     private val motionLock = Any()
     private var pendingMoveDx = 0
@@ -197,20 +199,34 @@ internal class UhidCommandBridge(
                 activeBackend.getAndSet(null)
             }
         }
-        if (alreadyReleased) {
-            onDetached()
-            return
+        val runNow = synchronized(stateLock) {
+            if (detachCompleted) {
+                true
+            } else {
+                detachCallbacks.add(onDetached)
+                false
+            }
         }
+        if (runNow) onDetached()
+        if (alreadyReleased) return
         try {
             executor.execute {
                 cleanupBackend(backend)
-                onDetached()
+                completeDetach()
             }
         } catch (_: RejectedExecutionException) {
-            onDetached()
+            completeDetach()
         } finally {
             executor.shutdown()
         }
+    }
+
+    private fun completeDetach() {
+        val callbacks = synchronized(stateLock) {
+            detachCompleted = true
+            detachCallbacks.toList().also { detachCallbacks.clear() }
+        }
+        callbacks.forEach { it() }
     }
 
     fun ensureUhidDevices() {

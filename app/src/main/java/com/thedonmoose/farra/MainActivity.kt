@@ -302,8 +302,11 @@ class MainActivity : ComponentActivity() {
             runCatching { startActivity(home) }.isSuccess
         } else {
             val home = resolveSecondaryHomeIntent(this)
+                ?: Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(currentDisplayId).toBundle()
-            home != null && runCatching { startActivity(home, options) }.isSuccess
+            runCatching { startActivity(home, options) }.isSuccess
         }
         if (!launched) pendingMinimizeRestore = false
     }
