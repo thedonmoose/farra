@@ -1,10 +1,13 @@
 package com.thedonmoose.farra
 
 import android.Manifest
+import android.app.ActivityOptions
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Display
 import android.view.WindowManager
@@ -29,6 +32,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thedonmoose.farra.restore.RestoreCoordinator
 import com.thedonmoose.farra.restore.RestoreSession
+import com.thedonmoose.farra.restore.resolveSecondaryHomeIntent
 import com.thedonmoose.farra.settings.RestorePermissions
 import com.thedonmoose.farra.settings.RestoreSelectionStep
 import com.thedonmoose.farra.settings.RestoreTrigger
@@ -60,6 +64,12 @@ class MainActivity : ComponentActivity() {
     private var notificationsBlocked by mutableStateOf(false)
     private var pendingOverlayTrigger: RestoreTrigger? = null
     private var isQuitting = false
+    private var pendingMinimizeRestore = false
+    private val minimizeHandler = Handler(Looper.getMainLooper())
+    private val minimizeFallback = Runnable { revealHomeIfStillResumed() }
+    private val minimizeSettle = Runnable {
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) pendingMinimizeRestore = false
+    }
     private val quitFromNotification: () -> Unit = { quitApp() }
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -274,14 +284,46 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun minimizeApp() {
+        cancelMinimizeFallback()
         viewModel.releaseAll()
-        RestoreCoordinator.activate(this, viewModel.settings.value.restoreTrigger, currentDisplayId)
+        pendingMinimizeRestore = true
         moveTaskToBack(true)
+        minimizeHandler.postDelayed(minimizeFallback, MINIMIZE_FALLBACK_DELAY_MS)
+    }
+
+    private fun revealHomeIfStillResumed() {
+        if (!pendingMinimizeRestore || isFinishing || isDestroyed ||
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) {
+            return
+        }
+        if (currentDisplayId == Display.DEFAULT_DISPLAY) {
+            val home = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { startActivity(home) }
+        } else {
+            val home = resolveSecondaryHomeIntent(this)
+            val options = ActivityOptions.makeBasic().setLaunchDisplayId(currentDisplayId).toBundle()
+            if (home != null) runCatching { startActivity(home, options) }
+        }
+        minimizeHandler.postDelayed(minimizeSettle, MINIMIZE_SETTLE_DELAY_MS)
+    }
+
+    private fun cancelMinimizeFallback() {
+        minimizeHandler.removeCallbacks(minimizeFallback)
+        minimizeHandler.removeCallbacks(minimizeSettle)
+    }
+
+    private fun clearPendingMinimize() {
+        pendingMinimizeRestore = false
+        cancelMinimizeFallback()
     }
 
     private fun quitApp() {
         if (isQuitting) return
         isQuitting = true
+        clearPendingMinimize()
         RestoreCoordinator.dismissAll(this)
         viewModel.quit { finishAndRemoveTask() }
     }
@@ -302,6 +344,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        clearPendingMinimize()
         refreshCurrentDisplayId()
         RestoreCoordinator.dismissAll(this)
         refreshRestorePermissions()
@@ -310,11 +353,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        clearPendingMinimize()
         refreshCurrentDisplayId()
         RestoreCoordinator.dismissAll(this)
     }
 
+    override fun onStop() {
+        cancelMinimizeFallback()
+        if (pendingMinimizeRestore && !isFinishing && !isChangingConfigurations) {
+            pendingMinimizeRestore = false
+            RestoreCoordinator.activate(this, viewModel.settings.value.restoreTrigger, currentDisplayId)
+        }
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        cancelMinimizeFallback()
         RestoreSession.unregister(quitFromNotification)
         if (isFinishing) RestoreCoordinator.dismissAll(this)
         super.onDestroy()
@@ -354,6 +408,8 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val KEY_SHOW_SETTINGS = "show_settings"
         const val KEY_PENDING_OVERLAY_TRIGGER = "pending_overlay_trigger"
+        const val MINIMIZE_FALLBACK_DELAY_MS = 120L
+        const val MINIMIZE_SETTLE_DELAY_MS = 300L
     }
 }
 
