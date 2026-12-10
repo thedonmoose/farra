@@ -23,7 +23,7 @@ When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` expose
 |---|---|---|
 | `None` | Recents or launcher icon | — |
 | `Notification` | Silent `IMPORTANCE_LOW` notification; tap and `Restore` start `LaunchActivity`, `Quit` hits non-exported `FarraActionReceiver` | `POST_NOTIFICATIONS` |
-| `Floating Pill` | Draggable `TYPE_APPLICATION_OVERLAY` pill on the display Farra ran on; tap starts `LaunchActivity`, drag snaps to the nearest horizontal edge | `SYSTEM_ALERT_WINDOW` (`Settings.canDrawOverlays`) |
+| `Floating Pill` | Draggable `TYPE_APPLICATION_OVERLAY` pill on the display Farra ran on; tap starts `LaunchActivity`, drag parks it anywhere on the display (position kept as X/Y fractions, clamped to the display bounds) | `SYSTEM_ALERT_WINDOW` (`Settings.canDrawOverlays`) |
 
 Selecting a trigger without its permission requests it (notification runtime prompt, or the overlay-permission settings screen with the selection applied on `MainActivity.onResume()` if granted). A saved trigger that lost its permission shows an inline hint with `Grant` / `Open Settings`, and Minimize falls back to `None`.
 

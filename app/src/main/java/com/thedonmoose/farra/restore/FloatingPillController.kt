@@ -149,12 +149,7 @@ internal class FloatingPillController(context: Context) {
         fun currentBounds() = boundsFor(context, manager, view.width, view.height)
 
         fun finishDrag() {
-            val bounds = currentBounds()
-            placement = snapToEdge(layoutParams.x, layoutParams.y, bounds)
-            val snapped = positionFor(placement, bounds)
-            layoutParams.x = snapped.x
-            layoutParams.y = snapped.y
-            updateLayout(manager, view, layoutParams)
+            placement = placementFor(layoutParams.x, layoutParams.y, currentBounds())
         }
 
         view.setOnClickListener { restore() }

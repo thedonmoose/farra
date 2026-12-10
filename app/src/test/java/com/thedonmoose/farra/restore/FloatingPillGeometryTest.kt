@@ -34,36 +34,38 @@ class FloatingPillGeometryTest {
     }
 
     @Test
-    fun nearestEdgeUsesPillCenter() {
-        assertEquals(PillEdge.LEFT, nearestEdge(100, bounds))
-        assertEquals(PillEdge.RIGHT, nearestEdge(600, bounds))
-        assertEquals(PillEdge.LEFT, nearestEdge(449, bounds))
-        assertEquals(PillEdge.RIGHT, nearestEdge(450, bounds))
+    fun placementRoundTripsFreeXAndY() {
+        val placement = placementFor(x = 300, y = 200, bounds = bounds)
+        assertEquals(PillPosition(300, 200), positionFor(placement, bounds))
     }
 
     @Test
-    fun snapRemembersEdgeAndYFraction() {
-        val placement = snapToEdge(x = 700, y = 280, bounds = bounds)
-        assertEquals(PillEdge.RIGHT, placement.edge)
-        assertEquals(0.5f, placement.yFraction, 1e-6f)
-        assertEquals(PillPosition(890, 280), positionFor(placement, bounds))
+    fun placementIsNotSnappedToAnEdge() {
+        val placement = placementFor(x = 450, y = 280, bounds = bounds)
+        assertEquals(0.5f, placement.xFraction, 1e-6f)
+        assertEquals(PillPosition(450, 280), positionFor(placement, bounds))
     }
 
     @Test
-    fun snapClampsOutOfRangeY() {
-        assertEquals(0f, snapToEdge(0, -100, bounds).yFraction, 1e-6f)
-        assertEquals(1f, snapToEdge(0, 9999, bounds).yFraction, 1e-6f)
+    fun placementClampsOutOfRangeXAndY() {
+        val low = placementFor(-100, -100, bounds)
+        assertEquals(0f, low.xFraction, 1e-6f)
+        assertEquals(0f, low.yFraction, 1e-6f)
+        val high = placementFor(9999, 9999, bounds)
+        assertEquals(1f, high.xFraction, 1e-6f)
+        assertEquals(1f, high.yFraction, 1e-6f)
     }
 
     @Test
     fun positionForReappliesPlacementOnDifferentBounds() {
-        val placement = PillPlacement(PillEdge.LEFT, 1f)
+        val placement = PillPlacement(xFraction = 0f, yFraction = 1f)
         val other = bounds.copy(displayWidth = 2000, displayHeight = 1000)
         assertEquals(PillPosition(10, 950), positionFor(placement, other))
     }
 
     @Test
-    fun defaultPlacementIsRightEdgeMiddle() {
-        assertEquals(PillPlacement(PillEdge.RIGHT, 0.5f), PillPlacement())
+    fun defaultPlacementIsRightEdgeSeventyPercentDown() {
+        assertEquals(PillPlacement(1f, 0.7f), PillPlacement())
+        assertEquals(PillPosition(890, 10 + (540 * 0.7f).toInt()), positionFor(PillPlacement(), bounds))
     }
 }
