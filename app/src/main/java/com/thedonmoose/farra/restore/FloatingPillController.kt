@@ -36,11 +36,7 @@ internal class FloatingPillController(context: Context) {
             if (displayId == targetDisplayId) dismiss()
         }
 
-        override fun onDisplayChanged(displayId: Int) {
-            if (displayId == targetDisplayId && displayManager.getDisplay(displayId)?.state == Display.STATE_OFF) {
-                dismiss()
-            }
-        }
+        override fun onDisplayChanged(displayId: Int) = Unit
     }
 
     fun show(displayId: Int) {
