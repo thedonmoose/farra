@@ -10,7 +10,7 @@ import com.thedonmoose.farra.LaunchActivity
 import com.thedonmoose.farra.R
 
 internal object RestoreNotifier {
-    private const val CHANNEL_ID = "farra_restore"
+    internal const val CHANNEL_ID = "farra_restore"
     private const val NOTIFICATION_ID = 1001
     private const val REQUEST_RESTORE = 1
     private const val REQUEST_QUIT = 2

@@ -535,7 +535,7 @@ private fun RestoreSettingsCard(
                             Text("Grant")
                         }
                     }
-                    if (selected == RestoreTrigger.NOTIFICATION && (missingPermission || notificationsBlocked)) {
+                    if (notificationsBlocked || (selected == RestoreTrigger.NOTIFICATION && missingPermission)) {
                         TextButton(onClick = onOpenNotificationSettings) {
                             Text("Open Settings")
                         }

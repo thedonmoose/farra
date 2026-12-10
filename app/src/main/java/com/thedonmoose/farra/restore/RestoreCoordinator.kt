@@ -13,9 +13,11 @@ object RestoreCoordinator {
     private var pill: FloatingPillController? = null
 
     fun permissions(context: Context): RestorePermissions {
+        val manager = context.getSystemService(NotificationManager::class.java)
         val notifications = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED &&
-            context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+            manager?.areNotificationsEnabled() == true &&
+            manager.getNotificationChannel(RestoreNotifier.CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
         return RestorePermissions(
             notificationsGranted = notifications,
             overlayGranted = Settings.canDrawOverlays(context),
