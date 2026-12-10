@@ -67,9 +67,6 @@ class MainActivity : ComponentActivity() {
     private var pendingMinimizeRestore = false
     private val minimizeHandler = Handler(Looper.getMainLooper())
     private val minimizeFallback = Runnable { revealHomeIfStillResumed() }
-    private val minimizeSettle = Runnable {
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) pendingMinimizeRestore = false
-    }
     private val quitFromNotification: () -> Unit = { quitApp() }
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -255,6 +252,7 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshRestorePermissions() {
         restorePermissions = RestoreCoordinator.permissions(this)
+        if (restorePermissions.notificationsGranted) notificationsBlocked = false
     }
 
     private fun selectRestoreTrigger(trigger: RestoreTrigger) {
@@ -297,22 +295,21 @@ class MainActivity : ComponentActivity() {
         ) {
             return
         }
-        if (currentDisplayId == Display.DEFAULT_DISPLAY) {
+        val launched = if (currentDisplayId == Display.DEFAULT_DISPLAY) {
             val home = Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_HOME)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { startActivity(home) }
+            runCatching { startActivity(home) }.isSuccess
         } else {
             val home = resolveSecondaryHomeIntent(this)
             val options = ActivityOptions.makeBasic().setLaunchDisplayId(currentDisplayId).toBundle()
-            if (home != null) runCatching { startActivity(home, options) }
+            home != null && runCatching { startActivity(home, options) }.isSuccess
         }
-        minimizeHandler.postDelayed(minimizeSettle, MINIMIZE_SETTLE_DELAY_MS)
+        if (!launched) pendingMinimizeRestore = false
     }
 
     private fun cancelMinimizeFallback() {
         minimizeHandler.removeCallbacks(minimizeFallback)
-        minimizeHandler.removeCallbacks(minimizeSettle)
     }
 
     private fun clearPendingMinimize() {
@@ -409,7 +406,6 @@ class MainActivity : ComponentActivity() {
         const val KEY_SHOW_SETTINGS = "show_settings"
         const val KEY_PENDING_OVERLAY_TRIGGER = "pending_overlay_trigger"
         const val MINIMIZE_FALLBACK_DELAY_MS = 120L
-        const val MINIMIZE_SETTLE_DELAY_MS = 300L
     }
 }
 
