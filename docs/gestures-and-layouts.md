@@ -10,7 +10,7 @@ When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` expose
 
 | Control | Action |
 |---|---|
-| `_` (Minimize) | Single tap. Closes overflow menu and debug sheet, resets touchpad input, `releaseAll()`, activates the effective `RestoreTrigger`, then `moveTaskToBack(true)`. Virtual HID devices stay attached. |
+| `_` (Minimize) | Single tap. Closes overflow menu and debug sheet, resets touchpad input, `releaseAll()`, then `moveTaskToBack(true)`; the effective `RestoreTrigger` activates in `onStop()` once Farra leaves the foreground. If Farra is the only task on its display, a home activity is launched on that display first. Virtual HID devices stay attached. |
 | `✕` (Quit, coral tint) | Single tap, no confirmation. Same input reset, dismisses restore UI, then `MainViewModel.quit` tears down HID and calls `finishAndRemoveTask()`. |
 
 `StatusScreen` shows only `✕` (Quit) in its header row, after the `Settings` pill.
