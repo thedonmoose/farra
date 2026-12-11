@@ -5,7 +5,20 @@ import com.thedonmoose.farra.uhid.HidDescriptors
 class KeyboardEngine(
     private val layout: KeyboardLayout = KeyboardLayouts.THUMB_FIRST_HYBRID,
     private val listener: KeyboardActionListener,
+    stickyModifiers: Boolean = false,
 ) {
+    private class ModifierPress(var chorded: Boolean = false, val unlatchOnRelease: Boolean = false)
+
+    var stickyModifiers: Boolean = stickyModifiers
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value) releaseLatched(latchedUsages.toList())
+        }
+
+    private val latchedUsages = LinkedHashSet<Int>()
+    private val modifierPresses = LinkedHashMap<Int, ModifierPress>()
+    private val consumedLatched = LinkedHashMap<Int, List<Int>>()
     private var activeLayer: KeyboardLayer = KeyboardLayer.PRIMARY
     private val activePointers = LinkedHashMap<Int, KeySpec>()
     private val usageRefCounts = LinkedHashMap<Int, Int>()
@@ -14,6 +27,7 @@ class KeyboardEngine(
         get() = KeyboardUiSnapshot(
             activeLayer = activeLayer,
             pressedKeyIds = activePointers.values.mapTo(LinkedHashSet()) { it.id },
+            latchedUsages = latchedUsages.toSet(),
         )
 
     fun currentRows(): List<KeyRow> = layout.layers.getValue(activeLayer)
@@ -29,6 +43,16 @@ class KeyboardEngine(
         activePointers[pointerId] = key
         when (val behavior = key.behavior) {
             is KeyBehavior.HidKey -> {
+                if (stickyModifiers && isModifierUsage(behavior.usageCode)) {
+                    modifierPresses[pointerId] = ModifierPress(
+                        unlatchOnRelease = behavior.usageCode in latchedUsages,
+                    )
+                } else if (stickyModifiers && !isModifierUsage(behavior.usageCode)) {
+                    modifierPresses.values.forEach { it.chorded = true }
+                    if (latchedUsages.isNotEmpty()) {
+                        consumedLatched[pointerId] = latchedUsages.toList()
+                    }
+                }
                 if (behavior.requiresShift) {
                     acquireUsage(HidDescriptors.KEY_LEFT_SHIFT)
                 }
@@ -46,9 +70,22 @@ class KeyboardEngine(
         val key = activePointers.remove(pointerId) ?: return
         when (val behavior = key.behavior) {
             is KeyBehavior.HidKey -> {
-                releaseUsage(behavior.usageCode)
+                val press = modifierPresses.remove(pointerId)
+                val consumed = consumedLatched.remove(pointerId)
+                if (press != null && !press.chorded && !press.unlatchOnRelease) {
+                    latchedUsages.add(behavior.usageCode)
+                } else {
+                    releaseUsage(behavior.usageCode)
+                    if (press != null && press.unlatchOnRelease) {
+                        latchedUsages.remove(behavior.usageCode)
+                        releaseUsage(behavior.usageCode)
+                    }
+                }
                 if (behavior.requiresShift) {
                     releaseUsage(HidDescriptors.KEY_LEFT_SHIFT)
+                }
+                if (consumed != null) {
+                    releaseLatched(consumed)
                 }
             }
             is KeyBehavior.SwitchLayer,
@@ -71,6 +108,9 @@ class KeyboardEngine(
 
         activePointers.clear()
         usageRefCounts.clear()
+        latchedUsages.clear()
+        modifierPresses.clear()
+        consumedLatched.clear()
         if (resetLayer) {
             activeLayer = KeyboardLayer.PRIMARY
         }
@@ -80,6 +120,14 @@ class KeyboardEngine(
         }
         for (usage in modifiers) {
             listener.onAction(KeyboardAction.KeyUp(usage))
+        }
+    }
+
+    private fun releaseLatched(usages: List<Int>) {
+        for (usage in usages) {
+            if (latchedUsages.remove(usage)) {
+                releaseUsage(usage)
+            }
         }
     }
 

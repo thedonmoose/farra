@@ -26,6 +26,8 @@ class TouchpadSurfaceView @JvmOverloads constructor(
     private var appliedPointerBaseSensitivity: Float = Float.NaN
     private var appliedScrollSpeed: Float = Float.NaN
     private var appliedNaturalScroll: Boolean = true
+    private var appliedLongPressDragEnabled: Boolean = true
+    private var appliedLongPressTimeoutMs: Long = AppSettings.DEFAULT_LONG_PRESS_DRAG_TIMEOUT_MS.toLong()
 
     private val density: Float = resources.displayMetrics.density.let {
         if (it.isFinite() && it > 0f) it else 1f
@@ -140,9 +142,13 @@ class TouchpadSurfaceView @JvmOverloads constructor(
         scrollSpeed: Float = AppSettings.DEFAULT_SCROLL_SPEED,
         naturalScroll: Boolean = true,
         hapticsEnabled: Boolean = true,
+        longPressDragEnabled: Boolean = true,
+        longPressTimeoutMs: Long = AppSettings.DEFAULT_LONG_PRESS_DRAG_TIMEOUT_MS.toLong(),
     ) {
         this.hapticsEnabled = hapticsEnabled
         if (
+            longPressDragEnabled != appliedLongPressDragEnabled ||
+            longPressTimeoutMs != appliedLongPressTimeoutMs ||
             pointerBaseSensitivity != appliedPointerBaseSensitivity ||
             scrollSpeed != appliedScrollSpeed ||
             naturalScroll != appliedNaturalScroll
@@ -150,12 +156,16 @@ class TouchpadSurfaceView @JvmOverloads constructor(
             appliedPointerBaseSensitivity = pointerBaseSensitivity
             appliedScrollSpeed = scrollSpeed
             appliedNaturalScroll = naturalScroll
+            appliedLongPressDragEnabled = longPressDragEnabled
+            appliedLongPressTimeoutMs = longPressTimeoutMs
             engine.updateConfig(
                 TouchpadConfig.fromDensity(
                     density = density,
                     naturalScroll = naturalScroll,
                     pointerBaseSensitivity = pointerBaseSensitivity,
                     scrollSpeed = scrollSpeed,
+                    longPressDragEnabled = longPressDragEnabled,
+                    longPressTimeoutMs = longPressTimeoutMs,
                 ),
             )
         }

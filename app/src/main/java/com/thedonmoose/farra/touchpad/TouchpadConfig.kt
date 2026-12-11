@@ -15,7 +15,8 @@ data class TouchpadConfig(
     val twoFingerSlopPx: Float = 28f,
     val tapTimeoutMs: Long = 220L,
     val twoFingerTapTimeoutMs: Long = 260L,
-    val longPressTimeoutMs: Long = 500L,
+    val longPressTimeoutMs: Long = AppSettings.DEFAULT_LONG_PRESS_DRAG_TIMEOUT_MS.toLong(),
+    val longPressDragEnabled: Boolean = true,
     val minVelocityDtMs: Long = 4L,
     val maxVelocityDtMs: Long = 100L,
 ) {
@@ -32,6 +33,8 @@ data class TouchpadConfig(
             naturalScroll: Boolean = true,
             pointerBaseSensitivity: Float = AppSettings.DEFAULT_POINTER_SENSITIVITY,
             scrollSpeed: Float = AppSettings.DEFAULT_SCROLL_SPEED,
+            longPressDragEnabled: Boolean = true,
+            longPressTimeoutMs: Long = AppSettings.DEFAULT_LONG_PRESS_DRAG_TIMEOUT_MS.toLong(),
         ): TouchpadConfig {
             val safeDensity = if (density.isFinite() && density > 0f) density else 1f
             val safeScrollSpeed = if (scrollSpeed.isFinite() && scrollSpeed > 0f) scrollSpeed else 1f
@@ -44,6 +47,8 @@ data class TouchpadConfig(
                 tapSlopPx = TAP_SLOP_DP * safeDensity,
                 longPressSlopPx = LONG_PRESS_SLOP_DP * safeDensity,
                 twoFingerSlopPx = TWO_FINGER_SLOP_DP * safeDensity,
+                longPressDragEnabled = longPressDragEnabled,
+                longPressTimeoutMs = longPressTimeoutMs,
             )
         }
     }

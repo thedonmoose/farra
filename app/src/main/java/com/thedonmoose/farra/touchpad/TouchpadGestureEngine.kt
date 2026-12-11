@@ -570,6 +570,7 @@ class TouchpadGestureEngine(
     }
 
     private fun scheduleLongPress() {
+        if (!config.longPressDragEnabled) return
         val generation = ++longPressGeneration
         scheduler.schedule(config.longPressTimeoutMs) {
             val current = state
