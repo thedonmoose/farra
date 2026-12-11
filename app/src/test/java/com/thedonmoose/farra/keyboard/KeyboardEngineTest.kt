@@ -513,4 +513,21 @@ class KeyboardEngineTest {
 
         assertEquals(setOf(HidDescriptors.KEY_LEFT_CTRL), stickyEngine.snapshot.latchedUsages)
     }
+
+    @Test
+    fun stickyStaleUnlatchPressDoesNotRemoveNewerLatch() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+        val keyC = key(KeyboardLayer.PRIMARY, "primary_c")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(1)
+        stickyEngine.onPointerDown(2, ctrl)
+        stickyEngine.onPointerDown(3, keyC)
+        stickyEngine.onPointerUp(3)
+        stickyEngine.onPointerDown(4, ctrl)
+        stickyEngine.onPointerUp(4)
+        stickyEngine.onPointerUp(2)
+
+        assertEquals(setOf(HidDescriptors.KEY_LEFT_CTRL), stickyEngine.snapshot.latchedUsages)
+    }
 }

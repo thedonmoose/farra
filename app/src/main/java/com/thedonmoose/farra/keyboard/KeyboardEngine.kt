@@ -7,7 +7,7 @@ class KeyboardEngine(
     private val listener: KeyboardActionListener,
     stickyModifiers: Boolean = false,
 ) {
-    private class ModifierPress(var chorded: Boolean = false, val unlatchOnRelease: Boolean = false)
+    private class ModifierPress(var chorded: Boolean = false, val unlatchEpoch: Long? = null)
 
     var stickyModifiers: Boolean = stickyModifiers
         set(value) {
@@ -46,7 +46,7 @@ class KeyboardEngine(
             is KeyBehavior.HidKey -> {
                 if (stickyModifiers && isModifierUsage(behavior.usageCode)) {
                     modifierPresses[pointerId] = ModifierPress(
-                        unlatchOnRelease = behavior.usageCode in latchEpochs,
+                        unlatchEpoch = latchEpochs[behavior.usageCode],
                     )
                 } else if (stickyModifiers && !isModifierUsage(behavior.usageCode)) {
                     modifierPresses.values.forEach { it.chorded = true }
@@ -73,7 +73,7 @@ class KeyboardEngine(
             is KeyBehavior.HidKey -> {
                 val press = modifierPresses.remove(pointerId)
                 val consumed = consumedLatched.remove(pointerId)
-                if (stickyModifiers && press != null && !press.chorded && !press.unlatchOnRelease) {
+                if (stickyModifiers && press != null && !press.chorded && press.unlatchEpoch == null) {
                     if (behavior.usageCode in latchEpochs) {
                         releaseUsage(behavior.usageCode)
                     } else {
@@ -81,8 +81,8 @@ class KeyboardEngine(
                     }
                 } else {
                     releaseUsage(behavior.usageCode)
-                    if (press != null && press.unlatchOnRelease && latchEpochs.remove(behavior.usageCode) != null) {
-                        releaseUsage(behavior.usageCode)
+                    if (press?.unlatchEpoch != null) {
+                        releaseLatched(mapOf(behavior.usageCode to press.unlatchEpoch))
                     }
                 }
                 if (behavior.requiresShift) {
