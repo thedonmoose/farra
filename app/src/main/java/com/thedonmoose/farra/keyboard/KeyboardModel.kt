@@ -50,6 +50,10 @@ val KeySpec.isShiftKey: Boolean
         it.usageCode == HidDescriptors.KEY_LEFT_SHIFT && !it.requiresShift
     } == true
 
+val KeySpec.supportsLongPressSecondary: Boolean
+    get() = shiftedLabel != null && !isLetter && !isShiftKey &&
+        (behavior as? KeyBehavior.HidKey)?.requiresShift == false
+
 val KeySpec.isLetter: Boolean
     get() = shiftedLabel != null && label.length == 1 && label[0].isLetter()
 

@@ -95,6 +95,14 @@ class KeypressPreviewState {
         internal set
 }
 
+private class SecondaryTypedHandler {
+    var handler: (KeySpec, String) -> Unit = { _, _ -> }
+}
+
+private class LongPressJobHolder {
+    var job: Job? = null
+}
+
 private class PointerIdTracker {
     val active = HashMap<Long, Int>()
     var nextId = 0
@@ -135,12 +143,14 @@ fun PhysicalKeyboardView(
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnAction by rememberUpdatedState(onKeyboardAction)
     val currentHapticsEnabled by rememberUpdatedState(hapticsEnabled)
+    val secondaryTypedHandler = remember { SecondaryTypedHandler() }
     val engine = remember {
         KeyboardEngine(
             layout = KeyboardLayouts.THUMB_FIRST_HYBRID,
             listener = { action -> latestOnAction(action) },
             stickyModifiers = modifierBehavior == ModifierBehavior.STICKY,
             capsLockOn = capsLockOn,
+            onSecondaryTyped = { key, label -> secondaryTypedHandler.handler(key, label) },
         )
     }
     SideEffect {
@@ -155,6 +165,7 @@ fun PhysicalKeyboardView(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     var lingerJob: Job? = null
+    val longPressJobHolder = remember { LongPressJobHolder() }
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     var gridSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -211,6 +222,26 @@ fun PhysicalKeyboardView(
         }
     }
 
+    fun scheduleLongPress() {
+        longPressJobHolder.job?.cancel()
+        longPressJobHolder.job = null
+        val delayMs = engine.longPressDelayMs() ?: return
+        longPressJobHolder.job = scope.launch {
+            delay(delayMs)
+            engine.fireDueLongPresses()
+            scheduleLongPress()
+        }
+    }
+
+    secondaryTypedHandler.handler = { key, label ->
+        if (currentHapticsEnabled) {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+        if (currentPreviewEnabled && previewTracker.overrideLabel(key.id, label)) {
+            publishPreviews()
+        }
+    }
+
     fun clearPreviews() {
         lingerJob?.cancel()
         lingerJob = null
@@ -220,6 +251,8 @@ fun PhysicalKeyboardView(
 
     fun resetKeyboard() {
         pointerTracker.active.clear()
+        longPressJobHolder.job?.cancel()
+        longPressJobHolder.job = null
         engine.reset()
         snapshot = engine.snapshot
         clearPreviews()
@@ -379,6 +412,9 @@ fun PhysicalKeyboardView(
                                 if (previewChanged) {
                                     publishPreviews()
                                     scheduleLingerExpiry()
+                                }
+                                if (changed) {
+                                    scheduleLongPress()
                                 }
                             }
                         } finally {
