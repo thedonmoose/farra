@@ -14,6 +14,9 @@ class UhidManager internal constructor(
     private var mouseDevice: UhidDevice? = null
     private var keyboardDevice: UhidDevice? = null
 
+    @Volatile
+    private var capsListener: CapsLockListener? = null
+
     override fun ensureDevices(): String? = synchronized(lock) {
         if (isReadyUnlocked()) return@synchronized null
 
@@ -30,6 +33,7 @@ class UhidManager internal constructor(
                 transport = transportFactory(),
                 config = UhidProtocol.KEYBOARD_CONFIG,
                 reportDescriptor = HidDescriptors.KEYBOARD_REPORT_DESCRIPTOR,
+                onCapsLock = { on -> capsListener?.invoke(on) },
             )
             mouseDevice = createdMouse
             keyboardDevice = createdKeyboard
@@ -40,6 +44,10 @@ class UhidManager internal constructor(
             keyboardDevice = null
             t.message ?: t::class.java.simpleName
         }
+    }
+
+    override fun setCapsLockListener(listener: CapsLockListener?) {
+        capsListener = listener
     }
 
     override fun destroyDevices() {

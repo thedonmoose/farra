@@ -1,8 +1,10 @@
 package com.thedonmoose.farra.service
 
 import android.content.Context
+import android.os.RemoteException
 import android.system.Os
 import androidx.annotation.Keep
+import com.thedonmoose.farra.ICapsLockListener
 import com.thedonmoose.farra.IFarraService
 import com.thedonmoose.farra.uhid.UhidManager
 import kotlin.system.exitProcess
@@ -59,6 +61,20 @@ class FarraUserService : IFarraService.Stub {
 
     override fun releaseAll() {
         uhidManager.releaseAll()
+    }
+
+    override fun setCapsLockListener(listener: ICapsLockListener?) {
+        if (listener == null) {
+            uhidManager.setCapsLockListener(null)
+            return
+        }
+        uhidManager.setCapsLockListener { on ->
+            try {
+                listener.onCapsLock(on)
+            } catch (_: RemoteException) {
+                uhidManager.setCapsLockListener(null)
+            }
+        }
     }
 
     private fun shutdown() {

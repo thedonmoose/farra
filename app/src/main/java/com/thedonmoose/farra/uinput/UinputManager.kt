@@ -1,7 +1,9 @@
 package com.thedonmoose.farra.uinput
 
+import com.thedonmoose.farra.uhid.CapsLockListener
 import com.thedonmoose.farra.uhid.HidBackend
 import com.thedonmoose.farra.uhid.HidDescriptors
+import com.thedonmoose.farra.uhid.LedReports
 import java.io.IOException
 
 class UinputManager internal constructor(
@@ -14,6 +16,10 @@ class UinputManager internal constructor(
     private var keyboardFd: Int = INVALID_FD
     private var heldButtonsMask: Int = 0
     private val heldLinuxKeyCodes = LinkedHashSet<Int>()
+    private var ledReader: LedReader? = null
+
+    @Volatile
+    private var capsListener: CapsLockListener? = null
 
     override fun ensureDevices(): String? = synchronized(lock) {
         if (isReadyUnlocked()) return@synchronized null
@@ -34,6 +40,7 @@ class UinputManager internal constructor(
             keyboardFd = createdKeyboard
             heldButtonsMask = 0
             heldLinuxKeyCodes.clear()
+            ledReader = LedReader(transport, createdKeyboard) { on -> capsListener?.invoke(on) }.also { it.start() }
             null
         } catch (t: Throwable) {
             if (createdMouse >= 0) {
@@ -45,6 +52,10 @@ class UinputManager internal constructor(
             heldLinuxKeyCodes.clear()
             t.message?.takeIf { it.isNotBlank() } ?: t::class.java.simpleName
         }
+    }
+
+    override fun setCapsLockListener(listener: CapsLockListener?) {
+        capsListener = listener
     }
 
     override fun destroyDevices() {
@@ -180,6 +191,8 @@ class UinputManager internal constructor(
     }
 
     private fun destroyDevicesUnlocked() {
+        ledReader?.stop()
+        ledReader = null
         val mFd = mouseFd
         val kFd = keyboardFd
         mouseFd = INVALID_FD
@@ -189,6 +202,7 @@ class UinputManager internal constructor(
         }
         if (kFd >= 0) {
             runCatching { transport.destroyDevice(kFd) }
+            capsListener?.invoke(false)
         }
     }
 
@@ -197,7 +211,42 @@ class UinputManager internal constructor(
         destroyDevicesUnlocked()
     }
 
+    private class LedReader(
+        private val transport: UinputTransport,
+        private val fd: Int,
+        private val onCaps: CapsLockListener,
+    ) {
+        @Volatile
+        private var running = true
+        private val thread = Thread(::run, "farra-uinput-led").apply { isDaemon = true }
+
+        fun start() = thread.start()
+
+        fun stop() {
+            running = false
+            thread.interrupt()
+            runCatching { thread.join(STOP_JOIN_MS) }
+        }
+
+        private fun run() {
+            val buffer = IntArray(EVENT_CAPACITY * 3)
+            while (running) {
+                val count = try {
+                    transport.readEvents(fd, POLL_TIMEOUT_MS, buffer)
+                } catch (_: IOException) {
+                    return
+                } catch (_: InterruptedException) {
+                    return
+                }
+                LedReports.capsLockFromEvdev(buffer, count)?.let(onCaps)
+            }
+        }
+    }
+
     private companion object {
         const val INVALID_FD = -1
+        const val POLL_TIMEOUT_MS = 100
+        const val STOP_JOIN_MS = 1000L
+        const val EVENT_CAPACITY = 16
     }
 }

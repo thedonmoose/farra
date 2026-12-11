@@ -42,6 +42,8 @@ class HidBackendController internal constructor(
 
     val state: StateFlow<BackendUiState> = mutableState.asStateFlow()
 
+    val capsLockOn: StateFlow<Boolean> = uhidBridge.capsLockOn
+
     private val shizukuOpLock = Any()
     private val shizuku: ShizukuGateway = shizukuFactory(mutableState, uhidBridge, stateLock)
     private val isStarted = AtomicBoolean(false)
