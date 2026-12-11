@@ -73,6 +73,7 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 - **Direct 1-tap shifted symbols:** Keys with `requiresShift = true` acquire `KEY_LEFT_SHIFT` (`0xE1`) before acquiring their base usage code and release in reverse order. Per-usage `usageRefCounts` prevents releasing Shift while `⇧` or another shifted symbol is still held.
 - **Lock-on-down & native OS repeat:** `PhysicalKeyboardView` resolves `hitTestKey` once on pointer down and binds that `KeySpec` to the active pointer ID until lift. `KeyboardEngine` sends discrete `KeyDown`/`KeyUp` events; key repeat is driven by the target OS.
 - **Safe release ordering:** `KeyboardEngine.reset()` emits `KeyUp` for non-modifier usages first and modifier usages second.
+- **Keypress previews:** With `AppSettings.keypressPreviewEnabled` (`true` by default), `STANDARD` and `NUMBER` keys show an in-window bubble (`KeypressPreviewOverlay` in the `TouchpadScreen` root `Box`, no `Popup`, no input handling) clamped to the keyboard bounds. Releases linger `65 ms`; re-press cancels the linger. Reset, disable, pause/stop, focus loss, leaving `InputMode.KEYS`, and layer switches clear or prune previews.
 
 ### `Thumb-First Hybrid` Keymap (`5 rows × 20 columns`)
 

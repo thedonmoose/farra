@@ -84,6 +84,7 @@ fun SettingsScreen(
     onScrollSpeedChange: (Float) -> Unit,
     onNaturalScrollChange: (Boolean) -> Unit,
     onHapticsEnabledChange: (Boolean) -> Unit,
+    onKeypressPreviewEnabledChange: (Boolean) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
     onBackendModeChange: (BackendMode) -> Unit,
     restorePermissions: RestorePermissions,
@@ -198,6 +199,7 @@ fun SettingsScreen(
                                         settings = settings,
                                         enabled = loaded,
                                         onHapticsEnabledChange = onHapticsEnabledChange,
+                                        onKeypressPreviewEnabledChange = onKeypressPreviewEnabledChange,
                                         onKeepScreenOnChange = onKeepScreenOnChange,
                                     )
                                     RestoreSettingsCard(
@@ -232,6 +234,7 @@ fun SettingsScreen(
                                 settings = settings,
                                 enabled = loaded,
                                 onHapticsEnabledChange = onHapticsEnabledChange,
+                                onKeypressPreviewEnabledChange = onKeypressPreviewEnabledChange,
                                 onKeepScreenOnChange = onKeepScreenOnChange,
                             )
                             RestoreSettingsCard(
@@ -461,6 +464,7 @@ private fun FeedbackAndScreenCard(
     settings: AppSettings,
     enabled: Boolean,
     onHapticsEnabledChange: (Boolean) -> Unit,
+    onKeypressPreviewEnabledChange: (Boolean) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
 ) {
     SettingsSectionCard(title = "Feedback & Screen") {
@@ -469,6 +473,14 @@ private fun FeedbackAndScreenCard(
             subtitle = "Touchpad taps, clicks, and key presses",
             checked = settings.hapticsEnabled,
             onCheckedChange = onHapticsEnabledChange,
+            enabled = enabled,
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        SettingsSwitchRow(
+            title = "Keypress Preview",
+            subtitle = "Show a bubble above each key while typing",
+            checked = settings.keypressPreviewEnabled,
+            onCheckedChange = onKeypressPreviewEnabledChange,
             enabled = enabled,
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

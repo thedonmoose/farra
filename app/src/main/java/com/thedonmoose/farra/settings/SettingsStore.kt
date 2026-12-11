@@ -41,6 +41,10 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             scrollSpeed = store.getFloat(KEY_SCROLL_SPEED, defaults.scrollSpeed),
             naturalScroll = store.getBoolean(KEY_NATURAL_SCROLL, defaults.naturalScroll),
             hapticsEnabled = store.getBoolean(KEY_HAPTICS_ENABLED, defaults.hapticsEnabled),
+            keypressPreviewEnabled = store.getBoolean(
+                KEY_KEYPRESS_PREVIEW_ENABLED,
+                defaults.keypressPreviewEnabled,
+            ),
             keepScreenOn = store.getBoolean(KEY_KEEP_SCREEN_ON, defaults.keepScreenOn),
             backendMode = backendMode,
             restoreTrigger = restoreTrigger,
@@ -54,6 +58,7 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             putFloat(KEY_SCROLL_SPEED, sanitized.scrollSpeed)
             putBoolean(KEY_NATURAL_SCROLL, sanitized.naturalScroll)
             putBoolean(KEY_HAPTICS_ENABLED, sanitized.hapticsEnabled)
+            putBoolean(KEY_KEYPRESS_PREVIEW_ENABLED, sanitized.keypressPreviewEnabled)
             putBoolean(KEY_KEEP_SCREEN_ON, sanitized.keepScreenOn)
             putString(KEY_BACKEND_MODE, sanitized.backendMode.name)
             putString(KEY_RESTORE_TRIGGER, sanitized.restoreTrigger.name)
@@ -65,6 +70,7 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
         const val KEY_SCROLL_SPEED = "scroll_speed"
         const val KEY_NATURAL_SCROLL = "natural_scroll"
         const val KEY_HAPTICS_ENABLED = "haptics_enabled"
+        const val KEY_KEYPRESS_PREVIEW_ENABLED = "keypress_preview_enabled"
         const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         const val KEY_BACKEND_MODE = "backend_mode"
         const val KEY_RESTORE_TRIGGER = "restore_trigger"

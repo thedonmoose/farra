@@ -79,6 +79,7 @@ class SettingsRepositoryTest {
                 scrollSpeed = 0.5f,
                 naturalScroll = false,
                 hapticsEnabled = false,
+                keypressPreviewEnabled = false,
                 keepScreenOn = true,
                 backendMode = BackendMode.SHIZUKU,
                 restoreTrigger = RestoreTrigger.NOTIFICATION,
@@ -90,6 +91,7 @@ class SettingsRepositoryTest {
         assertEquals(AppSettings(), reset)
         assertEquals(AppSettings(), repository.settings.value)
         assertFalse(repository.settings.value.keepScreenOn)
+        assertTrue(repository.settings.value.keypressPreviewEnabled)
         assertEquals(1, store.saveCalls)
 
         repository.resetToDefaults()

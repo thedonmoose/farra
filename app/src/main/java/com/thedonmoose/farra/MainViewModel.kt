@@ -66,6 +66,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         updateSettings { it.copy(hapticsEnabled = hapticsEnabled) }
     }
 
+    fun setKeypressPreviewEnabled(keypressPreviewEnabled: Boolean) {
+        updateSettings { it.copy(keypressPreviewEnabled = keypressPreviewEnabled) }
+    }
+
     fun setKeepScreenOn(keepScreenOn: Boolean) {
         updateSettings { it.copy(keepScreenOn = keepScreenOn) }
     }
