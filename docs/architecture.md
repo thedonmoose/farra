@@ -37,7 +37,7 @@ TouchpadScreen / StatusScreen (Compose)
 | Package | Responsibility | Android Dependency |
 |---|---|---|
 | `com.thedonmoose.farra` | `LaunchActivity` + `DisplaySelector`, `MainActivity` host, dark theme, `FLAG_KEEP_SCREEN_ON` / `FLAG_NOT_FOCUSABLE`, lifecycle/focus hooks, `MainViewModel` routing | Activity, DisplayManager, Lifecycle, Compose, WindowManager |
-| `com.thedonmoose.farra.settings` (core) | `AppSettings`, `RestoreTrigger` (+ permission resolution), `SettingsStore`, `KeyValueSettingsStore`, `SettingsRepository` | None (pure Kotlin) |
+| `com.thedonmoose.farra.settings` (core) | `AppSettings`, `ModifierBehavior`, `RestoreTrigger` (+ permission resolution), `SettingsStore`, `KeyValueSettingsStore`, `SettingsRepository` | None (pure Kotlin) |
 | `com.thedonmoose.farra.restore` | `RestoreCoordinator`, `RestoreNotifier`, `FarraActionReceiver`, `RestoreSession`, `FloatingPillController` (Android); `FloatingPillGeometry` (pure Kotlin) | NotificationManager, WindowManager, DisplayManager |
 | `com.thedonmoose.farra.settings` (prefs) | `SharedPreferencesKeyValueStore`, `createSettingsStore` (`farra_settings`) | `android.content.Context`, `SharedPreferences` |
 | `com.thedonmoose.farra.ui` | `StatusScreen`, `TouchpadScreen`, `SettingsScreen`, `PhysicalKeyboardView`, `BackendModeCard`, `UhidDebugPanel` | Compose, View, Haptics, Lifecycle |
@@ -50,7 +50,7 @@ TouchpadScreen / StatusScreen (Compose)
 | `com.thedonmoose.farra.shizuku` | `HidBackendController`, `UhidCommandBridge`, `ShizukuServiceController`, `ShizukuHidBackend`, `ShizukuState`, `UidIdentity` | Shizuku API, AIDL/Binder, `android.system.Os` |
 | `com.thedonmoose.farra.service` + `aidl/` | `IFarraService.aidl`, `FarraUserService` (`:uhid` process delegating to `UhidManager`) | Binder/AIDL, `android.system.Os` |
 
-`AppSettings.kt`, `RestoreTrigger.kt`, `SettingsStore.kt`, and `SettingsRepository.kt` in `settings/`, `FloatingPillGeometry.kt` in `restore/`, `ShizukuState.kt` and `UidIdentity.kt` in `shizuku/`, plus `HidToLinuxKeyMap.kt` and `UinputManager.kt` in `uinput/`, contain no `android.*` imports.
+`AppSettings.kt`, `ModifierBehavior.kt`, `RestoreTrigger.kt`, `SettingsStore.kt`, and `SettingsRepository.kt` in `settings/`, `FloatingPillGeometry.kt` in `restore/`, `ShizukuState.kt` and `UidIdentity.kt` in `shizuku/`, plus `HidToLinuxKeyMap.kt` and `UinputManager.kt` in `uinput/`, contain no `android.*` imports.
 
 ## Hot-Path & Ordering Invariants
 
@@ -67,11 +67,11 @@ TouchpadScreen / StatusScreen (Compose)
 |---|---|---|
 | `Lifecycle.Event.ON_PAUSE` or `ON_STOP` | `TouchpadSurfaceView.resetInput()` (emits `DragEnd` if dragging); `RawMouseButtonPanel.releaseLocalPress()`; `PhysicalKeyboardView.resetKeyboard()` (releases non-modifiers then modifiers) | `MainActivity` calls `viewModel.releaseAll()` (`cancelGeneration++`, drops pending motion, clears holds, calls `backend.releaseAll()`) |
 | `onWindowFocusChanged(false)` | Same reset across `TouchpadSurfaceView`, `RawMouseButtonPanel`, and `PhysicalKeyboardView` | `MainActivity` calls `viewModel.releaseAll()` |
-| Overlay open (`showDebugSheet` or `showOverflowMenu`) | `TouchpadSurfaceView.resetInput()` on open/toggle; `TouchpadSurfaceView`, `RawMouseButtonPanel`, and `PhysicalKeyboardView` receive `enabled = false` (`PhysicalKeyboardView` runs `resetKeyboard()`) so outside taps dismissing the non-focusable `DropdownMenu` cannot leak input | `DragEnd` / `KeyUp` emitted by engine resets; `Release All` menu item also calls `releaseAll()` |
+| Overlay open (`showDebugSheet`) | `TouchpadSurfaceView.resetInput()` on open; `TouchpadSurfaceView`, `RawMouseButtonPanel`, and `PhysicalKeyboardView` receive `enabled = false` (`PhysicalKeyboardView` runs `resetKeyboard()`) so outside taps cannot leak input | `DragEnd` / `KeyUp` emitted by engine resets; `SettingsScreen` `Release All Inputs` calls `releaseAll()` |
 | `Pad \| Keys` mode switch | `TouchpadSurfaceView.resetInput()`; leaving `KEYS` disposes `PhysicalKeyboardView` and runs `resetKeyboard()` | `TouchpadTopBar` invokes `onReleaseAll()` before switching `inputMode` |
 | Opening `SettingsScreen` | `TouchpadTopBar` calls `TouchpadSurfaceView.resetInput()`; leaving `TouchpadScreen` disposes `TouchpadSurfaceView` and `PhysicalKeyboardView` | `TouchpadTopBar` calls `onReleaseAll()` before showing `SettingsScreen` |
 | Pointer `ACTION_CANCEL`, view disabled, or detach | `TouchpadSurfaceView.resetInput()`; `RawMouseButtonPanel` `finally` / `onDispose` releases press; `PhysicalKeyboardView` `finally` / `onDispose` resets engine | Dispatches corresponding `DragEnd`, `button(false)`, and `KeyUp` events |
-| Minimize (`_`) | Overflow menu / debug sheet closed, `TouchpadSurfaceView.resetInput()` | `viewModel.releaseAll()`; devices stay attached |
+| Minimize (`_`) | Debug sheet closed, `TouchpadSurfaceView.resetInput()` | `viewModel.releaseAll()`; devices stay attached |
 | Quit (`✕`) or notification `Quit` | Same local reset; restore notification / pill dismissed | `MainViewModel.quit` → `releaseAll()` + `release(onDetached)` → `finishAndRemoveTask()` |
 | Disconnect, mode change, or `onCleared()` | Active UI leaves `TouchpadScreen` or disposes views | `detach()` / `release()` / `destroyUhidDevices()` clears holds, drops motion, runs `backend.releaseAll()` + `backend.destroyDevices()`, and unbinds Shizuku |
 | Kernel / binder write failure | Surfaces error in `UhidUiState.uhidError` / `ConnectionState` | `UinputManager` and `UhidManager` call `releaseAndDestroyUnlocked()`; `UhidCommandBridge.handleIpcFailure` drops motion and clears holds |
