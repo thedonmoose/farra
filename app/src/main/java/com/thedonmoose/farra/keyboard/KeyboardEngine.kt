@@ -13,12 +13,13 @@ class KeyboardEngine(
         set(value) {
             if (field == value) return
             field = value
-            if (!value) releaseLatched(latchedUsages.toList())
+            if (!value) releaseLatched(latchEpochs.toMap())
         }
 
-    private val latchedUsages = LinkedHashSet<Int>()
+    private val latchEpochs = LinkedHashMap<Int, Long>()
+    private var nextLatchEpoch = 0L
     private val modifierPresses = LinkedHashMap<Int, ModifierPress>()
-    private val consumedLatched = LinkedHashMap<Int, List<Int>>()
+    private val consumedLatched = LinkedHashMap<Int, Map<Int, Long>>()
     private var activeLayer: KeyboardLayer = KeyboardLayer.PRIMARY
     private val activePointers = LinkedHashMap<Int, KeySpec>()
     private val usageRefCounts = LinkedHashMap<Int, Int>()
@@ -27,7 +28,7 @@ class KeyboardEngine(
         get() = KeyboardUiSnapshot(
             activeLayer = activeLayer,
             pressedKeyIds = activePointers.values.mapTo(LinkedHashSet()) { it.id },
-            latchedUsages = latchedUsages.toSet(),
+            latchedUsages = latchEpochs.keys.toSet(),
         )
 
     fun currentRows(): List<KeyRow> = layout.layers.getValue(activeLayer)
@@ -45,12 +46,12 @@ class KeyboardEngine(
             is KeyBehavior.HidKey -> {
                 if (stickyModifiers && isModifierUsage(behavior.usageCode)) {
                     modifierPresses[pointerId] = ModifierPress(
-                        unlatchOnRelease = behavior.usageCode in latchedUsages,
+                        unlatchOnRelease = behavior.usageCode in latchEpochs,
                     )
                 } else if (stickyModifiers && !isModifierUsage(behavior.usageCode)) {
                     modifierPresses.values.forEach { it.chorded = true }
-                    if (latchedUsages.isNotEmpty()) {
-                        consumedLatched[pointerId] = latchedUsages.toList()
+                    if (latchEpochs.isNotEmpty()) {
+                        consumedLatched[pointerId] = latchEpochs.toMap()
                     }
                 }
                 if (behavior.requiresShift) {
@@ -73,12 +74,14 @@ class KeyboardEngine(
                 val press = modifierPresses.remove(pointerId)
                 val consumed = consumedLatched.remove(pointerId)
                 if (stickyModifiers && press != null && !press.chorded && !press.unlatchOnRelease) {
-                    if (!latchedUsages.add(behavior.usageCode)) {
+                    if (behavior.usageCode in latchEpochs) {
                         releaseUsage(behavior.usageCode)
+                    } else {
+                        latchEpochs[behavior.usageCode] = nextLatchEpoch++
                     }
                 } else {
                     releaseUsage(behavior.usageCode)
-                    if (press != null && press.unlatchOnRelease && latchedUsages.remove(behavior.usageCode)) {
+                    if (press != null && press.unlatchOnRelease && latchEpochs.remove(behavior.usageCode) != null) {
                         releaseUsage(behavior.usageCode)
                     }
                 }
@@ -109,7 +112,7 @@ class KeyboardEngine(
 
         activePointers.clear()
         usageRefCounts.clear()
-        latchedUsages.clear()
+        latchEpochs.clear()
         modifierPresses.clear()
         consumedLatched.clear()
         if (resetLayer) {
@@ -124,9 +127,10 @@ class KeyboardEngine(
         }
     }
 
-    private fun releaseLatched(usages: List<Int>) {
-        for (usage in usages) {
-            if (latchedUsages.remove(usage)) {
+    private fun releaseLatched(latches: Map<Int, Long>) {
+        for ((usage, epoch) in latches) {
+            if (latchEpochs[usage] == epoch) {
+                latchEpochs.remove(usage)
                 releaseUsage(usage)
             }
         }

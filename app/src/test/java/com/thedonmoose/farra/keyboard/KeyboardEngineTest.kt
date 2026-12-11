@@ -496,4 +496,21 @@ class KeyboardEngineTest {
         assertEquals(KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL), stickyActions.last())
         assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
     }
+
+    @Test
+    fun stickyKeyUpDoesNotReleaseLatchCreatedAfterItWentDown() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+        val keyC = key(KeyboardLayer.PRIMARY, "primary_c")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(1)
+        stickyEngine.onPointerDown(2, keyC)
+        stickyEngine.onPointerDown(3, ctrl)
+        stickyEngine.onPointerUp(3)
+        stickyEngine.onPointerDown(3, ctrl)
+        stickyEngine.onPointerUp(3)
+        stickyEngine.onPointerUp(2)
+
+        assertEquals(setOf(HidDescriptors.KEY_LEFT_CTRL), stickyEngine.snapshot.latchedUsages)
+    }
 }
