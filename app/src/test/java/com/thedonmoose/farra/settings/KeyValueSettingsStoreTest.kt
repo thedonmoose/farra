@@ -2,6 +2,7 @@ package com.thedonmoose.farra.settings
 
 import com.thedonmoose.farra.shizuku.BackendMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyValueSettingsStoreTest {
@@ -45,6 +46,12 @@ class KeyValueSettingsStoreTest {
     }
 
     @Test
+    fun keypressPreviewDefaultsToEnabled() {
+        assertTrue(AppSettings().keypressPreviewEnabled)
+        assertTrue(KeyValueSettingsStore(FakeKeyValueStore()).load().keypressPreviewEnabled)
+    }
+
+    @Test
     fun saveAndLoadRoundTripsAllFields() {
         val kv = FakeKeyValueStore()
         val store = KeyValueSettingsStore(kv)
@@ -53,6 +60,7 @@ class KeyValueSettingsStoreTest {
             scrollSpeed = 0.75f,
             naturalScroll = false,
             hapticsEnabled = false,
+            keypressPreviewEnabled = false,
             keepScreenOn = true,
             backendMode = BackendMode.SHIZUKU,
             restoreTrigger = RestoreTrigger.FLOATING_PILL,
@@ -60,6 +68,7 @@ class KeyValueSettingsStoreTest {
 
         store.save(custom)
         assertEquals("FLOATING_PILL", kv.values["restore_trigger"])
+        assertEquals(false, kv.values["keypress_preview_enabled"])
         assertEquals(custom, store.load())
     }
 

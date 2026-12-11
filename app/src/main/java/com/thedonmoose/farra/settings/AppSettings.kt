@@ -7,6 +7,7 @@ data class AppSettings(
     val scrollSpeed: Float = DEFAULT_SCROLL_SPEED,
     val naturalScroll: Boolean = true,
     val hapticsEnabled: Boolean = true,
+    val keypressPreviewEnabled: Boolean = true,
     val keepScreenOn: Boolean = false,
     val backendMode: BackendMode = BackendMode.AUTO,
     val restoreTrigger: RestoreTrigger = RestoreTrigger.NONE,

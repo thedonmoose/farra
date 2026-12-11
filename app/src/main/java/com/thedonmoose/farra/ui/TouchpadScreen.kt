@@ -136,6 +136,7 @@ fun TouchpadScreen(
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
     val touchpadHolder = remember { TouchpadViewHolder() }
+    val keypressPreviewState = remember { KeypressPreviewState() }
     val currentOnTouchpadAction by rememberUpdatedState(onTouchpadAction)
     val lifecycleOwner = LocalLifecycleOwner.current
     val inputEnabled = connected.uhid.uhidReady && !showOverflowMenu && !showDebugSheet
@@ -326,9 +327,15 @@ fun TouchpadScreen(
                             .weight(0.58f)
                             .fillMaxWidth(),
                         hapticsEnabled = settings.hapticsEnabled,
+                        keypressPreviewEnabled = settings.keypressPreviewEnabled,
+                        previewState = keypressPreviewState,
                     )
                 }
             }
+        }
+
+        if (inputMode == InputMode.KEYS) {
+            KeypressPreviewOverlay(state = keypressPreviewState)
         }
 
         if (showDebugSheet) {

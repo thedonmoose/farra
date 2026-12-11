@@ -169,6 +169,7 @@ class MainActivity : ComponentActivity() {
                             onScrollSpeedChange = viewModel::setScrollSpeed,
                             onNaturalScrollChange = viewModel::setNaturalScroll,
                             onHapticsEnabledChange = viewModel::setHapticsEnabled,
+                            onKeypressPreviewEnabledChange = viewModel::setKeypressPreviewEnabled,
                             onKeepScreenOnChange = viewModel::setKeepScreenOn,
                             onBackendModeChange = viewModel::setBackendMode,
                             restorePermissions = restorePermissions,

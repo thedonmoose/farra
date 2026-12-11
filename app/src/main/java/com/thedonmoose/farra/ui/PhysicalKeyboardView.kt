@@ -1,6 +1,7 @@
 package com.thedonmoose.farra.ui
 
 import android.view.HapticFeedbackConstants
+import android.os.SystemClock
 import android.view.ViewTreeObserver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,21 +14,28 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,13 +43,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.thedonmoose.farra.keyboard.KeyBehavior
+import com.thedonmoose.farra.keyboard.KeyGridGeometry
 import com.thedonmoose.farra.keyboard.KeyRow
 import com.thedonmoose.farra.keyboard.KeySpec
 import com.thedonmoose.farra.keyboard.KeyStyle
 import com.thedonmoose.farra.keyboard.KeyboardAction
 import com.thedonmoose.farra.keyboard.KeyboardEngine
 import com.thedonmoose.farra.keyboard.KeyboardLayouts
-import kotlin.math.roundToInt
+import com.thedonmoose.farra.keyboard.KeypressPreviewBubble
+import com.thedonmoose.farra.keyboard.KeypressPreviewGeometry
+import com.thedonmoose.farra.keyboard.KeypressPreviewTracker
+import com.thedonmoose.farra.keyboard.PreviewRect
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val KeyboardPanelBackground = Color(0xFF181A1F)
 private val KeyStandardBg = Color(0xFF2F333D)
@@ -65,7 +80,15 @@ private val KeyEnterBg = Color(0xFF2C5296)
 private val KeyEnterPressedBg = Color(0xFF3B6AC2)
 private val KeyEnterLabel = Color(0xFFEFF6FF)
 private val KeySpaceLabel = Color(0xFF7C8596)
+private const val PreviewGapDp = 4
+private const val PreviewEdgeMarginDp = 4
 private val KeyRoundedShape = RoundedCornerShape(6.dp)
+
+@Stable
+class KeypressPreviewState {
+    var bubbles by mutableStateOf<List<KeypressPreviewBubble>>(emptyList())
+        internal set
+}
 
 private class PointerIdTracker {
     val active = HashMap<Long, Int>()
@@ -98,6 +121,8 @@ fun PhysicalKeyboardView(
     onKeyboardAction: (KeyboardAction) -> Unit,
     modifier: Modifier = Modifier,
     hapticsEnabled: Boolean = true,
+    keypressPreviewEnabled: Boolean = false,
+    previewState: KeypressPreviewState? = null,
 ) {
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -111,16 +136,91 @@ fun PhysicalKeyboardView(
     }
     var snapshot by remember { mutableStateOf(engine.snapshot) }
     val pointerTracker = remember { PointerIdTracker() }
+    val currentPreviewState by rememberUpdatedState(previewState)
+    val currentPreviewEnabled by rememberUpdatedState(enabled && keypressPreviewEnabled)
+    val previewTracker = remember { KeypressPreviewTracker() }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    var lingerJob by remember { mutableStateOf<Job?>(null) }
+    var gridOrigin by remember { mutableStateOf(Offset.Zero) }
+    var gridSize by remember { mutableStateOf(IntSize.Zero) }
+
+    fun publishPreviews() {
+        val state = currentPreviewState ?: return
+        if (previewTracker.isEmpty || gridSize.width <= 0 || gridSize.height <= 0) {
+            if (state.bubbles.isNotEmpty()) state.bubbles = emptyList()
+            return
+        }
+        val rows = engine.currentRows()
+        val visible = previewTracker.visibleKeyIds
+        val container = PreviewRect(
+            left = gridOrigin.x,
+            top = gridOrigin.y,
+            width = gridSize.width.toFloat(),
+            height = gridSize.height.toFloat(),
+        )
+        val gapPx = with(density) { PreviewGapDp.dp.toPx() }
+        val marginPx = with(density) { PreviewEdgeMarginDp.dp.toPx() }
+        state.bubbles = buildPlacedKeys(rows)
+            .filter { it.key.id in visible }
+            .map { placed ->
+                val cell = KeyGridGeometry.cellBounds(
+                    rowIndex = placed.rowIndex,
+                    rowCount = rows.size,
+                    startCol = placed.startCol,
+                    colSpan = placed.key.colSpan,
+                    totalCols = rows[placed.rowIndex].totalCols,
+                    widthPx = gridSize.width,
+                    heightPx = gridSize.height,
+                )
+                val keyBounds = cell.copy(left = cell.left + gridOrigin.x, top = cell.top + gridOrigin.y)
+                KeypressPreviewBubble(
+                    keyId = placed.key.id,
+                    label = placed.key.label,
+                    bounds = KeypressPreviewGeometry.bubbleBounds(
+                        key = keyBounds,
+                        container = container,
+                        gapPx = gapPx,
+                        edgeMarginPx = marginPx,
+                    ),
+                )
+            }
+    }
+
+    fun scheduleLingerExpiry() {
+        lingerJob?.cancel()
+        val deadline = previewTracker.nextDeadlineMs() ?: return
+        lingerJob = scope.launch {
+            delay((deadline - SystemClock.uptimeMillis()).coerceAtLeast(0L))
+            previewTracker.expire(SystemClock.uptimeMillis())
+            publishPreviews()
+            scheduleLingerExpiry()
+        }
+    }
+
+    fun clearPreviews() {
+        lingerJob?.cancel()
+        lingerJob = null
+        previewTracker.clear()
+        publishPreviews()
+    }
 
     fun resetKeyboard() {
         pointerTracker.active.clear()
         engine.reset()
         snapshot = engine.snapshot
+        clearPreviews()
     }
 
     LaunchedEffect(enabled) {
         if (!enabled) {
             resetKeyboard()
+        }
+    }
+
+    LaunchedEffect(keypressPreviewEnabled) {
+        if (!keypressPreviewEnabled) {
+            clearPreviews()
         }
     }
 
@@ -175,6 +275,14 @@ fun PhysicalKeyboardView(
             },
             modifier = Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { coordinates ->
+                    val origin = coordinates.positionInRoot()
+                    if (origin != gridOrigin || coordinates.size != gridSize) {
+                        gridOrigin = origin
+                        gridSize = coordinates.size
+                        if (!previewTracker.isEmpty) publishPreviews()
+                    }
+                }
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     awaitPointerEventScope {
@@ -182,6 +290,7 @@ fun PhysicalKeyboardView(
                             while (true) {
                                 val event = awaitPointerEvent()
                                 var changed = false
+                                var previewChanged = false
                                 for (change in event.changes) {
                                     val rawId = change.id.value
                                     when {
@@ -200,6 +309,11 @@ fun PhysicalKeyboardView(
                                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                     }
                                                     changed = true
+                                                    if (currentPreviewEnabled &&
+                                                        previewTracker.press(enginePointerId, hitKey)
+                                                    ) {
+                                                        previewChanged = true
+                                                    }
                                                 } else {
                                                     pointerTracker.active.remove(rawId)
                                                 }
@@ -210,6 +324,8 @@ fun PhysicalKeyboardView(
                                             val enginePointerId = pointerTracker.active.remove(rawId)
                                             if (enginePointerId != null) {
                                                 engine.onPointerUp(enginePointerId)
+                                                previewTracker.release(enginePointerId, SystemClock.uptimeMillis())
+                                                previewChanged = true
                                                 changed = true
                                                 change.consume()
                                             }
@@ -223,6 +339,13 @@ fun PhysicalKeyboardView(
                                 }
                                 if (changed) {
                                     snapshot = engine.snapshot
+                                    previewTracker.retainKeys(
+                                        engine.currentRows().flatMapTo(HashSet()) { row -> row.keys.map { it.id } },
+                                    )
+                                }
+                                if (previewChanged) {
+                                    publishPreviews()
+                                    scheduleLingerExpiry()
                                 }
                             }
                         } finally {
@@ -234,21 +357,20 @@ fun PhysicalKeyboardView(
             val widthPx = constraints.maxWidth
             val heightPx = constraints.maxHeight
             val rowCount = rows.size
-            val rowHeightPx = if (rowCount > 0) heightPx.toFloat() / rowCount else 0f
             val placements = placedKeys.mapIndexed { index, placed ->
-                val totalCols = rows[placed.rowIndex].totalCols
-                val cellWidthPx = widthPx.toFloat() / totalCols
-                val left = (placed.startCol * cellWidthPx).roundToInt()
-                val right = ((placed.startCol + placed.key.colSpan) * cellWidthPx).roundToInt()
-                val top = (placed.rowIndex * rowHeightPx).roundToInt()
-                val bottom = ((placed.rowIndex + 1) * rowHeightPx).roundToInt()
-                val placeable = measurables[index].measure(
-                    Constraints.fixed(
-                        width = (right - left).coerceAtLeast(0),
-                        height = (bottom - top).coerceAtLeast(0),
-                    ),
+                val cell = KeyGridGeometry.cellBounds(
+                    rowIndex = placed.rowIndex,
+                    rowCount = rowCount,
+                    startCol = placed.startCol,
+                    colSpan = placed.key.colSpan,
+                    totalCols = rows[placed.rowIndex].totalCols,
+                    widthPx = widthPx,
+                    heightPx = heightPx,
                 )
-                Triple(placeable, left, top)
+                val placeable = measurables[index].measure(
+                    Constraints.fixed(width = cell.width.toInt(), height = cell.height.toInt()),
+                )
+                Triple(placeable, cell.left.toInt(), cell.top.toInt())
             }
             layout(widthPx, heightPx) {
                 for ((placeable, left, top) in placements) {
