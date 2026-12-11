@@ -158,4 +158,58 @@ class KeypressPreviewTest {
     fun lingerDurationIsSixtyFiveMillis() {
         assertEquals(65L, KEYPRESS_PREVIEW_LINGER_MS)
     }
+
+    @Test
+    fun pressingLayerSwitchWhileKeyHeldPrunesOldLayerPreview() {
+        val engine = KeyboardEngine(listener = { })
+        val tracker = KeypressPreviewTracker()
+        val primary = engine.currentRows().flatMap { it.keys }
+        val q = primary.first { it.id == "primary_q" }
+        val toSymbols = primary.first { it.behavior is KeyBehavior.SwitchLayer }
+
+        engine.onPointerDown(0, q)
+        tracker.press(0, q)
+        engine.onPointerDown(1, toSymbols)
+        assertFalse(tracker.press(1, toSymbols))
+
+        val symbolIds = engine.currentRows().flatMap { it.keys }.map { it.id }.toSet()
+        assertEquals(KeyboardLayer.SYMBOLS, engine.snapshot.activeLayer)
+        assertTrue(tracker.retainKeys(symbolIds))
+        assertTrue(tracker.isEmpty)
+    }
+
+    @Test
+    fun symbolsRowZeroEdgeKeysClampWithinKeyboardAndTop() {
+        val rows = KeyboardLayouts.THUMB_FIRST_HYBRID.layers.getValue(KeyboardLayer.SYMBOLS)
+        val row0 = rows.first()
+        val esc = row0.keys.first { it.id == "sym_esc" }
+        val rparen = row0.keys.first { it.id == "sym_rparen" }
+        val container = PreviewRect(left = 20f, top = 300f, width = 1000f, height = 500f)
+
+        fun bubble(key: KeySpec): PreviewRect {
+            var startCol = 0
+            for (k in row0.keys) {
+                if (k === key) break
+                startCol += k.colSpan
+            }
+            val cell = KeyGridGeometry.cellBounds(
+                rowIndex = 0, rowCount = rows.size, startCol = startCol, colSpan = key.colSpan,
+                totalCols = row0.totalCols, widthPx = 1000, heightPx = 500,
+            )
+            val keyBounds = cell.copy(left = cell.left + container.left, top = cell.top + container.top)
+            return KeypressPreviewGeometry.bubbleBounds(keyBounds, container, gapPx = 4f, edgeMarginPx = 6f)
+        }
+
+        val escBubble = bubble(esc)
+        val parenBubble = bubble(rparen)
+        assertEquals(container.left + 6f, escBubble.left, 1e-3f)
+        assertEquals(container.right - 6f, parenBubble.right, 1e-3f)
+        assertTrue(escBubble.bottom <= container.top)
+        assertTrue(escBubble.top >= 0f)
+
+        val clampedTop = KeypressPreviewGeometry.bubbleBounds(
+            PreviewRect(20f, 10f, 100f, 100f), container, gapPx = 4f, edgeMarginPx = 6f,
+        )
+        assertEquals(0f, clampedTop.top, 1e-3f)
+    }
 }

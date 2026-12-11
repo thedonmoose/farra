@@ -80,7 +80,7 @@ private val KeyEnterBg = Color(0xFF2C5296)
 private val KeyEnterPressedBg = Color(0xFF3B6AC2)
 private val KeyEnterLabel = Color(0xFFEFF6FF)
 private val KeySpaceLabel = Color(0xFF7C8596)
-private const val PreviewGapDp = 4
+private const val PreviewGapDp = 2
 private const val PreviewEdgeMarginDp = 4
 private val KeyRoundedShape = RoundedCornerShape(6.dp)
 
@@ -141,7 +141,7 @@ fun PhysicalKeyboardView(
     val previewTracker = remember { KeypressPreviewTracker() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    var lingerJob by remember { mutableStateOf<Job?>(null) }
+    var lingerJob: Job? = null
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     var gridSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -339,9 +339,11 @@ fun PhysicalKeyboardView(
                                 }
                                 if (changed) {
                                     snapshot = engine.snapshot
-                                    previewTracker.retainKeys(
-                                        engine.currentRows().flatMapTo(HashSet()) { row -> row.keys.map { it.id } },
-                                    )
+                                    val layerKeyIds = engine.currentRows()
+                                        .flatMapTo(HashSet()) { row -> row.keys.map { it.id } }
+                                    if (previewTracker.retainKeys(layerKeyIds)) {
+                                        previewChanged = true
+                                    }
                                 }
                                 if (previewChanged) {
                                     publishPreviews()
