@@ -73,11 +73,12 @@ class KeyboardEngine(
                 val press = modifierPresses.remove(pointerId)
                 val consumed = consumedLatched.remove(pointerId)
                 if (press != null && !press.chorded && !press.unlatchOnRelease) {
-                    latchedUsages.add(behavior.usageCode)
+                    if (!latchedUsages.add(behavior.usageCode)) {
+                        releaseUsage(behavior.usageCode)
+                    }
                 } else {
                     releaseUsage(behavior.usageCode)
-                    if (press != null && press.unlatchOnRelease) {
-                        latchedUsages.remove(behavior.usageCode)
+                    if (press != null && press.unlatchOnRelease && latchedUsages.remove(behavior.usageCode)) {
                         releaseUsage(behavior.usageCode)
                     }
                 }
