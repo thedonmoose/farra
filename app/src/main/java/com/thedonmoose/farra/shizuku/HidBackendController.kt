@@ -184,7 +184,7 @@ class HidBackendController internal constructor(
         }
     }
 
-    fun release() {
+    fun release(onDetached: () -> Unit = {}) {
         synchronized(shizukuOpLock) {
             val shouldStopShizuku = synchronized(stateLock) {
                 isStarted.set(false)
@@ -198,7 +198,7 @@ class HidBackendController internal constructor(
                 shizuku.stop()
             }
         }
-        uhidBridge.release()
+        uhidBridge.release(onDetached)
     }
 
     fun close() = release()

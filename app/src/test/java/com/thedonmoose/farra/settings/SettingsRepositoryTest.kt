@@ -60,6 +60,18 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun updatePersistsRestoreTrigger() {
+        val store = FakeSettingsStore()
+        val repository = SettingsRepository(store)
+
+        val updated = repository.update { it.copy(restoreTrigger = RestoreTrigger.NOTIFICATION) }
+
+        assertEquals(RestoreTrigger.NOTIFICATION, updated.restoreTrigger)
+        assertEquals(RestoreTrigger.NOTIFICATION, repository.settings.value.restoreTrigger)
+        assertEquals(1, store.saveCalls)
+    }
+
+    @Test
     fun resetToDefaultsRestoresDefaultsAndSkipsDuplicateSave() {
         val store = FakeSettingsStore(
             initial = AppSettings(
@@ -69,6 +81,7 @@ class SettingsRepositoryTest {
                 hapticsEnabled = false,
                 keepScreenOn = true,
                 backendMode = BackendMode.SHIZUKU,
+                restoreTrigger = RestoreTrigger.NOTIFICATION,
             ),
         )
         val repository = SettingsRepository(store)

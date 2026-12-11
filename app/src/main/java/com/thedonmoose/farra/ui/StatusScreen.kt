@@ -60,6 +60,7 @@ fun StatusScreen(
     onDisconnect: () -> Unit,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
+    onQuit: () -> Unit,
     uhidCallbacks: UhidDebugCallbacks,
 ) {
     val connection = uiState.connection
@@ -112,6 +113,7 @@ fun StatusScreen(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
+                    QuitButton(onClick = onQuit)
                 }
             }
 

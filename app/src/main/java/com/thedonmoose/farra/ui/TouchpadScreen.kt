@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -123,6 +124,8 @@ fun TouchpadScreen(
     onShowDebugSheetChange: (Boolean) -> Unit,
     onInputModeChange: (InputMode) -> Unit,
     onOpenSettings: () -> Unit,
+    onMinimize: () -> Unit,
+    onQuit: () -> Unit,
     onSelectBackendMode: (BackendMode) -> Unit,
     onTouchpadAction: (TouchpadAction) -> Unit,
     onKeyboardAction: (KeyboardAction) -> Unit,
@@ -167,8 +170,22 @@ fun TouchpadScreen(
                 .systemBarsPadding()
                 .displayCutoutPadding(),
         ) {
+            val prepareForExit = {
+                showOverflowMenu = false
+                onShowDebugSheetChange(false)
+                touchpadHolder.view?.resetInput()
+                onReleaseAll()
+            }
             TouchpadTopBar(
                 inputMode = inputMode,
+                onMinimize = {
+                    prepareForExit()
+                    onMinimize()
+                },
+                onQuit = {
+                    prepareForExit()
+                    onQuit()
+                },
                 onSelectMode = { nextMode ->
                     if (nextMode != inputMode) {
                         touchpadHolder.view?.resetInput()
@@ -447,6 +464,8 @@ private fun DebugSheetOverlay(
 @Composable
 private fun TouchpadTopBar(
     inputMode: InputMode,
+    onMinimize: () -> Unit,
+    onQuit: () -> Unit,
     onSelectMode: (InputMode) -> Unit,
     showOverflowMenu: Boolean,
     onOpenSettings: () -> Unit,
@@ -456,101 +475,148 @@ private fun TouchpadTopBar(
     onReleaseAll: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
-    Box(
+    TopBarLayout(
         modifier = Modifier
             .fillMaxWidth()
             .height(46.dp)
             .background(TopBarBackground)
             .padding(start = 14.dp, end = 6.dp),
-    ) {
-        Row(
-            modifier = Modifier.align(Alignment.CenterStart),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(ActiveDotGreen),
-            )
-            Text(
-                text = "Farra",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFF1F5F9),
-            )
-        }
-
-        InputModeSwitcher(
-            inputMode = inputMode,
-            onSelectMode = onSelectMode,
-            modifier = Modifier.align(Alignment.Center),
-        )
-
-        Row(
-            modifier = Modifier.align(Alignment.CenterEnd),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = TopBarPillBackground,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .border(1.dp, TopBarPillBorder, RoundedCornerShape(999.dp))
-                    .clickable(role = Role.Button, onClick = onOpenSettings),
+        start = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(ActiveDotGreen),
+                )
                 Text(
-                    text = "Settings",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFFE2E8F0),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    text = "Farra",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFF1F5F9),
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
-
-            Box {
-                IconButton(
-                    onClick = onToggleOverflow,
+        },
+        center = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                MinimizeButton(onClick = onMinimize)
+                InputModeSwitcher(
+                    inputMode = inputMode,
+                    onSelectMode = onSelectMode,
+                )
+                QuitButton(onClick = onQuit)
+            }
+        },
+        end = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = TopBarPillBackground,
                     modifier = Modifier
-                        .size(36.dp)
-                        .semantics { contentDescription = "More options" },
+                        .clip(RoundedCornerShape(999.dp))
+                        .border(1.dp, TopBarPillBorder, RoundedCornerShape(999.dp))
+                        .clickable(role = Role.Button, onClick = onOpenSettings),
                 ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    Text(
+                        text = "Settings",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFE2E8F0),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+
+                Box {
+                    IconButton(
+                        onClick = onToggleOverflow,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .semantics { contentDescription = "More options" },
                     ) {
-                        repeat(3) {
-                            Box(
-                                modifier = Modifier
-                                    .size(3.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFCBD5E1)),
-                            )
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            repeat(3) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(3.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFCBD5E1)),
+                                )
+                            }
                         }
                     }
-                }
 
-                DropdownMenu(
-                    expanded = showOverflowMenu,
-                    onDismissRequest = onDismissOverflow,
-                    properties = PopupProperties(focusable = false),
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Debug Panel") },
-                        onClick = onOpenDebug,
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Release All Inputs") },
-                        onClick = onReleaseAll,
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Disconnect") },
-                        onClick = onDisconnect,
-                    )
+                    DropdownMenu(
+                        expanded = showOverflowMenu,
+                        onDismissRequest = onDismissOverflow,
+                        properties = PopupProperties(focusable = false),
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Debug Panel") },
+                            onClick = onOpenDebug,
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Release All Inputs") },
+                            onClick = onReleaseAll,
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Disconnect") },
+                            onClick = onDisconnect,
+                        )
+                    }
                 }
             }
+        },
+    )
+}
+
+@Composable
+private fun TopBarLayout(
+    start: @Composable () -> Unit,
+    center: @Composable () -> Unit,
+    end: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        content = {
+            Box(contentAlignment = Alignment.CenterStart) { start() }
+            Box(contentAlignment = Alignment.Center) { center() }
+            Box(contentAlignment = Alignment.CenterEnd) { end() }
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val startPlaceable = measurables[0].measure(loose)
+        val endPlaceable = measurables[2].measure(loose)
+        val centerMaxWidth = (constraints.maxWidth - startPlaceable.width - endPlaceable.width).coerceAtLeast(0)
+        val centerPlaceable = measurables[1].measure(loose.copy(maxWidth = centerMaxWidth))
+        val height = constraints.maxHeight
+        val centeredX = (constraints.maxWidth - centerPlaceable.width) / 2
+        val minCenterX = startPlaceable.width
+        val maxCenterX = (constraints.maxWidth - endPlaceable.width - centerPlaceable.width).coerceAtLeast(minCenterX)
+        layout(constraints.maxWidth, height) {
+            startPlaceable.placeRelative(0, (height - startPlaceable.height) / 2)
+            centerPlaceable.placeRelative(
+                centeredX.coerceIn(minCenterX, maxCenterX),
+                (height - centerPlaceable.height) / 2,
+            )
+            endPlaceable.placeRelative(
+                constraints.maxWidth - endPlaceable.width,
+                (height - endPlaceable.height) / 2,
+            )
         }
     }
 }

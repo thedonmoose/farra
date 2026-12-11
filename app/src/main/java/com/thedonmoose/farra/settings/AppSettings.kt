@@ -9,6 +9,7 @@ data class AppSettings(
     val hapticsEnabled: Boolean = true,
     val keepScreenOn: Boolean = false,
     val backendMode: BackendMode = BackendMode.AUTO,
+    val restoreTrigger: RestoreTrigger = RestoreTrigger.NONE,
 ) {
     fun sanitized(): AppSettings = copy(
         pointerSensitivity = sanitizeFloat(

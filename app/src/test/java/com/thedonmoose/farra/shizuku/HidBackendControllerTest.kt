@@ -253,6 +253,38 @@ class HidBackendControllerTest {
         controller.release()
     }
 
+    @Test
+    fun releaseInvokesOnDetachedAfterBackendCleanup() {
+        val direct = FakeHidBackend(ensureError = null)
+        val controller = createController(directFactory = { direct }, shizuku = FakeShizukuGateway())
+        controller.start()
+        drain(controller)
+
+        val detached = CountDownLatch(1)
+        val callsAtDetach = mutableListOf<String>()
+        controller.release {
+            callsAtDetach += direct.calls
+            detached.countDown()
+        }
+
+        assertTrue(detached.await(2, TimeUnit.SECONDS))
+        assertTrue(callsAtDetach.contains("releaseAll"))
+        assertTrue(callsAtDetach.contains("destroyDevices"))
+    }
+
+    @Test
+    fun duplicateReleaseStillInvokesOnDetached() {
+        val controller = createController(directFactory = { FakeHidBackend(ensureError = null) }, shizuku = FakeShizukuGateway())
+        controller.start()
+        drain(controller)
+        controller.release()
+
+        val detached = CountDownLatch(1)
+        controller.release { detached.countDown() }
+
+        assertTrue(detached.await(2, TimeUnit.SECONDS))
+    }
+
     private fun createController(
         directFactory: () -> HidBackend,
         shizuku: FakeShizukuGateway,

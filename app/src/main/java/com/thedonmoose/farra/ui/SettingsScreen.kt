@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +31,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -61,6 +63,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.settings.AppSettings
+import com.thedonmoose.farra.settings.RestorePermissions
+import com.thedonmoose.farra.settings.RestoreTrigger
+import com.thedonmoose.farra.settings.isPermissionGranted
 import com.thedonmoose.farra.shizuku.BackendMode
 import java.util.Locale
 
@@ -81,6 +86,10 @@ fun SettingsScreen(
     onHapticsEnabledChange: (Boolean) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
     onBackendModeChange: (BackendMode) -> Unit,
+    restorePermissions: RestorePermissions,
+    notificationsBlocked: Boolean,
+    onSelectRestoreTrigger: (RestoreTrigger) -> Unit,
+    onOpenNotificationSettings: () -> Unit,
     onResetDefaults: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -175,6 +184,11 @@ fun SettingsScreen(
                                         },
                                         onNaturalScrollChange = onNaturalScrollChange,
                                     )
+                                    ConnectionSettingsCard(
+                                        selectedMode = settings.backendMode,
+                                        enabled = loaded,
+                                        onSelectMode = onBackendModeChange,
+                                    )
                                 }
                                 Column(
                                     modifier = Modifier.weight(1f),
@@ -186,10 +200,13 @@ fun SettingsScreen(
                                         onHapticsEnabledChange = onHapticsEnabledChange,
                                         onKeepScreenOnChange = onKeepScreenOnChange,
                                     )
-                                    ConnectionSettingsCard(
-                                        selectedMode = settings.backendMode,
+                                    RestoreSettingsCard(
+                                        selected = settings.restoreTrigger,
+                                        permissions = restorePermissions,
+                                        notificationsBlocked = notificationsBlocked,
                                         enabled = loaded,
-                                        onSelectMode = onBackendModeChange,
+                                        onSelect = onSelectRestoreTrigger,
+                                        onOpenNotificationSettings = onOpenNotificationSettings,
                                     )
                                 }
                             }
@@ -216,6 +233,14 @@ fun SettingsScreen(
                                 enabled = loaded,
                                 onHapticsEnabledChange = onHapticsEnabledChange,
                                 onKeepScreenOnChange = onKeepScreenOnChange,
+                            )
+                            RestoreSettingsCard(
+                                selected = settings.restoreTrigger,
+                                permissions = restorePermissions,
+                                notificationsBlocked = notificationsBlocked,
+                                enabled = loaded,
+                                onSelect = onSelectRestoreTrigger,
+                                onOpenNotificationSettings = onOpenNotificationSettings,
                             )
                             ConnectionSettingsCard(
                                 selectedMode = settings.backendMode,
@@ -304,7 +329,7 @@ private fun ResetConfirmationOverlay(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "Restore touchpad, feedback, screen, and backend preferences to their defaults.",
+                        text = "Restore touchpad, feedback, screen, minimize & restore, and backend preferences to their defaults.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -454,6 +479,123 @@ private fun FeedbackAndScreenCard(
             onCheckedChange = onKeepScreenOnChange,
             enabled = enabled,
         )
+    }
+}
+
+@Composable
+private fun RestoreSettingsCard(
+    selected: RestoreTrigger,
+    permissions: RestorePermissions,
+    notificationsBlocked: Boolean,
+    enabled: Boolean,
+    onSelect: (RestoreTrigger) -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+) {
+    val missingPermission = !selected.isPermissionGranted(permissions)
+    SettingsSectionCard(title = "Minimize & Restore") {
+        Text(
+            text = "How to bring Farra back after minimizing.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (trigger in RestoreTrigger.entries) {
+                RestoreTriggerOption(
+                    trigger = trigger,
+                    selected = trigger == selected,
+                    enabled = enabled,
+                    onClick = { onSelect(trigger) },
+                )
+            }
+        }
+        val hint = when {
+            missingPermission && selected == RestoreTrigger.NOTIFICATION ->
+                "Notification permission is off. Minimize falls back to None."
+            missingPermission -> "Overlay permission is off. Minimize falls back to None."
+            notificationsBlocked -> "Notifications are blocked for Farra."
+            else -> null
+        }
+        if (hint != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFFBBF24),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                )
+                Row {
+                    if (missingPermission) {
+                        TextButton(onClick = { onSelect(selected) }, enabled = enabled) {
+                            Text("Grant")
+                        }
+                    }
+                    if (notificationsBlocked || (selected == RestoreTrigger.NOTIFICATION && missingPermission)) {
+                        TextButton(onClick = onOpenNotificationSettings) {
+                            Text("Open Settings")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val RestoreTrigger.description: String
+    get() = when (this) {
+        RestoreTrigger.NONE -> "Use Recents or launcher icon"
+        RestoreTrigger.NOTIFICATION -> "Silent shade alert with Restore & Quit"
+        RestoreTrigger.FLOATING_PILL -> "Draggable button on bottom screen"
+    }
+
+@Composable
+private fun RestoreTriggerOption(
+    trigger: RestoreTrigger,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (selected) primary.copy(alpha = 0.16f) else Color.Transparent)
+            .border(
+                1.dp,
+                if (selected) primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                shape,
+            )
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = trigger.label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected) primary else MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = trigger.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
