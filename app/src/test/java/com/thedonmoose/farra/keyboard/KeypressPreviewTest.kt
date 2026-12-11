@@ -213,3 +213,44 @@ class KeypressPreviewTest {
         assertEquals(0f, clampedTop.top, 1e-3f)
     }
 }
+
+class KeypressPreviewLabelOverrideTest {
+    private val key = KeySpec(
+        id = "k1",
+        label = "1",
+        colSpan = 1,
+        style = KeyStyle.NUMBER,
+        behavior = KeyBehavior.HidKey(0x1E),
+        shiftedLabel = "!",
+    )
+
+    @org.junit.Test
+    fun overrideAppliesOnlyToVisibleKeyAndClearsOnRepressAndExpiry() {
+        val tracker = KeypressPreviewTracker(lingerMs = 65)
+        org.junit.Assert.assertFalse(tracker.overrideLabel("k1", "!"))
+
+        tracker.press(0, key)
+        org.junit.Assert.assertTrue(tracker.overrideLabel("k1", "!"))
+        org.junit.Assert.assertEquals("!", tracker.labelOverride("k1"))
+
+        tracker.release(0, nowMs = 100)
+        org.junit.Assert.assertEquals("!", tracker.labelOverride("k1"))
+
+        tracker.press(1, key)
+        org.junit.Assert.assertNull(tracker.labelOverride("k1"))
+
+        tracker.overrideLabel("k1", "!")
+        tracker.release(1, nowMs = 200)
+        tracker.expire(nowMs = 300)
+        org.junit.Assert.assertNull(tracker.labelOverride("k1"))
+    }
+
+    @org.junit.Test
+    fun clearDropsOverrides() {
+        val tracker = KeypressPreviewTracker()
+        tracker.press(0, key)
+        tracker.overrideLabel("k1", "!")
+        tracker.clear()
+        org.junit.Assert.assertNull(tracker.labelOverride("k1"))
+    }
+}
