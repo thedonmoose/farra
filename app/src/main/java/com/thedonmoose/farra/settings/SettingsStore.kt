@@ -5,6 +5,8 @@ import com.thedonmoose.farra.shizuku.BackendMode
 interface KeyValueEditor {
     fun putFloat(key: String, value: Float)
 
+    fun putInt(key: String, value: Int)
+
     fun putBoolean(key: String, value: Boolean)
 
     fun putString(key: String, value: String)
@@ -12,6 +14,8 @@ interface KeyValueEditor {
 
 interface KeyValueStore {
     fun getFloat(key: String, defaultValue: Float): Float
+
+    fun getInt(key: String, defaultValue: Int): Int
 
     fun getBoolean(key: String, defaultValue: Boolean): Boolean
 
@@ -35,6 +39,9 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
         val restoreTriggerName = store.getString(KEY_RESTORE_TRIGGER, null)
         val restoreTrigger = RestoreTrigger.entries.firstOrNull { it.name == restoreTriggerName }
             ?: defaults.restoreTrigger
+        val modifierBehaviorName = store.getString(KEY_MODIFIER_BEHAVIOR, null)
+        val modifierBehavior = ModifierBehavior.entries.firstOrNull { it.name == modifierBehaviorName }
+            ?: defaults.modifierBehavior
 
         return AppSettings(
             pointerSensitivity = store.getFloat(KEY_POINTER_SENSITIVITY, defaults.pointerSensitivity),
@@ -48,6 +55,9 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             keepScreenOn = store.getBoolean(KEY_KEEP_SCREEN_ON, defaults.keepScreenOn),
             backendMode = backendMode,
             restoreTrigger = restoreTrigger,
+            modifierBehavior = modifierBehavior,
+            longPressDragEnabled = store.getBoolean(KEY_LONG_PRESS_DRAG_ENABLED, defaults.longPressDragEnabled),
+            longPressDragTimeoutMs = store.getInt(KEY_LONG_PRESS_DRAG_TIMEOUT_MS, defaults.longPressDragTimeoutMs),
         ).sanitized()
     }
 
@@ -62,6 +72,9 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             putBoolean(KEY_KEEP_SCREEN_ON, sanitized.keepScreenOn)
             putString(KEY_BACKEND_MODE, sanitized.backendMode.name)
             putString(KEY_RESTORE_TRIGGER, sanitized.restoreTrigger.name)
+            putString(KEY_MODIFIER_BEHAVIOR, sanitized.modifierBehavior.name)
+            putBoolean(KEY_LONG_PRESS_DRAG_ENABLED, sanitized.longPressDragEnabled)
+            putInt(KEY_LONG_PRESS_DRAG_TIMEOUT_MS, sanitized.longPressDragTimeoutMs)
         }
     }
 
@@ -74,5 +87,8 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
         const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         const val KEY_BACKEND_MODE = "backend_mode"
         const val KEY_RESTORE_TRIGGER = "restore_trigger"
+        const val KEY_MODIFIER_BEHAVIOR = "modifier_behavior"
+        const val KEY_LONG_PRESS_DRAG_ENABLED = "long_press_drag_enabled"
+        const val KEY_LONG_PRESS_DRAG_TIMEOUT_MS = "long_press_drag_timeout_ms"
     }
 }

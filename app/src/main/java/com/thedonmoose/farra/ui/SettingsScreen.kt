@@ -31,6 +31,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -63,11 +64,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.settings.AppSettings
+import com.thedonmoose.farra.settings.ModifierBehavior
 import com.thedonmoose.farra.settings.RestorePermissions
 import com.thedonmoose.farra.settings.RestoreTrigger
 import com.thedonmoose.farra.settings.isPermissionGranted
 import com.thedonmoose.farra.shizuku.BackendMode
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val ScreenBackground = Color(0xFF101217)
 private val TopBarBackground = Color(0xFF161922)
@@ -87,6 +90,13 @@ fun SettingsScreen(
     onKeypressPreviewEnabledChange: (Boolean) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
     onBackendModeChange: (BackendMode) -> Unit,
+    onModifierBehaviorChange: (ModifierBehavior) -> Unit,
+    onLongPressDragEnabledChange: (Boolean) -> Unit,
+    onLongPressDragTimeoutChange: (Int) -> Unit,
+    sessionActionsEnabled: Boolean,
+    onOpenDebugPanel: () -> Unit,
+    onReleaseAllInputs: () -> Unit,
+    onDisconnect: () -> Unit,
     restorePermissions: RestorePermissions,
     notificationsBlocked: Boolean,
     onSelectRestoreTrigger: (RestoreTrigger) -> Unit,
@@ -98,6 +108,14 @@ fun SettingsScreen(
     var showResetDialog by remember { mutableStateOf(false) }
     var pointerSensitivityDraft by remember { mutableFloatStateOf(settings.pointerSensitivity) }
     var scrollSpeedDraft by remember { mutableFloatStateOf(settings.scrollSpeed) }
+    var longPressTimeoutDraft by remember { mutableFloatStateOf(settings.longPressDragTimeoutMs.toFloat()) }
+    val longPressTimeoutInteraction = remember { MutableInteractionSource() }
+    val longPressTimeoutDragged by longPressTimeoutInteraction.collectIsDraggedAsState()
+    val longPressTimeoutPressed by longPressTimeoutInteraction.collectIsPressedAsState()
+    val longPressTimeoutInteracting by rememberUpdatedState(longPressTimeoutDragged || longPressTimeoutPressed)
+    LaunchedEffect(settings.longPressDragTimeoutMs) {
+        if (!longPressTimeoutInteracting) longPressTimeoutDraft = settings.longPressDragTimeoutMs.toFloat()
+    }
     val pointerSensitivityInteraction = remember { MutableInteractionSource() }
     val scrollSpeedInteraction = remember { MutableInteractionSource() }
     val pointerSensitivityDragged by pointerSensitivityInteraction.collectIsDraggedAsState()
@@ -158,6 +176,74 @@ fun SettingsScreen(
                             .padding(outerPadding),
                         verticalArrangement = Arrangement.spacedBy(sectionSpacing),
                     ) {
+                        val touchpadCard: @Composable () -> Unit = {
+                            TouchpadSettingsCard(
+                                pointerSensitivity = pointerSensitivityDraft,
+                                scrollSpeed = scrollSpeedDraft,
+                                longPressTimeoutMs = longPressTimeoutDraft,
+                                pointerSensitivityInteractionSource = pointerSensitivityInteraction,
+                                scrollSpeedInteractionSource = scrollSpeedInteraction,
+                                longPressTimeoutInteractionSource = longPressTimeoutInteraction,
+                                naturalScroll = settings.naturalScroll,
+                                longPressDragEnabled = settings.longPressDragEnabled,
+                                enabled = loaded,
+                                onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
+                                onPointerSensitivityCommit = {
+                                    onPointerSensitivityChange(pointerSensitivityDraft)
+                                },
+                                onScrollSpeedDraftChange = { scrollSpeedDraft = it },
+                                onScrollSpeedCommit = {
+                                    onScrollSpeedChange(scrollSpeedDraft)
+                                },
+                                onLongPressTimeoutDraftChange = { longPressTimeoutDraft = it },
+                                onLongPressTimeoutCommit = {
+                                    onLongPressDragTimeoutChange(longPressTimeoutDraft.roundToInt())
+                                },
+                                onNaturalScrollChange = onNaturalScrollChange,
+                                onLongPressDragEnabledChange = onLongPressDragEnabledChange,
+                            )
+                        }
+                        val keyboardCard: @Composable () -> Unit = {
+                            KeyboardSettingsCard(
+                                selected = settings.modifierBehavior,
+                                enabled = loaded,
+                                onSelect = onModifierBehaviorChange,
+                            )
+                        }
+                        val feedbackCard: @Composable () -> Unit = {
+                            FeedbackAndScreenCard(
+                                settings = settings,
+                                enabled = loaded,
+                                onHapticsEnabledChange = onHapticsEnabledChange,
+                                onKeypressPreviewEnabledChange = onKeypressPreviewEnabledChange,
+                                onKeepScreenOnChange = onKeepScreenOnChange,
+                            )
+                        }
+                        val restoreCard: @Composable () -> Unit = {
+                            RestoreSettingsCard(
+                                selected = settings.restoreTrigger,
+                                permissions = restorePermissions,
+                                notificationsBlocked = notificationsBlocked,
+                                enabled = loaded,
+                                onSelect = onSelectRestoreTrigger,
+                                onOpenNotificationSettings = onOpenNotificationSettings,
+                            )
+                        }
+                        val connectionCard: @Composable () -> Unit = {
+                            ConnectionSettingsCard(
+                                selectedMode = settings.backendMode,
+                                enabled = loaded,
+                                onSelectMode = onBackendModeChange,
+                            )
+                        }
+                        val sessionCard: @Composable () -> Unit = {
+                            SessionActionsCard(
+                                enabled = sessionActionsEnabled,
+                                onOpenDebugPanel = onOpenDebugPanel,
+                                onReleaseAllInputs = onReleaseAllInputs,
+                                onDisconnect = onDisconnect,
+                            )
+                        }
                         if (useTwoColumns) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -168,88 +254,26 @@ fun SettingsScreen(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(sectionSpacing),
                                 ) {
-                                    TouchpadSettingsCard(
-                                        pointerSensitivity = pointerSensitivityDraft,
-                                        scrollSpeed = scrollSpeedDraft,
-                                        pointerSensitivityInteractionSource = pointerSensitivityInteraction,
-                                        scrollSpeedInteractionSource = scrollSpeedInteraction,
-                                        naturalScroll = settings.naturalScroll,
-                                        enabled = loaded,
-                                        onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
-                                        onPointerSensitivityCommit = {
-                                            onPointerSensitivityChange(pointerSensitivityDraft)
-                                        },
-                                        onScrollSpeedDraftChange = { scrollSpeedDraft = it },
-                                        onScrollSpeedCommit = {
-                                            onScrollSpeedChange(scrollSpeedDraft)
-                                        },
-                                        onNaturalScrollChange = onNaturalScrollChange,
-                                    )
-                                    ConnectionSettingsCard(
-                                        selectedMode = settings.backendMode,
-                                        enabled = loaded,
-                                        onSelectMode = onBackendModeChange,
-                                    )
+                                    touchpadCard()
+                                    keyboardCard()
+                                    connectionCard()
                                 }
                                 Column(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(sectionSpacing),
                                 ) {
-                                    FeedbackAndScreenCard(
-                                        settings = settings,
-                                        enabled = loaded,
-                                        onHapticsEnabledChange = onHapticsEnabledChange,
-                                        onKeypressPreviewEnabledChange = onKeypressPreviewEnabledChange,
-                                        onKeepScreenOnChange = onKeepScreenOnChange,
-                                    )
-                                    RestoreSettingsCard(
-                                        selected = settings.restoreTrigger,
-                                        permissions = restorePermissions,
-                                        notificationsBlocked = notificationsBlocked,
-                                        enabled = loaded,
-                                        onSelect = onSelectRestoreTrigger,
-                                        onOpenNotificationSettings = onOpenNotificationSettings,
-                                    )
+                                    feedbackCard()
+                                    restoreCard()
+                                    sessionCard()
                                 }
                             }
                         } else {
-                            TouchpadSettingsCard(
-                                pointerSensitivity = pointerSensitivityDraft,
-                                scrollSpeed = scrollSpeedDraft,
-                                pointerSensitivityInteractionSource = pointerSensitivityInteraction,
-                                scrollSpeedInteractionSource = scrollSpeedInteraction,
-                                naturalScroll = settings.naturalScroll,
-                                enabled = loaded,
-                                onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
-                                onPointerSensitivityCommit = {
-                                    onPointerSensitivityChange(pointerSensitivityDraft)
-                                },
-                                onScrollSpeedDraftChange = { scrollSpeedDraft = it },
-                                onScrollSpeedCommit = {
-                                    onScrollSpeedChange(scrollSpeedDraft)
-                                },
-                                onNaturalScrollChange = onNaturalScrollChange,
-                            )
-                            FeedbackAndScreenCard(
-                                settings = settings,
-                                enabled = loaded,
-                                onHapticsEnabledChange = onHapticsEnabledChange,
-                                onKeypressPreviewEnabledChange = onKeypressPreviewEnabledChange,
-                                onKeepScreenOnChange = onKeepScreenOnChange,
-                            )
-                            RestoreSettingsCard(
-                                selected = settings.restoreTrigger,
-                                permissions = restorePermissions,
-                                notificationsBlocked = notificationsBlocked,
-                                enabled = loaded,
-                                onSelect = onSelectRestoreTrigger,
-                                onOpenNotificationSettings = onOpenNotificationSettings,
-                            )
-                            ConnectionSettingsCard(
-                                selectedMode = settings.backendMode,
-                                enabled = loaded,
-                                onSelectMode = onBackendModeChange,
-                            )
+                            touchpadCard()
+                            keyboardCard()
+                            feedbackCard()
+                            restoreCard()
+                            connectionCard()
+                            sessionCard()
                         }
                     }
                 }
@@ -419,21 +443,28 @@ private fun SettingsTopBar(
 private fun TouchpadSettingsCard(
     pointerSensitivity: Float,
     scrollSpeed: Float,
+    longPressTimeoutMs: Float,
     pointerSensitivityInteractionSource: MutableInteractionSource,
     scrollSpeedInteractionSource: MutableInteractionSource,
+    longPressTimeoutInteractionSource: MutableInteractionSource,
     naturalScroll: Boolean,
+    longPressDragEnabled: Boolean,
     enabled: Boolean,
     onPointerSensitivityDraftChange: (Float) -> Unit,
     onPointerSensitivityCommit: () -> Unit,
     onScrollSpeedDraftChange: (Float) -> Unit,
     onScrollSpeedCommit: () -> Unit,
+    onLongPressTimeoutDraftChange: (Float) -> Unit,
+    onLongPressTimeoutCommit: () -> Unit,
     onNaturalScrollChange: (Boolean) -> Unit,
+    onLongPressDragEnabledChange: (Boolean) -> Unit,
 ) {
     SettingsSectionCard(title = "Touchpad") {
         SettingsSliderRow(
             label = "Pointer Sensitivity",
             value = pointerSensitivity,
             valueRange = AppSettings.MIN_POINTER_SENSITIVITY..AppSettings.MAX_POINTER_SENSITIVITY,
+            valueLabel = String.format(Locale.US, "%.2f×", pointerSensitivity),
             onValueChange = onPointerSensitivityDraftChange,
             onValueChangeFinished = onPointerSensitivityCommit,
             interactionSource = pointerSensitivityInteractionSource,
@@ -443,6 +474,7 @@ private fun TouchpadSettingsCard(
             label = "Scroll Speed",
             value = scrollSpeed,
             valueRange = AppSettings.MIN_SCROLL_SPEED..AppSettings.MAX_SCROLL_SPEED,
+            valueLabel = String.format(Locale.US, "%.2f×", scrollSpeed),
             onValueChange = onScrollSpeedDraftChange,
             onValueChangeFinished = onScrollSpeedCommit,
             interactionSource = scrollSpeedInteractionSource,
@@ -456,6 +488,99 @@ private fun TouchpadSettingsCard(
             onCheckedChange = onNaturalScrollChange,
             enabled = enabled,
         )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        SettingsSwitchRow(
+            title = "Long-Press to Drag",
+            subtitle = "Hold one finger, then move to drag with the left button",
+            checked = longPressDragEnabled,
+            onCheckedChange = onLongPressDragEnabledChange,
+            enabled = enabled,
+        )
+        SettingsSliderRow(
+            label = "Long-Press Delay",
+            value = longPressTimeoutMs,
+            valueRange = AppSettings.MIN_LONG_PRESS_DRAG_TIMEOUT_MS.toFloat()..
+                AppSettings.MAX_LONG_PRESS_DRAG_TIMEOUT_MS.toFloat(),
+            valueLabel = "${longPressTimeoutMs.roundToInt()} ms",
+            steps = (AppSettings.MAX_LONG_PRESS_DRAG_TIMEOUT_MS - AppSettings.MIN_LONG_PRESS_DRAG_TIMEOUT_MS) /
+                AppSettings.LONG_PRESS_DRAG_TIMEOUT_STEP_MS - 1,
+            onValueChange = onLongPressTimeoutDraftChange,
+            onValueChangeFinished = onLongPressTimeoutCommit,
+            interactionSource = longPressTimeoutInteractionSource,
+            enabled = enabled && longPressDragEnabled,
+        )
+    }
+}
+
+@Composable
+private fun KeyboardSettingsCard(
+    selected: ModifierBehavior,
+    enabled: Boolean,
+    onSelect: (ModifierBehavior) -> Unit,
+) {
+    SettingsSectionCard(title = "Keyboard Modifiers") {
+        for (behavior in ModifierBehavior.entries) {
+            SettingsChoiceOption(
+                title = behavior.label,
+                description = behavior.description,
+                selected = behavior == selected,
+                enabled = enabled,
+                onClick = { onSelect(behavior) },
+            )
+        }
+    }
+}
+
+private val ModifierBehavior.label: String
+    get() = when (this) {
+        ModifierBehavior.HOLD -> "Hold"
+        ModifierBehavior.STICKY -> "Sticky"
+    }
+
+private val ModifierBehavior.description: String
+    get() = when (this) {
+        ModifierBehavior.HOLD -> "Modifiers apply only while held"
+        ModifierBehavior.STICKY -> "Tap to latch for the next key, or hold for a chord"
+    }
+
+@Composable
+private fun SessionActionsCard(
+    enabled: Boolean,
+    onOpenDebugPanel: () -> Unit,
+    onReleaseAllInputs: () -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    SettingsSectionCard(title = "Session") {
+        Text(
+            text = if (enabled) {
+                "Tools for the active connection."
+            } else {
+                "Available while connected."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(
+            onClick = onOpenDebugPanel,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Debug Panel")
+        }
+        OutlinedButton(
+            onClick = onReleaseAllInputs,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Release All Inputs")
+        }
+        OutlinedButton(
+            onClick = onDisconnect,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Disconnect")
+        }
     }
 }
 
@@ -512,8 +637,9 @@ private fun RestoreSettingsCard(
         )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (trigger in RestoreTrigger.entries) {
-                RestoreTriggerOption(
-                    trigger = trigger,
+                SettingsChoiceOption(
+                    title = trigger.label,
+                    description = trigger.description,
                     selected = trigger == selected,
                     enabled = enabled,
                     onClick = { onSelect(trigger) },
@@ -566,8 +692,9 @@ private val RestoreTrigger.description: String
     }
 
 @Composable
-private fun RestoreTriggerOption(
-    trigger: RestoreTrigger,
+private fun SettingsChoiceOption(
+    title: String,
+    description: String,
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -597,13 +724,13 @@ private fun RestoreTriggerOption(
         RadioButton(selected = selected, onClick = null, enabled = enabled)
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = trigger.label,
+                text = title,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = if (selected) primary else MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = trigger.description,
+                text = description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -665,10 +792,12 @@ private fun SettingsSliderRow(
     label: String,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
+    valueLabel: String,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
     interactionSource: MutableInteractionSource,
     enabled: Boolean,
+    steps: Int = 0,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
@@ -682,7 +811,7 @@ private fun SettingsSliderRow(
                 fontWeight = FontWeight.Medium,
             )
             Text(
-                text = String.format(Locale.US, "%.2f×", value),
+                text = valueLabel,
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold,
@@ -694,6 +823,7 @@ private fun SettingsSliderRow(
             onValueChange = onValueChange,
             onValueChangeFinished = onValueChangeFinished,
             valueRange = valueRange,
+            steps = steps,
             enabled = enabled,
             interactionSource = interactionSource,
             modifier = Modifier.fillMaxWidth(),

@@ -11,6 +11,9 @@ class SharedPreferencesKeyValueStore(
     override fun getFloat(key: String, defaultValue: Float): Float =
         prefs.getFloat(key, defaultValue)
 
+    override fun getInt(key: String, defaultValue: Int): Int =
+        prefs.getInt(key, defaultValue)
+
     override fun getBoolean(key: String, defaultValue: Boolean): Boolean =
         prefs.getBoolean(key, defaultValue)
 
@@ -22,6 +25,10 @@ class SharedPreferencesKeyValueStore(
             val editor = object : KeyValueEditor {
                 override fun putFloat(key: String, value: Float) {
                     this@apply.putFloat(key, value)
+                }
+
+                override fun putInt(key: String, value: Int) {
+                    this@apply.putInt(key, value)
                 }
 
                 override fun putBoolean(key: String, value: Boolean) {
