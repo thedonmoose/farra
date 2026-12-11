@@ -72,7 +72,7 @@ class KeyboardEngine(
             is KeyBehavior.HidKey -> {
                 val press = modifierPresses.remove(pointerId)
                 val consumed = consumedLatched.remove(pointerId)
-                if (press != null && !press.chorded && !press.unlatchOnRelease) {
+                if (stickyModifiers && press != null && !press.chorded && !press.unlatchOnRelease) {
                     if (!latchedUsages.add(behavior.usageCode)) {
                         releaseUsage(behavior.usageCode)
                     }

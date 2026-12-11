@@ -484,4 +484,16 @@ class KeyboardEngineTest {
         assertEquals(ctrlDowns, ctrlUps)
         assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
     }
+
+    @Test
+    fun disablingStickyWhileModifierHeldDoesNotLatchOnRelease() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.stickyModifiers = false
+        stickyEngine.onPointerUp(1)
+
+        assertEquals(KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL), stickyActions.last())
+        assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
+    }
 }
