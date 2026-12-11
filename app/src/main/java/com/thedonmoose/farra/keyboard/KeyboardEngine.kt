@@ -60,6 +60,9 @@ class KeyboardEngine(
                 acquireUsage(behavior.usageCode)
             }
             is KeyBehavior.SwitchLayer -> {
+                if (stickyModifiers) {
+                    modifierPresses.values.forEach { it.chorded = true }
+                }
                 activeLayer = behavior.targetLayer
             }
             KeyBehavior.Spacer -> Unit
@@ -81,8 +84,9 @@ class KeyboardEngine(
                     }
                 } else {
                     releaseUsage(behavior.usageCode)
-                    if (press?.unlatchEpoch != null) {
-                        releaseLatched(mapOf(behavior.usageCode to press.unlatchEpoch))
+                    val epoch = press?.unlatchEpoch
+                    if (epoch != null && consumedLatched.values.none { it[behavior.usageCode] == epoch }) {
+                        releaseLatched(mapOf(behavior.usageCode to epoch))
                     }
                 }
                 if (behavior.requiresShift) {

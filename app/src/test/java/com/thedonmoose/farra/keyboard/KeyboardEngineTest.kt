@@ -505,8 +505,8 @@ class KeyboardEngineTest {
         stickyEngine.onPointerDown(1, ctrl)
         stickyEngine.onPointerUp(1)
         stickyEngine.onPointerDown(2, keyC)
-        stickyEngine.onPointerDown(3, ctrl)
-        stickyEngine.onPointerUp(3)
+        stickyEngine.stickyModifiers = false
+        stickyEngine.stickyModifiers = true
         stickyEngine.onPointerDown(3, ctrl)
         stickyEngine.onPointerUp(3)
         stickyEngine.onPointerUp(2)
@@ -529,5 +529,42 @@ class KeyboardEngineTest {
         stickyEngine.onPointerUp(2)
 
         assertEquals(setOf(HidDescriptors.KEY_LEFT_CTRL), stickyEngine.snapshot.latchedUsages)
+    }
+
+    @Test
+    fun stickyLayerSwitchWhileModifierHeldChordsAndDoesNotLatch() {
+        val shift = key(KeyboardLayer.PRIMARY, "primary_shift")
+        val switchKey = KeyboardLayouts.THUMB_FIRST_HYBRID.layers
+            .getValue(KeyboardLayer.PRIMARY)
+            .flatMap { it.keys }
+            .first { it.behavior is KeyBehavior.SwitchLayer }
+
+        stickyEngine.onPointerDown(1, shift)
+        stickyEngine.onPointerDown(2, switchKey)
+        stickyEngine.onPointerUp(2)
+        stickyEngine.onPointerUp(1)
+
+        assertEquals(KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_SHIFT), stickyActions.last())
+        assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
+    }
+
+    @Test
+    fun stickyReleasingUnlatchPressBeforeChordedKeyKeepsModifierDown() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+        val keyC = key(KeyboardLayer.PRIMARY, "primary_c")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(1)
+        stickyEngine.onPointerDown(2, ctrl)
+        stickyEngine.onPointerDown(3, keyC)
+        stickyEngine.onPointerUp(2)
+        assertTrue(stickyActions.none { it == KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL) })
+
+        stickyEngine.onPointerUp(3)
+        assertEquals(
+            listOf(KeyboardAction.KeyUp(HidDescriptors.KEY_C), KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL)),
+            stickyActions.takeLast(2),
+        )
+        assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
     }
 }
