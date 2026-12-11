@@ -59,7 +59,7 @@ class UhidManagerTest {
         val manager = UhidManager {
             val idx = transports.size
             FakeUhidTransport(
-                pendingReads = ArrayDeque(
+                pendingReads = java.util.concurrent.ConcurrentLinkedDeque(
                     listOf(
                         byteArrayOf(UhidProtocol.UHID_START.toByte(), 0, 0, 0),
                         byteArrayOf(UhidProtocol.UHID_OUTPUT.toByte(), 0, 0, 0),
@@ -250,9 +250,37 @@ class UhidManagerTest {
         return packet.copyOfRange(6, 6 + size)
     }
 
+    @Test
+    fun uhidOutputReportOnKeyboardReachesCapsListener() {
+        val transports = mutableListOf<FakeUhidTransport>()
+        val manager = UhidManager { FakeUhidTransport().also(transports::add) }
+        val seen = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        manager.setCapsLockListener { seen.add(it) }
+        assertNull(manager.ensureDevices())
+
+        transports[1].pendingReads.add(outputEvent(0x02))
+        assertEquals(true, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+        transports[1].pendingReads.add(outputEvent(0x00))
+        assertEquals(false, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+
+        manager.destroyDevices()
+        assertEquals(false, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
+    private fun outputEvent(led: Int): ByteArray {
+        val bytes = ByteArray(UhidProtocol.UHID_EVENT_SIZE)
+        java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
+            putInt(0, UhidProtocol.UHID_OUTPUT)
+            putShort(4 + UhidProtocol.UHID_DATA_MAX, 1)
+        }
+        bytes[4] = led.toByte()
+        bytes[4 + UhidProtocol.UHID_DATA_MAX + 2] = 1
+        return bytes
+    }
+
     private class FakeUhidTransport(
         private val failOnWrite: IOException? = null,
-        val pendingReads: ArrayDeque<ByteArray> = ArrayDeque(),
+        val pendingReads: java.util.concurrent.ConcurrentLinkedDeque<ByteArray> = java.util.concurrent.ConcurrentLinkedDeque(),
     ) : UhidTransport {
         val writes = mutableListOf<ByteArray>()
         var closed = false
@@ -268,7 +296,7 @@ class UhidManagerTest {
         }
 
         override fun readNonBlocking(buffer: ByteArray): Int {
-            val next = pendingReads.removeFirstOrNull() ?: return 0
+            val next = pendingReads.pollFirst() ?: return 0
             next.copyInto(buffer)
             return next.size
         }

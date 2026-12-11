@@ -14,6 +14,7 @@ Farra abstracts virtual mouse and keyboard creation behind `HidBackend` (`uhid/H
 | Key & Button Encoding | `HidToLinuxKeyMap` maps HID Usage Page `0x07` (`0x04..0xE7`) to Linux `evdev` keycodes and buttons to `BTN_LEFT`..`BTN_EXTRA` (`0x110..0x114`) | Native USB HID report descriptors (`HidDescriptors`) sent via `UHID_CREATE2` / `UHID_INPUT2` |
 | Device Identity | `BUS_VIRTUAL` (`0x06`), vendor `0x18D1`, mouse `0x4E11` (`"Farra Virtual Mouse"`), keyboard `0x4E12` (`"Farra Virtual Keyboard"`), version `1` | Same `BUS_VIRTUAL`, vendor `0x18D1`, product IDs `0x4E11` / `0x4E12`, `phys` `"farra/uhid/{mouse,keyboard}"`, `uniq` `"farra-virtual-{mouse,keyboard}-0"` |
 | Batching & Drain | `nativeEmitKeyEvents` writes `EV_KEY` chunks up to `BATCH_STACK_CAP = 64` followed by `EV_SYN`/`SYN_REPORT` | `UhidDevice` drains up to `32` (`MAX_DRAIN_ITERATIONS`) `4376`-byte (`UHID_EVENT_SIZE`) kernel events on `create` and before `sendInput` |
+| Caps-lock readback | `UI_SET_EVBIT EV_LED` + `UI_SET_LEDBIT` (`LED_NUML`/`LED_CAPSL`/`LED_SCROLLL`); keyboard fd opened `O_RDWR`; `farra-uinput-led` thread polls (`100` ms) via `nativeReadEvents` and decodes `EV_LED`/`LED_CAPSL` | `UHID_OUTPUT` (output report, `rtype = 1`) parsed in `UhidDevice.drainEvents`; `farra-uhid-led` thread polls the fd; `data[0]` bit `1` = Caps Lock; forwarded to the app via `ICapsLockListener` |
 | Teardown | `releaseAll()` releases tracked buttons/keys; `UI_DEV_DESTROY` + `close(fd)`; kernel also cleans up fds on app exit | `releaseAll()` sends zero reports; `UHID_DESTROY` (`4` bytes) + `Os.close(fd)` on `destroyDevices()` / `FarraUserService` shutdown |
 
 ## Selection Modes (`BackendMode`)
@@ -48,7 +49,7 @@ Defined in `uhid/HidDescriptors.kt` and maintained by `MouseReportState` / `Keyb
 | `1` | Reserved | `0x00` | 8-bit constant padding |
 | `2..7` | Key Slots (`ROLLOVER_SLOTS = 6`) | `6 × uint8` (`0x00..0xE7`) | USB HID Usage Page `0x07`; `KeyboardReportState` stores active codes in `0x04..0xDF`, deduplicates repeats, and compacts on release |
 
-The keyboard descriptor also declares a 5-bit LED output report (`0x01..0x05` + `3` constant bits). `AsciiHidMapper` (`uhid/AsciiHidMapper.kt`) maps printable ASCII characters, `\n`, `\t`, and `\b` to `(usageCode, shift)` pairs for debug text injection.
+The keyboard descriptor also declares a 5-bit LED output report (`0x01..0x05` + `3` constant bits); bit `1` is Caps Lock and is surfaced as `HidBackendController.capsLockOn` / `MainViewModel.capsLockOn` (`StateFlow<Boolean>`, reset to `false` on detach/teardown). `AsciiHidMapper` (`uhid/AsciiHidMapper.kt`) maps printable ASCII characters, `\n`, `\t`, and `\b` to `(usageCode, shift)` pairs for debug text injection.
 
 ## Licensing & Dependencies
 

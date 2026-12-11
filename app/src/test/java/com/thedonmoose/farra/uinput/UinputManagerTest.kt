@@ -210,6 +210,25 @@ class UinputManagerTest {
         val events: List<Pair<Int, Int>>,
     )
 
+    @Test
+    fun ledEventsFromKeyboardFdReachCapsListenerAndResetOnDestroy() {
+        val transport = FakeUinputTransport()
+        val manager = UinputManager(transport)
+        val seen = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        manager.setCapsLockListener { seen.add(it) }
+        assertNull(manager.ensureDevices())
+
+        transport.ledEvents.add(intArrayOf(0x11, 1, 1))
+        assertEquals(true, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+        transport.ledEvents.add(intArrayOf(0x11, 1, 0))
+        assertEquals(false, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+        transport.ledEvents.add(intArrayOf(0x11, 1, 1))
+        assertEquals(true, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+
+        manager.destroyDevices()
+        assertEquals(false, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
     private class FakeUinputTransport(
         private val failOnCreateMouse: Throwable? = null,
         private val failOnCreateKeyboard: Throwable? = null,
@@ -222,7 +241,14 @@ class UinputManagerTest {
         val scrolls = mutableListOf<Pair<Int, Int>>()
         val keyBatches = mutableListOf<EventBatch>()
         var nextWriteError: IOException? = null
+        val ledEvents = java.util.concurrent.LinkedBlockingQueue<IntArray>()
         private var nextFd = 10
+
+        override fun readEvents(fd: Int, timeoutMs: Int, out: IntArray): Int {
+            val next = ledEvents.poll(timeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS) ?: return 0
+            next.copyInto(out)
+            return next.size / 3
+        }
 
         override fun createMouse(): Int {
             createMouseCalls++

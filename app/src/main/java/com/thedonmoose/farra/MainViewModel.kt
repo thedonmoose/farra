@@ -32,6 +32,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var released = false
 
     val state: StateFlow<BackendUiState> = backendController.state
+
+    val capsLockOn: StateFlow<Boolean> = backendController.capsLockOn
+
     val settings: StateFlow<AppSettings> = settingsRepository.settings
     val settingsLoaded: StateFlow<Boolean> = settingsRepository.loaded
 

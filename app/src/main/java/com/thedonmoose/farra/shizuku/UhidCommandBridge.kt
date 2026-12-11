@@ -3,9 +3,12 @@ package com.thedonmoose.farra.shizuku
 import android.os.DeadObjectException
 import android.os.RemoteException
 import com.thedonmoose.farra.uhid.AsciiHidMapper
+import com.thedonmoose.farra.uhid.CapsLockListener
 import com.thedonmoose.farra.uhid.HidBackend
 import com.thedonmoose.farra.uhid.HidDescriptors
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -28,6 +31,9 @@ internal class UhidCommandBridge(
     private val sleeper: (Long) -> Unit = Thread::sleep,
     private val stateLock: Any = Any(),
 ) {
+    private val mutableCapsLockOn = MutableStateFlow(false)
+    val capsLockOn: StateFlow<Boolean> = mutableCapsLockOn.asStateFlow()
+
     private val activeBackend = AtomicReference<HidBackend?>(null)
     private val backendActiveCheck = AtomicReference<() -> Boolean>({ true })
     private val cancelGeneration = AtomicLong(0)
@@ -66,6 +72,8 @@ internal class UhidCommandBridge(
             activeBackend.set(backend)
             backendActiveCheck.set(isBackendActive)
             cancelGeneration.incrementAndGet()
+            mutableCapsLockOn.value = false
+            backend.setCapsLockListener(capsListenerFor(backend))
             mutableState.update { current ->
                 current.copy(
                     fallbackDiagnostic = null,
@@ -120,6 +128,8 @@ internal class UhidCommandBridge(
             }
 
             if (!isCurrentBackend(backend, isBackendActive)) return@submit
+
+            runCatching { backend.setCapsLockListener(capsListenerFor(backend)) }
 
             val uhidState = try {
                 val error = backend.ensureDevices()
@@ -177,6 +187,7 @@ internal class UhidCommandBridge(
             clearPendingMotion()
             clearButtonHoldsLocked()
             backendActiveCheck.set { false }
+            mutableCapsLockOn.value = false
             activeBackend.getAndSet(null)
         }
         submit {
@@ -196,6 +207,7 @@ internal class UhidCommandBridge(
                 clearPendingMotion()
                 clearButtonHoldsLocked()
                 backendActiveCheck.set { false }
+                mutableCapsLockOn.value = false
                 activeBackend.getAndSet(null)
             }
         }
@@ -721,8 +733,17 @@ internal class UhidCommandBridge(
         }
     }
 
+    private fun capsListenerFor(backend: HidBackend): CapsLockListener = { on ->
+        synchronized(stateLock) {
+            if (!isReleased.get() && activeBackend.get() === backend) {
+                mutableCapsLockOn.value = on
+            }
+        }
+    }
+
     private fun cleanupBackend(backend: HidBackend?) {
         if (backend == null) return
+        runCatching { backend.setCapsLockListener(null) }
         runCatching { backend.releaseAll() }
         runCatching { backend.destroyDevices() }
     }
@@ -739,6 +760,7 @@ internal class UhidCommandBridge(
                 clearButtonHoldsLocked()
                 activeBackend.set(null)
                 backendActiveCheck.set { false }
+                mutableCapsLockOn.value = false
                 true
             } else {
                 false
