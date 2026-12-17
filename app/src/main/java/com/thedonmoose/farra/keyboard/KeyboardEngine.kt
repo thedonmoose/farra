@@ -109,9 +109,7 @@ class KeyboardEngine(
     fun onPointerUp(pointerId: Int) {
         fireDueLongPresses()
         val key = activePointers[pointerId] ?: return
-        if (pointerId !in capsLockPointers &&
-            (key.behavior as? KeyBehavior.HidKey)?.usageCode?.let(::isModifierUsage) == true
-        ) {
+        if (pointerId !in capsLockPointers && key.holdsModifier) {
             commitPendingTaps()
         }
         activePointers.remove(pointerId)
@@ -289,6 +287,11 @@ class KeyboardEngine(
             usageRefCounts[usageCode] = current - 1
         }
     }
+
+    private val KeySpec.holdsModifier: Boolean
+        get() = (behavior as? KeyBehavior.HidKey)?.let {
+            it.requiresShift || isModifierUsage(it.usageCode)
+        } == true
 
     private fun isModifierUsage(usageCode: Int): Boolean =
         usageCode in HidDescriptors.KEY_MODIFIER_MIN..HidDescriptors.KEY_MODIFIER_MAX
