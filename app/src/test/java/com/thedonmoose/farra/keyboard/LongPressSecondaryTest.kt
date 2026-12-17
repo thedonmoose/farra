@@ -285,6 +285,17 @@ class LongPressSecondaryTest {
     }
 
     @Test
+    fun pendingKeyBetweenShiftTapsCancelsDoubleTap() {
+        engine.onPointerDown(0, shiftKey)
+        engine.onPointerUp(0)
+        engine.onPointerDown(1, one)
+        engine.onPointerUp(1)
+        engine.onPointerDown(0, shiftKey)
+        engine.onPointerUp(0)
+        assertFalse(KeyboardAction.KeyDown(HidDescriptors.KEY_CAPS_LOCK) in actions)
+    }
+
+    @Test
     fun resetAfterLongPressFiredEmitsNothingMore() {
         engine.onPointerDown(0, one)
         nowMs += LONG_PRESS_SECONDARY_TIMEOUT_MS
