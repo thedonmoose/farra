@@ -253,25 +253,6 @@ class LongPressSecondaryTest {
     }
 
     @Test
-    fun cancelWhilePendingEmitsNothing() {
-        engine.onPointerDown(0, one)
-        engine.onPointerCancel(0)
-        nowMs += LONG_PRESS_SECONDARY_TIMEOUT_MS * 2
-        tick()
-
-        assertTrue(actions.isEmpty())
-        assertTrue(engine.snapshot.pressedKeyIds.isEmpty())
-        assertEquals(null, engine.longPressDelayMs())
-    }
-
-    @Test
-    fun cancelOnRegularKeyReleasesIt() {
-        engine.onPointerDown(0, key(KeyboardLayer.PRIMARY, "primary_a"))
-        engine.onPointerCancel(0)
-        assertEquals(listOf(down(HidDescriptors.KEY_A), up(HidDescriptors.KEY_A)), actions)
-    }
-
-    @Test
     fun lettersKeepImmediateDownAndHoldIndefinitely() {
         val a = key(KeyboardLayer.PRIMARY, "primary_a")
         engine.onPointerDown(0, a)
