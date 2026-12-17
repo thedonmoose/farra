@@ -224,6 +224,7 @@ fun PhysicalKeyboardView(
         longPressJobHolder.job = scope.launch {
             delay(delayMs)
             engine.fireDueLongPresses()
+            snapshot = engine.snapshot
             scheduleLongPress()
         }
     }
