@@ -57,7 +57,14 @@ internal class AndroidUhidTransport(
         }
         while (true) {
             try {
-                return Os.poll(arrayOf(pollFd), timeoutMs) > 0
+                if (Os.poll(arrayOf(pollFd), timeoutMs) <= 0) return false
+                val revents = pollFd.revents.toInt()
+                if ((revents and OsConstants.POLLIN) == 0 &&
+                    (revents and (OsConstants.POLLERR or OsConstants.POLLHUP or OsConstants.POLLNVAL)) != 0
+                ) {
+                    throw IOException("Polling $path failed: revents=$revents")
+                }
+                return true
             } catch (e: ErrnoException) {
                 if (e.errno == OsConstants.EINTR) continue
                 throw IOException("Failed polling $path: ${e.message}", e)
