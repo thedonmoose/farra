@@ -51,13 +51,13 @@ class LongPressStickyTest {
     }
 
     @Test
-    fun longPressWithLatchedShiftTypesUnshiftedBaseThenReleasesLatchOnLift() {
+    fun longPressWithLatchedShiftTypesUnshiftedBaseAndConsumesLatch() {
         tap(shiftKey)
         engine.onPointerDown(1, one)
         nowMs += LONG_PRESS_SECONDARY_TIMEOUT_MS
         engine.fireDueLongPresses()
         assertEquals(listOf("primary_1" to "1"), secondaries)
-        assertEquals(setOf(HidDescriptors.KEY_LEFT_SHIFT), engine.snapshot.latchedUsages)
+        assertTrue(engine.snapshot.latchedUsages.isEmpty())
 
         engine.onPointerUp(1)
         assertEquals(
@@ -92,6 +92,27 @@ class LongPressStickyTest {
             actions,
         )
         assertEquals(listOf("primary_1" to "!"), secondaries)
+    }
+
+    @Test
+    fun committedPendingTapConsumesLatchBeforeNextKey() {
+        tap(shiftKey)
+        engine.onPointerDown(1, one)
+        engine.onPointerDown(2, key("primary_a"))
+        assertTrue(engine.snapshot.latchedUsages.isEmpty())
+        engine.onPointerUp(2)
+        engine.onPointerUp(1)
+        assertEquals(
+            listOf(
+                down(HidDescriptors.KEY_LEFT_SHIFT),
+                down(HidDescriptors.KEY_1),
+                up(HidDescriptors.KEY_1),
+                up(HidDescriptors.KEY_LEFT_SHIFT),
+                down(HidDescriptors.KEY_A),
+                up(HidDescriptors.KEY_A),
+            ),
+            actions,
+        )
     }
 
     @Test
