@@ -272,6 +272,19 @@ class LongPressSecondaryTest {
     }
 
     @Test
+    fun liftingRequiresShiftKeyBeforePendingKeyCommitsItUnderShift() {
+        val at = key(KeyboardLayer.SYMBOLS, "sym_at")
+        val slash = key(KeyboardLayer.SYMBOLS, "sym_slash")
+        val slashUsage = (slash.behavior as KeyBehavior.HidKey).usageCode
+        engine.onPointerDown(0, at)
+        engine.onPointerDown(1, slash)
+        engine.onPointerUp(0)
+        engine.onPointerUp(1)
+        val shiftUpIndex = actions.indexOf(up(shift))
+        assertTrue(actions.indexOf(up(slashUsage)) in 0 until shiftUpIndex)
+    }
+
+    @Test
     fun resetAfterLongPressFiredEmitsNothingMore() {
         engine.onPointerDown(0, one)
         nowMs += LONG_PRESS_SECONDARY_TIMEOUT_MS
