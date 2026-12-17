@@ -73,7 +73,7 @@ internal class UhidCommandBridge(
             backendActiveCheck.set(isBackendActive)
             cancelGeneration.incrementAndGet()
             mutableCapsLockOn.value = false
-            backend.setCapsLockListener(capsListenerFor(backend))
+            runCatching { backend.setCapsLockListener(capsListenerFor(backend)) }
             mutableState.update { current ->
                 current.copy(
                     fallbackDiagnostic = null,
