@@ -16,4 +16,6 @@ interface HidBackend {
     fun key(usageCode: Int, down: Boolean)
 
     fun releaseAll()
+
+    fun setCapsLockListener(listener: CapsLockListener?) {}
 }

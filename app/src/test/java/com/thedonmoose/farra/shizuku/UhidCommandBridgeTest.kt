@@ -3,7 +3,10 @@ package com.thedonmoose.farra.shizuku
 import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.RemoteException
+import com.thedonmoose.farra.ICapsLockListener
 import com.thedonmoose.farra.IFarraService
+import com.thedonmoose.farra.uhid.CapsLockListener
+import com.thedonmoose.farra.uhid.HidBackend
 import com.thedonmoose.farra.uhid.HidDescriptors
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -1118,6 +1121,57 @@ class UhidCommandBridgeTest {
         )
     }
 
+    @Test
+    fun capsLockFollowsActiveBackendAndResetsOnDetach() {
+        val state = MutableStateFlow(BackendUiState())
+        val bridge = UhidCommandBridge(state, sleeper = {})
+        val backend = CapsBackend()
+        bridge.attachReady(backend, ActiveBackend.DIRECT_UINPUT, BackendIdentity(1, 2))
+        assertFalse(bridge.capsLockOn.value)
+
+        backend.listener!!(true)
+        assertTrue(bridge.capsLockOn.value)
+        backend.listener!!(false)
+        assertFalse(bridge.capsLockOn.value)
+
+        val stale = backend.listener!!
+        backend.listener!!(true)
+        bridge.detach()
+        drain(bridge)
+        assertFalse(bridge.capsLockOn.value)
+        assertNull(backend.listener)
+        stale(true)
+        assertFalse(bridge.capsLockOn.value)
+        bridge.release()
+    }
+
+    @Test
+    fun attachReadyStillConnectsWhenCapsListenerRegistrationFails() {
+        val state = MutableStateFlow(BackendUiState())
+        val bridge = UhidCommandBridge(state, sleeper = {})
+        val backend = CapsBackend(failOnSet = DeadObjectException())
+        bridge.attachReady(backend, ActiveBackend.DIRECT_UINPUT, BackendIdentity(1, 2))
+        assertTrue(state.value.connection is ConnectionState.Connected)
+        assertFalse(bridge.capsLockOn.value)
+        bridge.release()
+    }
+
+    private class CapsBackend(private val failOnSet: Exception? = null) : HidBackend {
+        var listener: CapsLockListener? = null
+        override fun ensureDevices(): String? = null
+        override fun destroyDevices() = Unit
+        override fun isReady(): Boolean = true
+        override fun move(dx: Int, dy: Int) = Unit
+        override fun button(buttonMask: Int, down: Boolean) = Unit
+        override fun scroll(vertical: Int, horizontal: Int) = Unit
+        override fun key(usageCode: Int, down: Boolean) = Unit
+        override fun releaseAll() = Unit
+        override fun setCapsLockListener(listener: CapsLockListener?) {
+            if (listener != null) failOnSet?.let { throw it }
+            this.listener = listener
+        }
+    }
+
     private fun drain(bridge: UhidCommandBridge) {
         val latch = CountDownLatch(1)
         bridge.submit { latch.countDown() }
@@ -1143,6 +1197,8 @@ class UhidCommandBridgeTest {
         override fun destroy() = Unit
 
         override fun exit() = Unit
+
+        override fun setCapsLockListener(listener: ICapsLockListener?) = Unit
 
         override fun getUid(): Int {
             record("getUid")
