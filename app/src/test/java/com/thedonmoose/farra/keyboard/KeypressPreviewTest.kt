@@ -106,6 +106,21 @@ class KeypressPreviewTest {
     }
 
     @Test
+    fun lingeringPreviewKeepsLabelCapturedAtPress() {
+        val tracker = KeypressPreviewTracker()
+        tracker.press(0, key("a"), label = "A")
+        tracker.release(0, nowMs = 1000L)
+        assertEquals("A", tracker.labelFor("a"))
+
+        tracker.press(1, key("a"), label = "a")
+        assertEquals("a", tracker.labelFor("a"))
+
+        tracker.release(1, nowMs = 2000L)
+        tracker.expire(2065L)
+        assertNull(tracker.labelFor("a"))
+    }
+
+    @Test
     fun repressDuringLingerCancelsPendingDismissal() {
         val tracker = KeypressPreviewTracker()
         tracker.press(0, key("a"))
@@ -225,24 +240,24 @@ class KeypressPreviewLabelOverrideTest {
     )
 
     @org.junit.Test
-    fun overrideAppliesOnlyToVisibleKeyAndClearsOnRepressAndExpiry() {
+    fun overrideAppliesOnlyToVisibleKeyAndResetsOnRepressAndExpiry() {
         val tracker = KeypressPreviewTracker(lingerMs = 65)
         org.junit.Assert.assertFalse(tracker.overrideLabel("k1", "!"))
 
         tracker.press(0, key)
         org.junit.Assert.assertTrue(tracker.overrideLabel("k1", "!"))
-        org.junit.Assert.assertEquals("!", tracker.labelOverride("k1"))
+        org.junit.Assert.assertEquals("!", tracker.labelFor("k1"))
 
         tracker.release(0, nowMs = 100)
-        org.junit.Assert.assertEquals("!", tracker.labelOverride("k1"))
+        org.junit.Assert.assertEquals("!", tracker.labelFor("k1"))
 
         tracker.press(1, key)
-        org.junit.Assert.assertNull(tracker.labelOverride("k1"))
+        org.junit.Assert.assertEquals(key.label, tracker.labelFor("k1"))
 
         tracker.overrideLabel("k1", "!")
         tracker.release(1, nowMs = 200)
         tracker.expire(nowMs = 300)
-        org.junit.Assert.assertNull(tracker.labelOverride("k1"))
+        org.junit.Assert.assertNull(tracker.labelFor("k1"))
     }
 
     @org.junit.Test
@@ -251,6 +266,6 @@ class KeypressPreviewLabelOverrideTest {
         tracker.press(0, key)
         tracker.overrideLabel("k1", "!")
         tracker.clear()
-        org.junit.Assert.assertNull(tracker.labelOverride("k1"))
+        org.junit.Assert.assertNull(tracker.labelFor("k1"))
     }
 }

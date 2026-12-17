@@ -195,12 +195,7 @@ fun PhysicalKeyboardView(
                 val keyBounds = cell.copy(left = cell.left + gridOrigin.x, top = cell.top + gridOrigin.y)
                 KeypressPreviewBubble(
                     keyId = placed.key.id,
-                    label = previewTracker.labelOverride(placed.key.id)
-                        ?: resolveKeyLabel(
-                            key = placed.key,
-                            shiftActive = engine.snapshot.shiftActive,
-                            capsLockOn = currentCapsLockOn,
-                        ).label,
+                    label = previewTracker.labelFor(placed.key.id) ?: placed.key.label,
                     bounds = KeypressPreviewGeometry.bubbleBounds(
                         key = keyBounds,
                         container = container,
@@ -366,7 +361,15 @@ fun PhysicalKeyboardView(
                                                     }
                                                     changed = true
                                                     if (currentPreviewEnabled &&
-                                                        previewTracker.press(enginePointerId, hitKey)
+                                                        previewTracker.press(
+                                                            pointerId = enginePointerId,
+                                                            key = hitKey,
+                                                            label = resolveKeyLabel(
+                                                                key = hitKey,
+                                                                shiftActive = engine.snapshot.shiftActive,
+                                                                capsLockOn = currentCapsLockOn,
+                                                            ).label,
+                                                        )
                                                     ) {
                                                         previewChanged = true
                                                     }

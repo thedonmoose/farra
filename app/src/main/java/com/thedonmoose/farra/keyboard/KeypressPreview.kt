@@ -76,13 +76,13 @@ class KeypressPreviewTracker(
 ) {
     private val activeKeyByPointer = LinkedHashMap<Int, String>()
     private val lingerDeadlines = LinkedHashMap<String, Long>()
-    private val labelOverrides = LinkedHashMap<String, String>()
+    private val labels = LinkedHashMap<String, String>()
 
-    fun labelOverride(keyId: String): String? = labelOverrides[keyId]
+    fun labelFor(keyId: String): String? = labels[keyId]
 
     fun overrideLabel(keyId: String, label: String): Boolean {
         if (keyId !in visibleKeyIds) return false
-        labelOverrides[keyId] = label
+        labels[keyId] = label
         return true
     }
 
@@ -97,11 +97,11 @@ class KeypressPreviewTracker(
 
     fun nextDeadlineMs(): Long? = lingerDeadlines.values.minOrNull()
 
-    fun press(pointerId: Int, key: KeySpec): Boolean {
+    fun press(pointerId: Int, key: KeySpec, label: String = key.label): Boolean {
         if (!isKeypressPreviewEligible(key)) return false
         activeKeyByPointer[pointerId] = key.id
         lingerDeadlines.remove(key.id)
-        labelOverrides.remove(key.id)
+        labels[key.id] = label
         return true
     }
 
@@ -114,20 +114,20 @@ class KeypressPreviewTracker(
 
     fun expire(nowMs: Long): Boolean {
         val removed = lingerDeadlines.entries.removeAll { it.value <= nowMs }
-        labelOverrides.keys.retainAll(visibleKeyIds)
+        labels.keys.retainAll(visibleKeyIds)
         return removed
     }
 
     fun retainKeys(keyIds: Set<String>): Boolean {
         val pointersRemoved = activeKeyByPointer.entries.removeAll { it.value !in keyIds }
         val lingersRemoved = lingerDeadlines.keys.removeAll { it !in keyIds }
-        labelOverrides.keys.retainAll(keyIds)
+        labels.keys.retainAll(visibleKeyIds)
         return pointersRemoved || lingersRemoved
     }
 
     fun clear() {
         activeKeyByPointer.clear()
         lingerDeadlines.clear()
-        labelOverrides.clear()
+        labels.clear()
     }
 }
