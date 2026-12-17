@@ -124,7 +124,6 @@ class KeyboardEngine(
             return
         }
         if (settledPointers.remove(pointerId)) {
-            consumedLatched.remove(pointerId)?.let(::releaseLatched)
             return
         }
         when (val behavior = key.behavior) {
@@ -184,6 +183,7 @@ class KeyboardEngine(
             settledPointers += pointerId
             val shiftHeld = shiftActive
             typeSecondary(key, shiftHeld)
+            consumedLatched.remove(pointerId)?.let(::releaseLatched)
             val secondary = if (shiftHeld) key.label else key.shiftedLabel
             if (secondary != null) onSecondaryTyped(key, secondary)
         }
@@ -245,6 +245,7 @@ class KeyboardEngine(
             val key = activePointers[pointerId] ?: continue
             settledPointers += pointerId
             typeBase(key)
+            consumedLatched.remove(pointerId)?.let(::releaseLatched)
         }
     }
 
