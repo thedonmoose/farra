@@ -260,6 +260,18 @@ class LongPressSecondaryTest {
     }
 
     @Test
+    fun liftingCapsLockTapDoesNotCommitPendingKey() {
+        engine.onPointerDown(0, shiftKey)
+        engine.onPointerUp(0)
+        engine.onPointerDown(0, shiftKey)
+        engine.onPointerDown(1, one)
+        engine.onPointerUp(0)
+        nowMs += LONG_PRESS_SECONDARY_TIMEOUT_MS
+        tick()
+        assertEquals(listOf("primary_1" to "!"), secondaries)
+    }
+
+    @Test
     fun resetAfterLongPressFiredEmitsNothingMore() {
         engine.onPointerDown(0, one)
         nowMs += LONG_PRESS_SECONDARY_TIMEOUT_MS
