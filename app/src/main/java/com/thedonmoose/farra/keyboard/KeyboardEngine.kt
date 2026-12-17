@@ -6,6 +6,7 @@ class KeyboardEngine(
     private val layout: KeyboardLayout = KeyboardLayouts.THUMB_FIRST_HYBRID,
     private val listener: KeyboardActionListener,
     stickyModifiers: Boolean = false,
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private class ModifierPress(var chorded: Boolean = false, val unlatchEpoch: Long? = null)
 
@@ -23,12 +24,19 @@ class KeyboardEngine(
     private var activeLayer: KeyboardLayer = KeyboardLayer.PRIMARY
     private val activePointers = LinkedHashMap<Int, KeySpec>()
     private val usageRefCounts = LinkedHashMap<Int, Int>()
+    private val shiftDoubleTap = ShiftDoubleTapDetector()
+    private val capsLockPointers = HashSet<Int>()
+    private val shiftPointersUsedAsModifier = HashSet<Int>()
 
     val snapshot: KeyboardUiSnapshot
         get() = KeyboardUiSnapshot(
             activeLayer = activeLayer,
             pressedKeyIds = activePointers.values.mapTo(LinkedHashSet()) { it.id },
             latchedUsages = latchEpochs.keys.toSet(),
+            shiftActive = HidDescriptors.KEY_LEFT_SHIFT in latchEpochs ||
+                activePointers.any { (pointerId, key) ->
+                    key.isShiftKey && pointerId !in capsLockPointers
+                },
         )
 
     fun currentRows(): List<KeyRow> = layout.layers.getValue(activeLayer)
@@ -39,6 +47,17 @@ class KeyboardEngine(
         }
         if (pointerId in activePointers) {
             return false
+        }
+
+        val nowMs = clockMs()
+        if (key.isShiftKey && shiftDoubleTap.isDoubleTap(key.id, nowMs)) {
+            activePointers[pointerId] = key
+            pressCapsLock(pointerId)
+            return true
+        }
+        if (!key.isShiftKey) {
+            shiftDoubleTap.clear()
+            shiftPointersUsedAsModifier += activePointers.filterValues { it.isShiftKey }.keys
         }
 
         activePointers[pointerId] = key
@@ -72,8 +91,16 @@ class KeyboardEngine(
 
     fun onPointerUp(pointerId: Int) {
         val key = activePointers.remove(pointerId) ?: return
+        val usedAsModifier = shiftPointersUsedAsModifier.remove(pointerId)
+        if (capsLockPointers.remove(pointerId)) {
+            releaseUsage(HidDescriptors.KEY_CAPS_LOCK)
+            return
+        }
         when (val behavior = key.behavior) {
             is KeyBehavior.HidKey -> {
+                if (key.isShiftKey && !usedAsModifier) {
+                    shiftDoubleTap.onTapReleased(key.id, clockMs())
+                }
                 val press = modifierPresses.remove(pointerId)
                 val consumed = consumedLatched.remove(pointerId)
                 if (stickyModifiers && press != null && !press.chorded && press.unlatchEpoch == null) {
@@ -103,6 +130,7 @@ class KeyboardEngine(
     }
 
     fun reset(resetLayer: Boolean = false) {
+        shiftDoubleTap.clear()
         if (activePointers.isEmpty() && usageRefCounts.isEmpty()) {
             if (resetLayer) {
                 activeLayer = KeyboardLayer.PRIMARY
@@ -119,6 +147,8 @@ class KeyboardEngine(
         latchEpochs.clear()
         modifierPresses.clear()
         consumedLatched.clear()
+        capsLockPointers.clear()
+        shiftPointersUsedAsModifier.clear()
         if (resetLayer) {
             activeLayer = KeyboardLayer.PRIMARY
         }
@@ -129,6 +159,15 @@ class KeyboardEngine(
         for (usage in modifiers) {
             listener.onAction(KeyboardAction.KeyUp(usage))
         }
+    }
+
+    private fun pressCapsLock(pointerId: Int) {
+        shiftDoubleTap.clear()
+        capsLockPointers += pointerId
+        latchEpochs[HidDescriptors.KEY_LEFT_SHIFT]?.let { epoch ->
+            releaseLatched(mapOf(HidDescriptors.KEY_LEFT_SHIFT to epoch))
+        }
+        acquireUsage(HidDescriptors.KEY_CAPS_LOCK)
     }
 
     private fun releaseLatched(latches: Map<Int, Long>) {
