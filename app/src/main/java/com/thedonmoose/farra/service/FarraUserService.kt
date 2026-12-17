@@ -6,12 +6,15 @@ import android.system.Os
 import androidx.annotation.Keep
 import com.thedonmoose.farra.ICapsLockListener
 import com.thedonmoose.farra.IFarraService
+import com.thedonmoose.farra.uhid.CapsLockListener
 import com.thedonmoose.farra.uhid.UhidManager
 import kotlin.system.exitProcess
 
 class FarraUserService : IFarraService.Stub {
 
     private val uhidManager: UhidManager
+    private val capsListenerLock = Any()
+    private var activeCapsForwarder: CapsLockListener? = null
 
     @Keep
     constructor() : this(UhidManager())
@@ -64,17 +67,28 @@ class FarraUserService : IFarraService.Stub {
     }
 
     override fun setCapsLockListener(listener: ICapsLockListener?) {
-        if (listener == null) {
-            uhidManager.setCapsLockListener(null)
-            return
+        synchronized(capsListenerLock) {
+            val forwarder = listener?.let(::capsForwarderFor)
+            activeCapsForwarder = forwarder
+            uhidManager.setCapsLockListener(forwarder)
         }
-        uhidManager.setCapsLockListener { on ->
+    }
+
+    private fun capsForwarderFor(remote: ICapsLockListener): CapsLockListener {
+        lateinit var forwarder: CapsLockListener
+        forwarder = { on ->
             try {
-                listener.onCapsLock(on)
+                remote.onCapsLock(on)
             } catch (_: RemoteException) {
-                uhidManager.setCapsLockListener(null)
+                synchronized(capsListenerLock) {
+                    if (activeCapsForwarder === forwarder) {
+                        activeCapsForwarder = null
+                        uhidManager.setCapsLockListener(null)
+                    }
+                }
             }
         }
+        return forwarder
     }
 
     private fun shutdown() {

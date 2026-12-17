@@ -1145,7 +1145,18 @@ class UhidCommandBridgeTest {
         bridge.release()
     }
 
-    private class CapsBackend : HidBackend {
+    @Test
+    fun attachReadyStillConnectsWhenCapsListenerRegistrationFails() {
+        val state = MutableStateFlow(BackendUiState())
+        val bridge = UhidCommandBridge(state, sleeper = {})
+        val backend = CapsBackend(failOnSet = DeadObjectException())
+        bridge.attachReady(backend, ActiveBackend.DIRECT_UINPUT, BackendIdentity(1, 2))
+        assertTrue(state.value.connection is ConnectionState.Connected)
+        assertFalse(bridge.capsLockOn.value)
+        bridge.release()
+    }
+
+    private class CapsBackend(private val failOnSet: Exception? = null) : HidBackend {
         var listener: CapsLockListener? = null
         override fun ensureDevices(): String? = null
         override fun destroyDevices() = Unit
@@ -1156,6 +1167,7 @@ class UhidCommandBridgeTest {
         override fun key(usageCode: Int, down: Boolean) = Unit
         override fun releaseAll() = Unit
         override fun setCapsLockListener(listener: CapsLockListener?) {
+            if (listener != null) failOnSet?.let { throw it }
             this.listener = listener
         }
     }
