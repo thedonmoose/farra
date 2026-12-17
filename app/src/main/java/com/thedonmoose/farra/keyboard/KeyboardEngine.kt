@@ -166,16 +166,6 @@ class KeyboardEngine(
         }
     }
 
-    fun onPointerCancel(pointerId: Int) {
-        if (pendingKeys.remove(pointerId) != null) {
-            activePointers.remove(pointerId)
-            shiftPointersUsedAsModifier.remove(pointerId)
-            consumedLatched.remove(pointerId)
-            return
-        }
-        onPointerUp(pointerId)
-    }
-
     fun longPressDelayMs(): Long? {
         val oldest = pendingKeys.values.firstOrNull() ?: return null
         return (oldest.pressedAtMs + LONG_PRESS_SECONDARY_TIMEOUT_MS - clockMs()).coerceAtLeast(0L)

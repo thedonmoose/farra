@@ -95,15 +95,6 @@ class LongPressStickyTest {
     }
 
     @Test
-    fun cancelledPendingKeyKeepsLatch() {
-        tap(ctrlKey)
-        engine.onPointerDown(1, one)
-        engine.onPointerCancel(1)
-        assertEquals(setOf(HidDescriptors.KEY_LEFT_CTRL), engine.snapshot.latchedUsages)
-        assertEquals(listOf(down(HidDescriptors.KEY_LEFT_CTRL)), actions)
-    }
-
-    @Test
     fun resetDropsPendingKeyAndReleasesLatch() {
         tap(ctrlKey)
         engine.onPointerDown(1, one)
