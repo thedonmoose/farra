@@ -112,7 +112,11 @@ class KeyboardEngine(
 
     fun onPointerUp(pointerId: Int) {
         fireDueLongPresses()
-        val key = activePointers.remove(pointerId) ?: return
+        val key = activePointers[pointerId] ?: return
+        if ((key.behavior as? KeyBehavior.HidKey)?.usageCode?.let(::isModifierUsage) == true) {
+            commitPendingTaps()
+        }
+        activePointers.remove(pointerId)
         val usedAsModifier = shiftPointersUsedAsModifier.remove(pointerId)
         if (capsLockPointers.remove(pointerId)) {
             releaseUsage(HidDescriptors.KEY_CAPS_LOCK)

@@ -243,6 +243,23 @@ class LongPressSecondaryTest {
     }
 
     @Test
+    fun liftingShiftBeforePendingKeyCommitsItUnderShift() {
+        engine.onPointerDown(0, shiftKey)
+        engine.onPointerDown(1, one)
+        engine.onPointerUp(0)
+        engine.onPointerUp(1)
+        assertEquals(
+            listOf(
+                down(shift),
+                down(HidDescriptors.KEY_1),
+                up(HidDescriptors.KEY_1),
+                up(shift),
+            ),
+            actions,
+        )
+    }
+
+    @Test
     fun resetAfterLongPressFiredEmitsNothingMore() {
         engine.onPointerDown(0, one)
         nowMs += LONG_PRESS_SECONDARY_TIMEOUT_MS

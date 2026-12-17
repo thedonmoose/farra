@@ -116,6 +116,24 @@ class LongPressStickyTest {
     }
 
     @Test
+    fun liftingChordedCtrlBeforePendingKeyCommitsItUnderCtrl() {
+        engine.onPointerDown(0, ctrlKey)
+        engine.onPointerDown(1, one)
+        engine.onPointerUp(0)
+        engine.onPointerUp(1)
+        assertEquals(
+            listOf(
+                down(HidDescriptors.KEY_LEFT_CTRL),
+                down(HidDescriptors.KEY_1),
+                up(HidDescriptors.KEY_1),
+                up(HidDescriptors.KEY_LEFT_CTRL),
+            ),
+            actions,
+        )
+        assertTrue(engine.snapshot.latchedUsages.isEmpty())
+    }
+
+    @Test
     fun resetDropsPendingKeyAndReleasesLatch() {
         tap(ctrlKey)
         engine.onPointerDown(1, one)
