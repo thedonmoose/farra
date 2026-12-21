@@ -63,20 +63,21 @@ class UinputManager internal constructor(
     }
 
     override fun setCapsLockListener(listener: CapsLockListener?) {
-        synchronized(capsStateLock) {
+        val cached = synchronized(capsStateLock) {
             capsListener = listener
-            val cached = lastCapsLockOn
-            if (listener != null && cached != null) {
-                listener(cached)
-            }
+            if (listener != null) lastCapsLockOn else null
+        }
+        if (listener != null && cached != null) {
+            listener(cached)
         }
     }
 
     private fun onCapsLockChanged(on: Boolean) {
-        synchronized(capsStateLock) {
+        val listener = synchronized(capsStateLock) {
             lastCapsLockOn = on
-            capsListener?.invoke(on)
+            capsListener
         }
+        listener?.invoke(on)
     }
 
     override fun destroyDevices() {
@@ -223,10 +224,11 @@ class UinputManager internal constructor(
         }
         if (kFd >= 0) {
             runCatching { transport.destroyDevice(kFd) }
-            synchronized(capsStateLock) {
+            val listener = synchronized(capsStateLock) {
                 lastCapsLockOn = null
-                capsListener?.invoke(false)
+                capsListener
             }
+            listener?.invoke(false)
         }
     }
 
