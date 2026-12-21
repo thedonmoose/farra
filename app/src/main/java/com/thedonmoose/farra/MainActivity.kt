@@ -172,6 +172,21 @@ class MainActivity : ComponentActivity() {
                             onKeypressPreviewEnabledChange = viewModel::setKeypressPreviewEnabled,
                             onKeepScreenOnChange = viewModel::setKeepScreenOn,
                             onBackendModeChange = viewModel::setBackendMode,
+                            onModifierBehaviorChange = viewModel::setModifierBehavior,
+                            onLongPressDragEnabledChange = viewModel::setLongPressDragEnabled,
+                            onLongPressDragTimeoutChange = viewModel::setLongPressDragTimeoutMs,
+                            sessionActionsEnabled = connection is ConnectionState.Connected &&
+                                connection.uhid.uhidReady,
+                            onOpenDebugPanel = {
+                                showSettings = false
+                                showDebugSheet = true
+                            },
+                            onReleaseAllInputs = viewModel::releaseAll,
+                            onDisconnect = {
+                                clearDebugSheet()
+                                showSettings = false
+                                viewModel.disconnect()
+                            },
                             restorePermissions = restorePermissions,
                             notificationsBlocked = notificationsBlocked,
                             onSelectRestoreTrigger = ::selectRestoreTrigger,
@@ -206,10 +221,6 @@ class MainActivity : ComponentActivity() {
                             onKeyboardAction = viewModel::onKeyboardAction,
                             onButtonHeld = viewModel::setButtonHeld,
                             onReleaseAll = viewModel::releaseAll,
-                            onDisconnect = {
-                                clearDebugSheet()
-                                viewModel.disconnect()
-                            },
                             uhidCallbacks = uhidCallbacks,
                         )
                     }

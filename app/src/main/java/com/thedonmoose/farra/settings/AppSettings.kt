@@ -11,6 +11,9 @@ data class AppSettings(
     val keepScreenOn: Boolean = false,
     val backendMode: BackendMode = BackendMode.AUTO,
     val restoreTrigger: RestoreTrigger = RestoreTrigger.NONE,
+    val modifierBehavior: ModifierBehavior = ModifierBehavior.HOLD,
+    val longPressDragEnabled: Boolean = true,
+    val longPressDragTimeoutMs: Int = DEFAULT_LONG_PRESS_DRAG_TIMEOUT_MS,
 ) {
     fun sanitized(): AppSettings = copy(
         pointerSensitivity = sanitizeFloat(
@@ -25,6 +28,10 @@ data class AppSettings(
             min = MIN_SCROLL_SPEED,
             max = MAX_SCROLL_SPEED,
         ),
+        longPressDragTimeoutMs = longPressDragTimeoutMs.coerceIn(
+            MIN_LONG_PRESS_DRAG_TIMEOUT_MS,
+            MAX_LONG_PRESS_DRAG_TIMEOUT_MS,
+        ),
     )
 
     companion object {
@@ -35,6 +42,11 @@ data class AppSettings(
         const val DEFAULT_SCROLL_SPEED = 1.0f
         const val MIN_SCROLL_SPEED = 0.4f
         const val MAX_SCROLL_SPEED = 2.5f
+
+        const val DEFAULT_LONG_PRESS_DRAG_TIMEOUT_MS = 500
+        const val MIN_LONG_PRESS_DRAG_TIMEOUT_MS = 250
+        const val MAX_LONG_PRESS_DRAG_TIMEOUT_MS = 1000
+        const val LONG_PRESS_DRAG_TIMEOUT_STEP_MS = 50
 
         private fun sanitizeFloat(value: Float, default: Float, min: Float, max: Float): Float =
             if (value.isFinite()) value.coerceIn(min, max) else default

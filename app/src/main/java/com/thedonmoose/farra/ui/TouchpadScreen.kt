@@ -34,10 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -76,7 +73,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -107,8 +103,6 @@ private val ButtonIdleBackground = Color(0xFF171B24)
 private val ButtonPressedBackground = Color(0xFF23324D)
 private val ButtonPressedBorder = Color(0xFF38BDF8)
 private val ActiveDotGreen = Color(0xFF4ADE80)
-private val TopBarPillBackground = Color(0xFF202636)
-private val TopBarPillBorder = Color(0xFF323B52)
 private val SheetBackground = Color(0xFF131720)
 
 private class TouchpadViewHolder(var view: TouchpadSurfaceView? = null)
@@ -131,15 +125,13 @@ fun TouchpadScreen(
     onKeyboardAction: (KeyboardAction) -> Unit,
     onButtonHeld: (buttonMask: Int, down: Boolean) -> Unit,
     onReleaseAll: () -> Unit,
-    onDisconnect: () -> Unit,
     uhidCallbacks: UhidDebugCallbacks,
 ) {
-    var showOverflowMenu by remember { mutableStateOf(false) }
     val touchpadHolder = remember { TouchpadViewHolder() }
     val keypressPreviewState = remember { KeypressPreviewState() }
     val currentOnTouchpadAction by rememberUpdatedState(onTouchpadAction)
     val lifecycleOwner = LocalLifecycleOwner.current
-    val inputEnabled = connected.uhid.uhidReady && !showOverflowMenu && !showDebugSheet
+    val inputEnabled = connected.uhid.uhidReady && !showDebugSheet
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -172,7 +164,6 @@ fun TouchpadScreen(
                 .displayCutoutPadding(),
         ) {
             val prepareForExit = {
-                showOverflowMenu = false
                 onShowDebugSheetChange(false)
                 touchpadHolder.view?.resetInput()
                 onReleaseAll()
@@ -194,34 +185,11 @@ fun TouchpadScreen(
                         onInputModeChange(nextMode)
                     }
                 },
-                showOverflowMenu = showOverflowMenu,
                 onOpenSettings = {
-                    showOverflowMenu = false
                     onShowDebugSheetChange(false)
                     touchpadHolder.view?.resetInput()
                     onReleaseAll()
                     onOpenSettings()
-                },
-                onOpenDebug = {
-                    showOverflowMenu = false
-                    touchpadHolder.view?.resetInput()
-                    onShowDebugSheetChange(true)
-                },
-                onToggleOverflow = {
-                    touchpadHolder.view?.resetInput()
-                    showOverflowMenu = !showOverflowMenu
-                },
-                onDismissOverflow = { showOverflowMenu = false },
-                onReleaseAll = {
-                    showOverflowMenu = false
-                    touchpadHolder.view?.resetInput()
-                    onReleaseAll()
-                },
-                onDisconnect = {
-                    showOverflowMenu = false
-                    onShowDebugSheetChange(false)
-                    touchpadHolder.view?.resetInput()
-                    onDisconnect()
                 },
             )
 
@@ -243,6 +211,8 @@ fun TouchpadScreen(
                             scrollSpeed = settings.scrollSpeed,
                             naturalScroll = settings.naturalScroll,
                             hapticsEnabled = settings.hapticsEnabled,
+                            longPressDragEnabled = settings.longPressDragEnabled,
+                            longPressTimeoutMs = settings.longPressDragTimeoutMs.toLong(),
                         )
                         view.isEnabled = inputEnabled
                         view.importantForAccessibility = if (showDebugSheet) {
@@ -259,6 +229,8 @@ fun TouchpadScreen(
                         scrollSpeed = settings.scrollSpeed,
                         naturalScroll = settings.naturalScroll,
                         hapticsEnabled = settings.hapticsEnabled,
+                        longPressDragEnabled = settings.longPressDragEnabled,
+                        longPressTimeoutMs = settings.longPressDragTimeoutMs.toLong(),
                     )
                     if (view.isEnabled != inputEnabled) {
                         view.isEnabled = inputEnabled
@@ -329,6 +301,7 @@ fun TouchpadScreen(
                         hapticsEnabled = settings.hapticsEnabled,
                         keypressPreviewEnabled = settings.keypressPreviewEnabled,
                         previewState = keypressPreviewState,
+                        modifierBehavior = settings.modifierBehavior,
                     )
                 }
             }
@@ -474,13 +447,7 @@ private fun TouchpadTopBar(
     onMinimize: () -> Unit,
     onQuit: () -> Unit,
     onSelectMode: (InputMode) -> Unit,
-    showOverflowMenu: Boolean,
     onOpenSettings: () -> Unit,
-    onOpenDebug: () -> Unit,
-    onToggleOverflow: () -> Unit,
-    onDismissOverflow: () -> Unit,
-    onReleaseAll: () -> Unit,
-    onDisconnect: () -> Unit,
 ) {
     TopBarLayout(
         modifier = Modifier
@@ -523,69 +490,7 @@ private fun TouchpadTopBar(
             }
         },
         end = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = TopBarPillBackground,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .border(1.dp, TopBarPillBorder, RoundedCornerShape(999.dp))
-                        .clickable(role = Role.Button, onClick = onOpenSettings),
-                ) {
-                    Text(
-                        text = "Settings",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFFE2E8F0),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-
-                Box {
-                    IconButton(
-                        onClick = onToggleOverflow,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .semantics { contentDescription = "More options" },
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            repeat(3) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(3.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFCBD5E1)),
-                                )
-                            }
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = showOverflowMenu,
-                        onDismissRequest = onDismissOverflow,
-                        properties = PopupProperties(focusable = false),
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Debug Panel") },
-                            onClick = onOpenDebug,
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Release All Inputs") },
-                            onClick = onReleaseAll,
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Disconnect") },
-                            onClick = onDisconnect,
-                        )
-                    }
-                }
-            }
+            SettingsButton(onClick = onOpenSettings)
         },
     )
 }

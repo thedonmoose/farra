@@ -13,6 +13,9 @@ class KeyValueSettingsStoreTest {
         override fun getFloat(key: String, defaultValue: Float): Float =
             values[key] as? Float ?: defaultValue
 
+        override fun getInt(key: String, defaultValue: Int): Int =
+            values[key] as? Int ?: defaultValue
+
         override fun getBoolean(key: String, defaultValue: Boolean): Boolean =
             values[key] as? Boolean ?: defaultValue
 
@@ -23,6 +26,10 @@ class KeyValueSettingsStoreTest {
             val pending = linkedMapOf<String, Any>()
             val editor = object : KeyValueEditor {
                 override fun putFloat(key: String, value: Float) {
+                    pending[key] = value
+                }
+
+                override fun putInt(key: String, value: Int) {
                     pending[key] = value
                 }
 
@@ -64,11 +71,17 @@ class KeyValueSettingsStoreTest {
             keepScreenOn = true,
             backendMode = BackendMode.SHIZUKU,
             restoreTrigger = RestoreTrigger.FLOATING_PILL,
+            modifierBehavior = ModifierBehavior.STICKY,
+            longPressDragEnabled = false,
+            longPressDragTimeoutMs = 750,
         )
 
         store.save(custom)
         assertEquals("FLOATING_PILL", kv.values["restore_trigger"])
         assertEquals(false, kv.values["keypress_preview_enabled"])
+        assertEquals("STICKY", kv.values["modifier_behavior"])
+        assertEquals(false, kv.values["long_press_drag_enabled"])
+        assertEquals(750, kv.values["long_press_drag_timeout_ms"])
         assertEquals(custom, store.load())
     }
 
@@ -79,6 +92,8 @@ class KeyValueSettingsStoreTest {
         kv.values["restore_trigger"] = "UNKNOWN_TRIGGER"
         kv.values["pointer_sensitivity"] = Float.NaN
         kv.values["scroll_speed"] = 99.0f
+        kv.values["modifier_behavior"] = "UNKNOWN_BEHAVIOR"
+        kv.values["long_press_drag_timeout_ms"] = 5
 
         val loaded = KeyValueSettingsStore(kv).load()
 
@@ -86,6 +101,8 @@ class KeyValueSettingsStoreTest {
         assertEquals(RestoreTrigger.NONE, loaded.restoreTrigger)
         assertEquals(AppSettings.DEFAULT_POINTER_SENSITIVITY, loaded.pointerSensitivity, 1e-6f)
         assertEquals(AppSettings.MAX_SCROLL_SPEED, loaded.scrollSpeed, 1e-6f)
+        assertEquals(ModifierBehavior.HOLD, loaded.modifierBehavior)
+        assertEquals(AppSettings.MIN_LONG_PRESS_DRAG_TIMEOUT_MS, loaded.longPressDragTimeoutMs)
     }
 
     @Test
