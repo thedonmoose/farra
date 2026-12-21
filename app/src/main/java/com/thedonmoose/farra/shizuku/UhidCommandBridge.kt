@@ -71,7 +71,7 @@ internal class UhidCommandBridge(
             if (isReleased.get()) return
             clearPendingMotion()
             clearButtonHoldsLocked()
-            activeBackend.set(backend)
+            val previousBackend = activeBackend.getAndSet(backend)
             backendActiveCheck.set(isBackendActive)
             cancelGeneration.incrementAndGet()
             mutableCapsLockOn.value = false
@@ -96,6 +96,7 @@ internal class UhidCommandBridge(
             val listener = capsListenerFor(backend, generation)
             activeCapsListener = listener
             submit {
+                clearReplacedBackendListener(previousBackend, backend)
                 registerCapsLockListener(backend, generation, listener)
             }
         }
@@ -108,86 +109,86 @@ internal class UhidCommandBridge(
         isBackendActive: () -> Boolean = { true },
         onConnectionFailed: (String) -> Unit,
     ) {
-        val (generation, listener) = synchronized(stateLock) {
+        synchronized(stateLock) {
             if (isReleased.get()) return
             clearPendingMotion()
             clearButtonHoldsLocked()
-            activeBackend.set(backend)
+            val previousBackend = activeBackend.getAndSet(backend)
             backendActiveCheck.set(isBackendActive)
             cancelGeneration.incrementAndGet()
             mutableCapsLockOn.value = false
-            val nextGeneration = attachGeneration.incrementAndGet()
-            val nextListener = capsListenerFor(backend, nextGeneration)
-            activeCapsListener = nextListener
-            nextGeneration to nextListener
-        }
-        submit {
-            if (!isCurrentBackend(backend, isBackendActive)) return@submit
+            val generation = attachGeneration.incrementAndGet()
+            val listener = capsListenerFor(backend, generation)
+            activeCapsListener = listener
+            submit {
+                clearReplacedBackendListener(previousBackend, backend)
+                if (!isCurrentBackend(backend, isBackendActive)) return@submit
 
-            val identity: BackendIdentity
-            try {
-                identity = resolveIdentity()
-            } catch (e: RemoteException) {
-                if (clearIfCurrentBackend(backend, isBackendActive)) {
-                    onConnectionFailed(e.message ?: "AIDL call failed")
-                }
-                return@submit
-            } catch (e: RuntimeException) {
-                if (clearIfCurrentBackend(backend, isBackendActive)) {
-                    onConnectionFailed(e.message ?: "Backend initialization failed")
-                }
-                return@submit
-            }
-
-            if (!isCurrentBackend(backend, isBackendActive)) return@submit
-
-            if (!registerCapsLockListener(backend, generation, listener)) return@submit
-
-            val uhidState = try {
-                val error = backend.ensureDevices()
-                val ready = backend.isReady()
-                UhidUiState(
-                    uhidReady = ready,
-                    uhidError = error,
-                    heldButtonsMask = 0,
-                    lastAction = if (error == null && ready) {
-                        readyMessage(backendKind)
-                    } else {
-                        error ?: inactiveMessage(backendKind)
-                    },
-                )
-            } catch (e: RemoteException) {
-                val message = errorMessage(e)
-                UhidUiState(
-                    uhidReady = false,
-                    uhidError = message,
-                    heldButtonsMask = 0,
-                    lastAction = "HID init failed: $message",
-                )
-            } catch (e: RuntimeException) {
-                val message = errorMessage(e)
-                UhidUiState(
-                    uhidReady = false,
-                    uhidError = message,
-                    heldButtonsMask = 0,
-                    lastAction = "HID init failed: $message",
-                )
-            }
-
-            synchronized(stateLock) {
-                if (isReleased.get() || activeBackend.get() !== backend || !isBackendActive()) {
+                val identity: BackendIdentity
+                try {
+                    identity = resolveIdentity()
+                } catch (e: RemoteException) {
+                    if (clearIfCurrentBackend(backend, isBackendActive)) {
+                        onConnectionFailed(e.message ?: "AIDL call failed")
+                    }
+                    return@submit
+                } catch (e: RuntimeException) {
+                    if (clearIfCurrentBackend(backend, isBackendActive)) {
+                        onConnectionFailed(e.message ?: "Backend initialization failed")
+                    }
                     return@submit
                 }
-                mutableState.update { current ->
-                    current.copy(
-                        connection = ConnectionState.Connected(
-                            backend = backendKind,
-                            uid = identity.uid,
-                            pid = identity.pid,
-                            shizukuVersion = identity.shizukuVersion,
-                            uhid = uhidState,
-                        ),
+
+                if (!isCurrentBackend(backend, isBackendActive)) return@submit
+
+                if (!registerCapsLockListener(backend, generation, listener)) return@submit
+
+                val uhidState = try {
+                    val error = backend.ensureDevices()
+                    val ready = backend.isReady()
+                    UhidUiState(
+                        uhidReady = ready,
+                        uhidError = error,
+                        heldButtonsMask = 0,
+                        lastAction = if (error == null && ready) {
+                            readyMessage(backendKind)
+                        } else {
+                            error ?: inactiveMessage(backendKind)
+                        },
                     )
+                } catch (e: RemoteException) {
+                    val message = errorMessage(e)
+                    UhidUiState(
+                        uhidReady = false,
+                        uhidError = message,
+                        heldButtonsMask = 0,
+                        lastAction = "HID init failed: $message",
+                    )
+                } catch (e: RuntimeException) {
+                    val message = errorMessage(e)
+                    UhidUiState(
+                        uhidReady = false,
+                        uhidError = message,
+                        heldButtonsMask = 0,
+                        lastAction = "HID init failed: $message",
+                    )
+                }
+
+                synchronized(stateLock) {
+                    if (isReleased.get() || activeBackend.get() !== backend || !isBackendActive()) {
+                        return@submit
+                    }
+                    mutableState.update { current ->
+                        current.copy(
+                            connection = ConnectionState.Connected(
+                                backend = backendKind,
+                                uid = identity.uid,
+                                pid = identity.pid,
+                                shizukuVersion = identity.shizukuVersion,
+                                uhid = uhidState,
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -204,7 +205,12 @@ internal class UhidCommandBridge(
             activeCapsListener = null
             val backend = activeBackend.getAndSet(null)
             submit {
-                cleanupBackend(backend)
+                val reattached = synchronized(stateLock) {
+                    !isReleased.get() && activeBackend.get() === backend
+                }
+                if (backend != null && !reattached) {
+                    cleanupBackend(backend)
+                }
                 onDetached()
             }
         }
@@ -791,6 +797,16 @@ internal class UhidCommandBridge(
             ) {
                 mutableCapsLockOn.value = on
             }
+        }
+    }
+
+    private fun clearReplacedBackendListener(previousBackend: HidBackend?, nextBackend: HidBackend) {
+        if (previousBackend == null || previousBackend === nextBackend) return
+        val stillReplaced = synchronized(stateLock) {
+            isReleased.get() || activeBackend.get() !== previousBackend
+        }
+        if (stillReplaced) {
+            runCatching { previousBackend.setCapsLockListener(null) }
         }
     }
 

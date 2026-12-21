@@ -229,9 +229,28 @@ class UinputManagerTest {
         assertEquals(false, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
     }
 
+    @Test
+    fun setCapsLockListenerReplaysEventReceivedBeforeRegistration() {
+        val readFinished = java.util.concurrent.CountDownLatch(1)
+        val transport = FakeUinputTransport(
+            onLedRead = { readFinished.countDown() },
+        )
+        val manager = UinputManager(transport)
+        assertNull(manager.ensureDevices())
+
+        transport.ledEvents.add(intArrayOf(0x11, 1, 1))
+        assertTrue(readFinished.await(2, java.util.concurrent.TimeUnit.SECONDS))
+
+        val seen = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        manager.setCapsLockListener { seen.add(it) }
+        assertEquals(true, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+        manager.destroyDevices()
+    }
+
     private class FakeUinputTransport(
         private val failOnCreateMouse: Throwable? = null,
         private val failOnCreateKeyboard: Throwable? = null,
+        private val onLedRead: (() -> Unit)? = null,
     ) : UinputTransport {
         var createMouseCalls = 0
         var createKeyboardCalls = 0
@@ -247,6 +266,7 @@ class UinputManagerTest {
         override fun readEvents(fd: Int, timeoutMs: Int, out: IntArray): Int {
             val next = ledEvents.poll(timeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS) ?: return 0
             next.copyInto(out)
+            onLedRead?.invoke()
             return next.size / 3
         }
 

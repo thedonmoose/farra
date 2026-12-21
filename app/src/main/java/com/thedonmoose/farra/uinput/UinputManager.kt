@@ -18,8 +18,9 @@ class UinputManager internal constructor(
     private val heldLinuxKeyCodes = LinkedHashSet<Int>()
     private var ledReader: LedReader? = null
 
-    @Volatile
+    private val capsStateLock = Any()
     private var capsListener: CapsLockListener? = null
+    private var lastCapsLockOn: Boolean? = null
 
     override fun ensureDevices(): String? = synchronized(lock) {
         if (isReadyUnlocked()) return@synchronized null
@@ -41,7 +42,7 @@ class UinputManager internal constructor(
             keyboardFd = createdKeyboard
             heldButtonsMask = 0
             heldLinuxKeyCodes.clear()
-            ledReader = LedReader(transport, createdKeyboard) { on -> capsListener?.invoke(on) }.also { it.start() }
+            ledReader = LedReader(transport, createdKeyboard, ::onCapsLockChanged).also { it.start() }
             null
         } catch (t: Throwable) {
             if (createdMouse >= 0) {
@@ -54,12 +55,28 @@ class UinputManager internal constructor(
             keyboardFd = INVALID_FD
             heldButtonsMask = 0
             heldLinuxKeyCodes.clear()
+            synchronized(capsStateLock) {
+                lastCapsLockOn = null
+            }
             t.message?.takeIf { it.isNotBlank() } ?: t::class.java.simpleName
         }
     }
 
     override fun setCapsLockListener(listener: CapsLockListener?) {
-        capsListener = listener
+        synchronized(capsStateLock) {
+            capsListener = listener
+            val cached = lastCapsLockOn
+            if (listener != null && cached != null) {
+                listener(cached)
+            }
+        }
+    }
+
+    private fun onCapsLockChanged(on: Boolean) {
+        synchronized(capsStateLock) {
+            lastCapsLockOn = on
+            capsListener?.invoke(on)
+        }
     }
 
     override fun destroyDevices() {
@@ -206,7 +223,10 @@ class UinputManager internal constructor(
         }
         if (kFd >= 0) {
             runCatching { transport.destroyDevice(kFd) }
-            capsListener?.invoke(false)
+            synchronized(capsStateLock) {
+                lastCapsLockOn = null
+                capsListener?.invoke(false)
+            }
         }
     }
 

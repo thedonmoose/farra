@@ -1285,6 +1285,8 @@ class UhidCommandBridgeTest {
         assertNotNull(firstListener)
         assertNotNull(reattachedListener)
         assertSame(reattachedListener, backend.listener)
+        assertEquals(0, backend.destroyedCount)
+        assertEquals(0, backend.releasedCount)
 
         firstListener!!(true)
         assertFalse(bridge.capsLockOn.value)
@@ -1315,6 +1317,7 @@ class UhidCommandBridgeTest {
         drain(bridge)
 
         assertFalse(bridge.capsLockOn.value)
+        assertNull(firstBackend.listener)
         staleListener(true)
         assertFalse(bridge.capsLockOn.value)
         secondBackend.listener!!(true)
@@ -1369,14 +1372,22 @@ class UhidCommandBridgeTest {
     ) : HidBackend {
         @Volatile
         var listener: CapsLockListener? = null
+        @Volatile
+        var destroyedCount = 0
+        @Volatile
+        var releasedCount = 0
         override fun ensureDevices(): String? = null
-        override fun destroyDevices() = Unit
+        override fun destroyDevices() {
+            destroyedCount++
+        }
         override fun isReady(): Boolean = true
         override fun move(dx: Int, dy: Int) = Unit
         override fun button(buttonMask: Int, down: Boolean) = Unit
         override fun scroll(vertical: Int, horizontal: Int) = Unit
         override fun key(usageCode: Int, down: Boolean) = Unit
-        override fun releaseAll() = Unit
+        override fun releaseAll() {
+            releasedCount++
+        }
         override fun setCapsLockListener(listener: CapsLockListener?) {
             onSetListener?.invoke(listener)
             if (listener != null) failOnSet?.let { throw it }
