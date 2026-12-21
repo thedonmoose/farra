@@ -37,6 +37,7 @@ internal class UhidCommandBridge(
     private val activeBackend = AtomicReference<HidBackend?>(null)
     private val backendActiveCheck = AtomicReference<() -> Boolean>({ true })
     private val cancelGeneration = AtomicLong(0)
+    private val attachGeneration = AtomicLong(0)
     private val isReleased = AtomicBoolean(false)
     private val detachCallbacks = mutableListOf<() -> Unit>()
     private var detachCompleted = false
@@ -65,7 +66,7 @@ internal class UhidCommandBridge(
         identity: BackendIdentity,
         isBackendActive: () -> Boolean = { true },
     ) {
-        synchronized(stateLock) {
+        val generation = synchronized(stateLock) {
             if (isReleased.get()) return
             clearPendingMotion()
             clearButtonHoldsLocked()
@@ -73,7 +74,6 @@ internal class UhidCommandBridge(
             backendActiveCheck.set(isBackendActive)
             cancelGeneration.incrementAndGet()
             mutableCapsLockOn.value = false
-            runCatching { backend.setCapsLockListener(capsListenerFor(backend)) }
             mutableState.update { current ->
                 current.copy(
                     fallbackDiagnostic = null,
@@ -91,7 +91,9 @@ internal class UhidCommandBridge(
                     ),
                 )
             }
+            attachGeneration.incrementAndGet()
         }
+        registerCapsLockListener(backend, generation, isBackendActive)
     }
 
     fun onConnected(
@@ -101,13 +103,14 @@ internal class UhidCommandBridge(
         isBackendActive: () -> Boolean = { true },
         onConnectionFailed: (String) -> Unit,
     ) {
-        synchronized(stateLock) {
+        val generation = synchronized(stateLock) {
             if (isReleased.get()) return
             clearPendingMotion()
             clearButtonHoldsLocked()
             activeBackend.set(backend)
             backendActiveCheck.set(isBackendActive)
             cancelGeneration.incrementAndGet()
+            attachGeneration.incrementAndGet()
         }
         submit {
             if (!isCurrentBackend(backend, isBackendActive)) return@submit
@@ -129,7 +132,7 @@ internal class UhidCommandBridge(
 
             if (!isCurrentBackend(backend, isBackendActive)) return@submit
 
-            runCatching { backend.setCapsLockListener(capsListenerFor(backend)) }
+            if (!registerCapsLockListener(backend, generation, isBackendActive)) return@submit
 
             val uhidState = try {
                 val error = backend.ensureDevices()
@@ -188,6 +191,7 @@ internal class UhidCommandBridge(
             clearButtonHoldsLocked()
             backendActiveCheck.set { false }
             mutableCapsLockOn.value = false
+            attachGeneration.incrementAndGet()
             activeBackend.getAndSet(null)
         }
         submit {
@@ -208,6 +212,7 @@ internal class UhidCommandBridge(
                 clearButtonHoldsLocked()
                 backendActiveCheck.set { false }
                 mutableCapsLockOn.value = false
+                attachGeneration.incrementAndGet()
                 activeBackend.getAndSet(null)
             }
         }
@@ -733,9 +738,51 @@ internal class UhidCommandBridge(
         }
     }
 
-    private fun capsListenerFor(backend: HidBackend): CapsLockListener = { on ->
+    private fun registerCapsLockListener(
+        backend: HidBackend,
+        generation: Long,
+        isBackendActive: () -> Boolean,
+    ): Boolean {
+        if (!isCurrentAttachment(backend, generation, isBackendActive)) return false
+        runCatching { backend.setCapsLockListener(capsListenerFor(backend, generation)) }
+        if (shouldClearStaleListener(backend, generation, isBackendActive)) {
+            runCatching { backend.setCapsLockListener(null) }
+            return false
+        }
+        return true
+    }
+
+    private fun isCurrentAttachment(
+        backend: HidBackend,
+        generation: Long,
+        isBackendActive: () -> Boolean,
+    ): Boolean = synchronized(stateLock) {
+        !isReleased.get() &&
+            activeBackend.get() === backend &&
+            attachGeneration.get() == generation &&
+            isBackendActive()
+    }
+
+    private fun shouldClearStaleListener(
+        backend: HidBackend,
+        generation: Long,
+        isBackendActive: () -> Boolean,
+    ): Boolean = synchronized(stateLock) {
+        if (isReleased.get() || activeBackend.get() !== backend) {
+            true
+        } else if (attachGeneration.get() == generation) {
+            !isBackendActive()
+        } else {
+            false
+        }
+    }
+
+    private fun capsListenerFor(backend: HidBackend, generation: Long): CapsLockListener = { on ->
         synchronized(stateLock) {
-            if (!isReleased.get() && activeBackend.get() === backend) {
+            if (!isReleased.get() &&
+                activeBackend.get() === backend &&
+                attachGeneration.get() == generation
+            ) {
                 mutableCapsLockOn.value = on
             }
         }
@@ -759,6 +806,7 @@ internal class UhidCommandBridge(
                 clearPendingMotion()
                 clearButtonHoldsLocked()
                 activeBackend.set(null)
+                attachGeneration.incrementAndGet()
                 backendActiveCheck.set { false }
                 mutableCapsLockOn.value = false
                 true

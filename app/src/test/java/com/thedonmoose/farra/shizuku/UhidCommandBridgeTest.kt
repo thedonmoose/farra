@@ -1156,7 +1156,115 @@ class UhidCommandBridgeTest {
         bridge.release()
     }
 
-    private class CapsBackend(private val failOnSet: Exception? = null) : HidBackend {
+    @Test
+    fun attachReadyRegistersCapsListenerOutsideStateLock() {
+        val stateLock = Any()
+        val state = MutableStateFlow(BackendUiState())
+        val bridge = UhidCommandBridge(state, stateLock = stateLock, sleeper = {})
+        var heldLockDuringSet: Boolean? = null
+        val backend = CapsBackend(
+            onSetListener = { listener ->
+                if (listener != null) {
+                    heldLockDuringSet = Thread.holdsLock(stateLock)
+                }
+            },
+        )
+
+        bridge.attachReady(backend, ActiveBackend.DIRECT_UINPUT, BackendIdentity(1, 2))
+
+        assertEquals(false, heldLockDuringSet)
+        assertTrue(state.value.connection is ConnectionState.Connected)
+        assertNotNull(backend.listener)
+        bridge.release()
+    }
+
+    @Test
+    fun attachReadyClearsListenerAndIgnoresCallbackWhenDetachedDuringRegistration() {
+        val state = MutableStateFlow(BackendUiState())
+        val bridge = UhidCommandBridge(state, sleeper = {})
+        val setEntered = CountDownLatch(1)
+        val allowSetReturn = CountDownLatch(1)
+        val attachFinished = CountDownLatch(1)
+        var capturedListener: CapsLockListener? = null
+        val backend = CapsBackend(
+            onSetListener = { listener ->
+                if (listener != null) {
+                    capturedListener = listener
+                    setEntered.countDown()
+                    allowSetReturn.await(2, TimeUnit.SECONDS)
+                }
+            },
+        )
+
+        val worker = Thread {
+            bridge.attachReady(backend, ActiveBackend.DIRECT_UINPUT, BackendIdentity(1, 2))
+            attachFinished.countDown()
+        }
+        worker.start()
+
+        assertTrue(setEntered.await(2, TimeUnit.SECONDS))
+        bridge.detach()
+        drain(bridge)
+        allowSetReturn.countDown()
+        assertTrue(attachFinished.await(2, TimeUnit.SECONDS))
+        worker.join(2_000)
+
+        assertNull(backend.listener)
+        capturedListener!!(true)
+        assertFalse(bridge.capsLockOn.value)
+        bridge.release()
+    }
+
+    @Test
+    fun attachReadyIgnoresStaleListenerAndDoesNotClearWhenSameBackendReattached() {
+        val state = MutableStateFlow(BackendUiState())
+        val bridge = UhidCommandBridge(state, sleeper = {})
+        val firstSetEntered = CountDownLatch(1)
+        val allowFirstSetReturn = CountDownLatch(1)
+        val firstAttachFinished = CountDownLatch(1)
+        val listenerHistory = mutableListOf<CapsLockListener?>()
+        var firstCall = true
+        val backend = CapsBackend(
+            onSetListener = { listener ->
+                synchronized(listenerHistory) { listenerHistory += listener }
+                if (listener != null && firstCall) {
+                    firstCall = false
+                    firstSetEntered.countDown()
+                    allowFirstSetReturn.await(2, TimeUnit.SECONDS)
+                }
+            },
+        )
+
+        val worker = Thread {
+            bridge.attachReady(backend, ActiveBackend.DIRECT_UINPUT, BackendIdentity(1, 2))
+            firstAttachFinished.countDown()
+        }
+        worker.start()
+
+        assertTrue(firstSetEntered.await(2, TimeUnit.SECONDS))
+        bridge.attachReady(backend, ActiveBackend.DIRECT_UINPUT, BackendIdentity(1, 2))
+        val secondListener = backend.listener
+        allowFirstSetReturn.countDown()
+        assertTrue(firstAttachFinished.await(2, TimeUnit.SECONDS))
+        worker.join(2_000)
+
+        val firstListener = synchronized(listenerHistory) { listenerHistory.first() }
+        assertNotNull(firstListener)
+        assertNotNull(secondListener)
+        assertFalse(synchronized(listenerHistory) { listenerHistory.contains(null) })
+
+        firstListener!!(true)
+        assertFalse(bridge.capsLockOn.value)
+        secondListener!!(true)
+        assertTrue(bridge.capsLockOn.value)
+        bridge.release()
+    }
+
+    private class CapsBackend(
+        private val failOnSet: Exception? = null,
+        private val onSetListener: ((CapsLockListener?) -> Unit)? = null,
+    ) : HidBackend {
+        @Volatile
         var listener: CapsLockListener? = null
         override fun ensureDevices(): String? = null
         override fun destroyDevices() = Unit
@@ -1167,6 +1275,7 @@ class UhidCommandBridgeTest {
         override fun key(usageCode: Int, down: Boolean) = Unit
         override fun releaseAll() = Unit
         override fun setCapsLockListener(listener: CapsLockListener?) {
+            onSetListener?.invoke(listener)
             if (listener != null) failOnSet?.let { throw it }
             this.listener = listener
         }
