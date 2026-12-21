@@ -1293,6 +1293,76 @@ class UhidCommandBridgeTest {
         bridge.release()
     }
 
+    @Test
+    fun onConnectedResetsCapsLockOnWhenReplacingActiveBackend() {
+        val state = MutableStateFlow(BackendUiState())
+        val bridge = UhidCommandBridge(state, sleeper = {})
+        val firstBackend = CapsBackend()
+        val secondBackend = CapsBackend()
+
+        bridge.attachReady(firstBackend, ActiveBackend.DIRECT_UINPUT, BackendIdentity(1, 2))
+        drain(bridge)
+        val staleListener = firstBackend.listener!!
+        staleListener(true)
+        assertTrue(bridge.capsLockOn.value)
+
+        bridge.onConnected(
+            backend = secondBackend,
+            backendKind = ActiveBackend.SHIZUKU,
+            resolveIdentity = { BackendIdentity(2000, 4242, shizukuVersion = 13) },
+            onConnectionFailed = { throw AssertionError("Unexpected failure: $it") },
+        )
+        drain(bridge)
+
+        assertFalse(bridge.capsLockOn.value)
+        staleListener(true)
+        assertFalse(bridge.capsLockOn.value)
+        secondBackend.listener!!(true)
+        assertTrue(bridge.capsLockOn.value)
+        bridge.release()
+    }
+
+    @Test
+    fun onConnectedIdentityFailureClearsBackendCapsListenerOutsideStateLock() {
+        val stateLock = Any()
+        val state = MutableStateFlow(BackendUiState())
+        val bridge = UhidCommandBridge(state, stateLock = stateLock, sleeper = {})
+        var recordClears = false
+        var clearCalled = false
+        var heldLockDuringClear: Boolean? = null
+        val backend = CapsBackend(
+            onSetListener = { listener ->
+                if (recordClears && listener == null) {
+                    clearCalled = true
+                    heldLockDuringClear = Thread.holdsLock(stateLock)
+                }
+            },
+        )
+
+        bridge.attachReady(backend, ActiveBackend.DIRECT_UINPUT, BackendIdentity(1, 2))
+        drain(bridge)
+        backend.listener!!(true)
+        assertTrue(bridge.capsLockOn.value)
+        recordClears = true
+
+        var failure: String? = null
+        bridge.onConnected(
+            backend = backend,
+            backendKind = ActiveBackend.SHIZUKU,
+            resolveIdentity = { throw RemoteException("Binder died") },
+            onConnectionFailed = { failure = it },
+        )
+        drain(bridge)
+
+        assertNotNull(failure)
+        assertTrue(failure!!.isNotBlank())
+        assertTrue(clearCalled)
+        assertEquals(false, heldLockDuringClear)
+        assertNull(backend.listener)
+        assertFalse(bridge.capsLockOn.value)
+        bridge.release()
+    }
+
     private class CapsBackend(
         private val failOnSet: Exception? = null,
         private val onSetListener: ((CapsLockListener?) -> Unit)? = null,

@@ -115,6 +115,7 @@ internal class UhidCommandBridge(
             activeBackend.set(backend)
             backendActiveCheck.set(isBackendActive)
             cancelGeneration.incrementAndGet()
+            mutableCapsLockOn.value = false
             val nextGeneration = attachGeneration.incrementAndGet()
             val nextListener = capsListenerFor(backend, nextGeneration)
             activeCapsListener = nextListener
@@ -805,8 +806,8 @@ internal class UhidCommandBridge(
             !isReleased.get() && activeBackend.get() === backend && isBackendActive()
         }
 
-    private fun clearIfCurrentBackend(backend: HidBackend, isBackendActive: () -> Boolean): Boolean =
-        synchronized(stateLock) {
+    private fun clearIfCurrentBackend(backend: HidBackend, isBackendActive: () -> Boolean): Boolean {
+        val cleared = synchronized(stateLock) {
             if (!isReleased.get() && activeBackend.get() === backend && isBackendActive()) {
                 clearPendingMotion()
                 clearButtonHoldsLocked()
@@ -820,6 +821,11 @@ internal class UhidCommandBridge(
                 false
             }
         }
+        if (cleared) {
+            runCatching { backend.setCapsLockListener(null) }
+        }
+        return cleared
+    }
 
     private fun isCancelled(backend: HidBackend, startGeneration: Long): Boolean =
         synchronized(stateLock) {
