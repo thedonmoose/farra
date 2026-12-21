@@ -208,8 +208,12 @@ internal class UhidCommandBridge(
                 val reattached = synchronized(stateLock) {
                     !isReleased.get() && activeBackend.get() === backend
                 }
-                if (backend != null && !reattached) {
-                    cleanupBackend(backend)
+                if (backend != null) {
+                    if (reattached) {
+                        runCatching { backend.releaseAll() }
+                    } else {
+                        cleanupBackend(backend)
+                    }
                 }
                 onDetached()
             }

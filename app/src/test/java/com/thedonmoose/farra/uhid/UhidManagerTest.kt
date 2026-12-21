@@ -287,6 +287,27 @@ class UhidManagerTest {
         manager.destroyDevices()
     }
 
+    @Test
+    fun drainEventsInvokesCapsCallbackOutsideReadLock() {
+        val callbackEntered = java.util.concurrent.CountDownLatch(1)
+        val allowCallbackReturn = java.util.concurrent.CountDownLatch(1)
+        val transport = FakeUhidTransport()
+        val device = UhidDevice.create(
+            transport = transport,
+            config = UhidProtocol.KEYBOARD_CONFIG,
+            reportDescriptor = HidDescriptors.KEYBOARD_REPORT_DESCRIPTOR,
+            onCapsLock = {
+                callbackEntered.countDown()
+                allowCallbackReturn.await(2, java.util.concurrent.TimeUnit.SECONDS)
+            },
+        )
+        transport.pendingReads.add(outputEvent(0x02))
+        assertTrue(callbackEntered.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(device.drainEvents())
+        allowCallbackReturn.countDown()
+        device.destroy()
+    }
+
     private fun outputEvent(led: Int): ByteArray {
         val bytes = ByteArray(UhidProtocol.UHID_EVENT_SIZE)
         java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {

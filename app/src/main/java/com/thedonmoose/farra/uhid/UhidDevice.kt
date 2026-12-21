@@ -106,18 +106,23 @@ internal class UhidDevice private constructor(
         transport.write(UhidProtocol.encodeInput2(report))
     }
 
-    fun drainEvents(): Boolean = synchronized(readLock) {
-        if (closed) return false
-        for (i in 0 until MAX_DRAIN_ITERATIONS) {
-            val read = try {
-                transport.readNonBlocking(drainBuffer)
-            } catch (_: IOException) {
-                return false
+    fun drainEvents(): Boolean {
+        var latestCapsLock: Boolean? = null
+        val ok = synchronized(readLock) {
+            if (closed) return false
+            for (i in 0 until MAX_DRAIN_ITERATIONS) {
+                val read = try {
+                    transport.readNonBlocking(drainBuffer)
+                } catch (_: IOException) {
+                    return false
+                }
+                if (read <= 0) break
+                LedReports.capsLockFromUhidOutput(drainBuffer, read)?.let { latestCapsLock = it }
             }
-            if (read <= 0) break
-            LedReports.capsLockFromUhidOutput(drainBuffer, read)?.let { onCapsLock?.invoke(it) }
+            true
         }
-        true
+        latestCapsLock?.let { onCapsLock?.invoke(it) }
+        return ok
     }
 
     private fun startReader() {

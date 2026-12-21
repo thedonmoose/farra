@@ -1286,7 +1286,7 @@ class UhidCommandBridgeTest {
         assertNotNull(reattachedListener)
         assertSame(reattachedListener, backend.listener)
         assertEquals(0, backend.destroyedCount)
-        assertEquals(0, backend.releasedCount)
+        assertEquals(1, backend.releasedCount)
 
         firstListener!!(true)
         assertFalse(bridge.capsLockOn.value)
