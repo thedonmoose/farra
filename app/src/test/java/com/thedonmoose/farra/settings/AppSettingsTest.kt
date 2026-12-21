@@ -21,6 +21,9 @@ class AppSettingsTest {
         assertFalse(defaults.keepScreenOn)
         assertEquals(BackendMode.AUTO, defaults.backendMode)
         assertEquals(RestoreTrigger.NONE, defaults.restoreTrigger)
+        assertEquals(ModifierBehavior.HOLD, defaults.modifierBehavior)
+        assertTrue(defaults.longPressDragEnabled)
+        assertEquals(500, defaults.longPressDragTimeoutMs)
     }
 
     @Test
@@ -53,5 +56,18 @@ class AppSettingsTest {
         ).sanitized()
         assertEquals(AppSettings.DEFAULT_POINTER_SENSITIVITY, infSettings.pointerSensitivity, 1e-6f)
         assertEquals(AppSettings.DEFAULT_SCROLL_SPEED, infSettings.scrollSpeed, 1e-6f)
+    }
+
+    @Test
+    fun sanitizedClampsLongPressDragTimeoutToBounds() {
+        assertEquals(
+            AppSettings.MIN_LONG_PRESS_DRAG_TIMEOUT_MS,
+            AppSettings(longPressDragTimeoutMs = 0).sanitized().longPressDragTimeoutMs,
+        )
+        assertEquals(
+            AppSettings.MAX_LONG_PRESS_DRAG_TIMEOUT_MS,
+            AppSettings(longPressDragTimeoutMs = 60_000).sanitized().longPressDragTimeoutMs,
+        )
+        assertEquals(650, AppSettings(longPressDragTimeoutMs = 650).sanitized().longPressDragTimeoutMs)
     }
 }

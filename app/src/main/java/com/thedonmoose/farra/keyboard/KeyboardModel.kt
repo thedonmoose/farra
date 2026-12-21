@@ -81,4 +81,5 @@ fun interface KeyboardActionListener {
 data class KeyboardUiSnapshot(
     val activeLayer: KeyboardLayer = KeyboardLayer.PRIMARY,
     val pressedKeyIds: Set<String> = emptySet(),
+    val latchedUsages: Set<Int> = emptySet(),
 )

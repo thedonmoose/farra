@@ -314,4 +314,257 @@ class KeyboardEngineTest {
         assertTrue(actions.isEmpty())
         assertEquals(KeyboardLayer.PRIMARY, engine.snapshot.activeLayer)
     }
+
+    private val stickyActions = mutableListOf<KeyboardAction>()
+    private val stickyEngine = KeyboardEngine(
+        layout = KeyboardLayouts.THUMB_FIRST_HYBRID,
+        listener = KeyboardActionListener { stickyActions += it },
+        stickyModifiers = true,
+    )
+
+    @Test
+    fun stickyTapLatchesModifierAndReleasesAfterNextKey() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+        val keyC = key(KeyboardLayer.PRIMARY, "primary_c")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(1)
+        assertEquals(listOf(KeyboardAction.KeyDown(HidDescriptors.KEY_LEFT_CTRL)), stickyActions)
+        assertEquals(setOf(HidDescriptors.KEY_LEFT_CTRL), stickyEngine.snapshot.latchedUsages)
+
+        stickyEngine.onPointerDown(2, keyC)
+        stickyEngine.onPointerUp(2)
+        assertEquals(
+            listOf(
+                KeyboardAction.KeyDown(HidDescriptors.KEY_LEFT_CTRL),
+                KeyboardAction.KeyDown(HidDescriptors.KEY_C),
+                KeyboardAction.KeyUp(HidDescriptors.KEY_C),
+                KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL),
+            ),
+            stickyActions,
+        )
+        assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
+    }
+
+    @Test
+    fun stickyHoldChordReleasesModifierWithoutLatching() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+        val keyC = key(KeyboardLayer.PRIMARY, "primary_c")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerDown(2, keyC)
+        stickyEngine.onPointerUp(2)
+        stickyEngine.onPointerUp(1)
+
+        assertEquals(
+            listOf(
+                KeyboardAction.KeyDown(HidDescriptors.KEY_LEFT_CTRL),
+                KeyboardAction.KeyDown(HidDescriptors.KEY_C),
+                KeyboardAction.KeyUp(HidDescriptors.KEY_C),
+                KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL),
+            ),
+            stickyActions,
+        )
+        assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
+    }
+
+    @Test
+    fun stickyTapOnLatchedModifierUnlatchesIt() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(1)
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(1)
+
+        assertEquals(
+            listOf(
+                KeyboardAction.KeyDown(HidDescriptors.KEY_LEFT_CTRL),
+                KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL),
+            ),
+            stickyActions,
+        )
+        assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
+    }
+
+    @Test
+    fun stickyLatchedModifierSurvivesLayerSwitchAndStacks() {
+        val shift = key(KeyboardLayer.PRIMARY, "primary_shift")
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+
+        stickyEngine.onPointerDown(1, shift)
+        stickyEngine.onPointerUp(1)
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(1)
+
+        assertEquals(
+            setOf(HidDescriptors.KEY_LEFT_SHIFT, HidDescriptors.KEY_LEFT_CTRL),
+            stickyEngine.snapshot.latchedUsages,
+        )
+    }
+
+    @Test
+    fun stickyResetReleasesLatchedModifiers() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(1)
+        stickyEngine.reset()
+
+        assertEquals(KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL), stickyActions.last())
+        assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
+    }
+
+    @Test
+    fun disablingStickyReleasesLatchedModifiers() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(1)
+        stickyEngine.stickyModifiers = false
+
+        assertEquals(KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL), stickyActions.last())
+        assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
+    }
+
+    @Test
+    fun holdModeNeverLatchesModifiers() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+
+        engine.onPointerDown(1, ctrl)
+        engine.onPointerUp(1)
+
+        assertEquals(
+            listOf(
+                KeyboardAction.KeyDown(HidDescriptors.KEY_LEFT_CTRL),
+                KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL),
+            ),
+            actions,
+        )
+        assertTrue(engine.snapshot.latchedUsages.isEmpty())
+    }
+
+    @Test
+    fun stickyTwoPointersOnSameModifierLatchWithSingleReference() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+        val keyC = key(KeyboardLayer.PRIMARY, "primary_c")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerDown(2, ctrl)
+        stickyEngine.onPointerUp(1)
+        stickyEngine.onPointerUp(2)
+        stickyEngine.onPointerDown(3, keyC)
+        stickyEngine.onPointerUp(3)
+
+        assertEquals(KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL), stickyActions.last())
+        assertEquals(
+            1,
+            stickyActions.count { it == KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL) },
+        )
+        assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
+    }
+
+    @Test
+    fun stickyUnlatchPressWhoseLatchWasConsumedDoesNotOverRelease() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+        val keyC = key(KeyboardLayer.PRIMARY, "primary_c")
+        val keyD = key(KeyboardLayer.PRIMARY, "primary_d")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(1)
+        stickyEngine.onPointerDown(2, keyC)
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(2)
+        stickyEngine.onPointerUp(1)
+        stickyEngine.onPointerDown(3, keyD)
+        stickyEngine.onPointerUp(3)
+
+        val ctrlDowns = stickyActions.count { it == KeyboardAction.KeyDown(HidDescriptors.KEY_LEFT_CTRL) }
+        val ctrlUps = stickyActions.count { it == KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL) }
+        assertEquals(ctrlDowns, ctrlUps)
+        assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
+    }
+
+    @Test
+    fun disablingStickyWhileModifierHeldDoesNotLatchOnRelease() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.stickyModifiers = false
+        stickyEngine.onPointerUp(1)
+
+        assertEquals(KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL), stickyActions.last())
+        assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
+    }
+
+    @Test
+    fun stickyKeyUpDoesNotReleaseLatchCreatedAfterItWentDown() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+        val keyC = key(KeyboardLayer.PRIMARY, "primary_c")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(1)
+        stickyEngine.onPointerDown(2, keyC)
+        stickyEngine.stickyModifiers = false
+        stickyEngine.stickyModifiers = true
+        stickyEngine.onPointerDown(3, ctrl)
+        stickyEngine.onPointerUp(3)
+        stickyEngine.onPointerUp(2)
+
+        assertEquals(setOf(HidDescriptors.KEY_LEFT_CTRL), stickyEngine.snapshot.latchedUsages)
+    }
+
+    @Test
+    fun stickyStaleUnlatchPressDoesNotRemoveNewerLatch() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+        val keyC = key(KeyboardLayer.PRIMARY, "primary_c")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(1)
+        stickyEngine.onPointerDown(2, ctrl)
+        stickyEngine.onPointerDown(3, keyC)
+        stickyEngine.onPointerUp(3)
+        stickyEngine.onPointerDown(4, ctrl)
+        stickyEngine.onPointerUp(4)
+        stickyEngine.onPointerUp(2)
+
+        assertEquals(setOf(HidDescriptors.KEY_LEFT_CTRL), stickyEngine.snapshot.latchedUsages)
+    }
+
+    @Test
+    fun stickyLayerSwitchWhileModifierHeldChordsAndDoesNotLatch() {
+        val shift = key(KeyboardLayer.PRIMARY, "primary_shift")
+        val switchKey = KeyboardLayouts.THUMB_FIRST_HYBRID.layers
+            .getValue(KeyboardLayer.PRIMARY)
+            .flatMap { it.keys }
+            .first { it.behavior is KeyBehavior.SwitchLayer }
+
+        stickyEngine.onPointerDown(1, shift)
+        stickyEngine.onPointerDown(2, switchKey)
+        stickyEngine.onPointerUp(2)
+        stickyEngine.onPointerUp(1)
+
+        assertEquals(KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_SHIFT), stickyActions.last())
+        assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
+    }
+
+    @Test
+    fun stickyReleasingUnlatchPressBeforeChordedKeyKeepsModifierDown() {
+        val ctrl = key(KeyboardLayer.PRIMARY, "primary_ctrl")
+        val keyC = key(KeyboardLayer.PRIMARY, "primary_c")
+
+        stickyEngine.onPointerDown(1, ctrl)
+        stickyEngine.onPointerUp(1)
+        stickyEngine.onPointerDown(2, ctrl)
+        stickyEngine.onPointerDown(3, keyC)
+        stickyEngine.onPointerUp(2)
+        assertTrue(stickyActions.none { it == KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL) })
+
+        stickyEngine.onPointerUp(3)
+        assertEquals(
+            listOf(KeyboardAction.KeyUp(HidDescriptors.KEY_C), KeyboardAction.KeyUp(HidDescriptors.KEY_LEFT_CTRL)),
+            stickyActions.takeLast(2),
+        )
+        assertTrue(stickyEngine.snapshot.latchedUsages.isEmpty())
+    }
 }

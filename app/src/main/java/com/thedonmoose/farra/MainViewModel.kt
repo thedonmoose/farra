@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import com.thedonmoose.farra.keyboard.KeyboardAction
 import com.thedonmoose.farra.restore.RestoreSession
 import com.thedonmoose.farra.settings.AppSettings
+import com.thedonmoose.farra.settings.ModifierBehavior
 import com.thedonmoose.farra.settings.RestoreTrigger
 import com.thedonmoose.farra.settings.SettingsRepository
 import com.thedonmoose.farra.settings.createSettingsStore
@@ -76,6 +77,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setRestoreTrigger(restoreTrigger: RestoreTrigger) {
         updateSettings { it.copy(restoreTrigger = restoreTrigger) }
+    }
+
+    fun setModifierBehavior(modifierBehavior: ModifierBehavior) {
+        updateSettings { it.copy(modifierBehavior = modifierBehavior) }
+    }
+
+    fun setLongPressDragEnabled(enabled: Boolean) {
+        updateSettings { it.copy(longPressDragEnabled = enabled) }
+    }
+
+    fun setLongPressDragTimeoutMs(timeoutMs: Int) {
+        updateSettings { it.copy(longPressDragTimeoutMs = timeoutMs) }
     }
 
     fun resetSettingsToDefaults() {

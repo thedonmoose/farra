@@ -1,16 +1,16 @@
 # Gestures & Layouts
 
-When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` exposes two input views switched via the `Pad | Keys` pill in the `46dp` `TouchpadTopBar`, alongside a `Settings` pill and a 3-dot overflow menu (`Debug Panel`, `Release All Inputs`, `Disconnect`).
+When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` exposes two input views switched via the `Pad | Keys` pill in the `46dp` `TouchpadTopBar`, alongside a gear `Settings` button (`46dp` touch target, `34dp` circle). `Debug Panel`, `Release All Inputs`, and `Disconnect` live in the `SettingsScreen` `Session` card, enabled only while `uhidReady`.
 
 `TouchpadTopBar` uses a non-overlapping three-slot layout so controls never collide on ~`400dp` widths; the center cluster stays centered when space allows and otherwise shifts between the start and end slots:
 
 ```text
-[● Farra]      [_] [Pad | Keys] [✕]      [Settings] [⋮]
+[● Farra]      [_] [Pad | Keys] [✕]      [⚙]
 ```
 
 | Control | Action |
 |---|---|
-| `_` (Minimize) | Single tap. Closes overflow menu and debug sheet, resets touchpad input, `releaseAll()`, then `moveTaskToBack(true)`; the effective `RestoreTrigger` activates in `onStop()` once Farra leaves the foreground. If Farra is the only task on its display, a home activity is launched on that display first. Virtual HID devices stay attached. |
+| `_` (Minimize) | Single tap. Closes the debug sheet, resets touchpad input, `releaseAll()`, then `moveTaskToBack(true)`; the effective `RestoreTrigger` activates in `onStop()` once Farra leaves the foreground. If Farra is the only task on its display, a home activity is launched on that display first. Virtual HID devices stay attached. |
 | `✕` (Quit, coral tint) | Single tap, no confirmation. Same input reset, dismisses restore UI, then `MainViewModel.quit` tears down HID and calls `finishAndRemoveTask()`. |
 
 `StatusScreen` shows only `✕` (Quit) in its header row, after the `Settings` pill.
@@ -37,7 +37,7 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(1f)`) → `
 |---|---|---|
 | 1-finger move | Relative cursor motion (`TouchpadAction.Move`) | Enters `SingleMove` once distance `> tapSlop`; scales deltas with smoothstep velocity curve (`3t² - 2t³`) and `SubPixelAccumulator`. `TouchpadSurfaceView` replays `MotionEvent` history (`0 until historySize`) before current samples. |
 | 1-finger tap | Zero-delay left click (`TapClick(BUTTON_LEFT)`) | Release within `tapSlop` and `tapTimeoutMs` (`220 ms`). No double-tap-drag wait is imposed, so single taps fire immediately on `UP`. |
-| Long-press & drag | Left-button drag (`DragStart` → `DragEnd`) | Holding 1 finger within `longPressSlop` for `longPressTimeoutMs` (`500 ms`) triggers `LONG_PRESS` haptic, cyan ring/glow, and `LEFT_SOURCE_DRAG` hold until pointer release. Moving past `longPressSlop` cancels long-press without emitting motion until `tapSlop` is exceeded. |
+| Long-press & drag | Left-button drag (`DragStart` → `DragEnd`) | When `AppSettings.longPressDragEnabled` (default `true`), holding 1 finger within `longPressSlop` for `longPressTimeoutMs` (`AppSettings.longPressDragTimeoutMs`, default `500 ms`, `250..1000 ms`) triggers `LONG_PRESS` haptic, cyan ring/glow, and `LEFT_SOURCE_DRAG` hold until pointer release. Moving past `longPressSlop` cancels long-press without emitting motion until `tapSlop` is exceeded. |
 | 2-finger scroll | Natural vertical & horizontal scroll (`Scroll`) | Triggered when either finger exceeds `twoFingerSlop`; averages both deltas, divides by `scrollStep`, and accumulates via `SubPixelAccumulator`. With `naturalScroll = true`, dragging down (`+dy`) emits `+vertical` and dragging right (`+dx`) emits `-horizontal`. |
 | 2-finger tap | Right click (`TapClick(BUTTON_RIGHT)`) | Both pointers lift within `twoFingerTapTimeoutMs` (`260 ms`), supporting staggered release (`TwoFingerTapCompleting`) within `tapSlop`. |
 | 3+ fingers | Ignored (`IgnoredMultiTouch`) | Cancels active scroll/tap tracking until all pointers lift. |
@@ -60,7 +60,8 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(1f)`) → `
 | `twoFingerSlop` | `12 dp` | `28 px` | Per-finger travel threshold to enter 2-finger scroll |
 | `tapTimeoutMs` | `220 ms` | `220 ms` | Max duration for 1-finger tap |
 | `twoFingerTapTimeoutMs` | `260 ms` | `260 ms` | Max duration for 2-finger right-click tap |
-| `longPressTimeoutMs` | `500 ms` | `500 ms` | Hold duration to trigger `DragStart` |
+| `longPressTimeoutMs` | `500 ms` | `500 ms` | Hold duration to trigger `DragStart` (`AppSettings.longPressDragTimeoutMs`, `250..1000 ms`) |
+| `longPressDragEnabled` | `true` | `true` | When `false`, long-press is never scheduled (`AppSettings.longPressDragEnabled`) |
 
 ## View 2 — Split Touchpad Strip + Keyboard (`InputMode.KEYS`)
 
@@ -69,7 +70,7 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 ### Input & Engine Mechanics
 
 - **Strip drag capture:** `TouchpadSurfaceView` calls `parent?.requestDisallowInterceptTouchEvent(true)` on `ACTION_DOWN`, so drags starting in the 42% strip continue smoothly across the keyboard area without triggering key presses.
-- **Multi-touch hold-only modifiers:** `KeyboardEngine` emits `KeyDown` on press and `KeyUp` on release for modifiers (`⇧`, `Ctrl`, `Alt`, `⌘`), using purely momentary hold state without latching.
+- **Modifier behavior (`AppSettings.modifierBehavior`, persisted as `modifier_behavior`):** `HOLD` (default) emits `KeyDown` on press and `KeyUp` on release for modifiers (`⇧`, `Ctrl`, `Alt`, `⌘`) without latching. `STICKY` latches a modifier released without a non-modifier key pressed during the hold; the latch is released after the next non-modifier key's `KeyUp`, by tapping the latched modifier again, by switching back to `HOLD`, or by `reset()`. Holding a modifier while pressing another key is a chord and never latches. Latched modifiers render pressed via `KeyboardUiSnapshot.latchedUsages`.
 - **Direct 1-tap shifted symbols:** Keys with `requiresShift = true` acquire `KEY_LEFT_SHIFT` (`0xE1`) before acquiring their base usage code and release in reverse order. Per-usage `usageRefCounts` prevents releasing Shift while `⇧` or another shifted symbol is still held.
 - **Lock-on-down & native OS repeat:** `PhysicalKeyboardView` resolves `hitTestKey` once on pointer down and binds that `KeySpec` to the active pointer ID until lift. `KeyboardEngine` sends discrete `KeyDown`/`KeyUp` events; key repeat is driven by the target OS.
 - **Safe release ordering:** `KeyboardEngine.reset()` emits `KeyUp` for non-modifier usages first and modifier usages second.

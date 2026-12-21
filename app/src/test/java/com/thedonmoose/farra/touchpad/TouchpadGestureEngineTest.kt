@@ -195,6 +195,27 @@ class TouchpadGestureEngineTest {
     }
 
     @Test
+    fun longPressDragDisabledNeverSchedulesOrStartsDrag() {
+        val (engine, scheduler, actions) = createEngine(TouchpadConfig(longPressDragEnabled = false))
+
+        engine.onFrame(FrameAction.DOWN, listOf(PointerSample(0, 200f, 200f)), 0L)
+        assertEquals(null, scheduler.pendingDelayMs)
+        assertFalse(engine.isDragging)
+
+        engine.onFrame(FrameAction.UP, listOf(PointerSample(0, 200f, 200f)), 100L)
+        assertEquals(listOf(TouchpadAction.TapClick(HidDescriptors.BUTTON_LEFT)), actions)
+    }
+
+    @Test
+    fun longPressDragUsesConfiguredTimeout() {
+        val config = TouchpadConfig.fromDensity(density = 2f, longPressTimeoutMs = 800L)
+        val (engine, scheduler, _) = createEngine(config)
+
+        engine.onFrame(FrameAction.DOWN, listOf(PointerSample(0, 200f, 200f)), 0L)
+        assertEquals(800L, scheduler.pendingDelayMs)
+    }
+
+    @Test
     fun configFromDensitySplitsLongPressSlopAndSetsFiveHundredMsTimeout() {
         val defaultConfig = TouchpadConfig()
         assertEquals(500L, defaultConfig.longPressTimeoutMs)

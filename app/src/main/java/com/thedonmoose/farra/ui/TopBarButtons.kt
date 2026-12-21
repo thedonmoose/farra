@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.R
 
 private val ButtonDiameter = 34.dp
+private val SettingsTouchTarget = 46.dp
 private val MinimizeTint = Color(0xFFE2E8F0)
 private val MinimizeBackground = Color(0xFF202636)
 private val MinimizeBorder = Color(0xFF323B52)
@@ -54,6 +55,34 @@ private fun TopBarIconButton(
             tint = tint,
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+@Composable
+internal fun SettingsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(SettingsTouchTarget)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Settings" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(ButtonDiameter)
+                .clip(CircleShape)
+                .background(MinimizeBackground)
+                .border(1.dp, MinimizeBorder, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_settings),
+                contentDescription = null,
+                tint = MinimizeTint,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 

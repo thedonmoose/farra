@@ -57,6 +57,8 @@ import com.thedonmoose.farra.keyboard.PreviewRect
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.thedonmoose.farra.settings.ModifierBehavior
+import kotlin.math.roundToInt
 
 private val KeyboardPanelBackground = Color(0xFF181A1F)
 private val KeyStandardBg = Color(0xFF2F333D)
@@ -123,6 +125,7 @@ fun PhysicalKeyboardView(
     hapticsEnabled: Boolean = true,
     keypressPreviewEnabled: Boolean = false,
     previewState: KeypressPreviewState? = null,
+    modifierBehavior: ModifierBehavior = ModifierBehavior.HOLD,
 ) {
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -132,6 +135,7 @@ fun PhysicalKeyboardView(
         KeyboardEngine(
             layout = KeyboardLayouts.THUMB_FIRST_HYBRID,
             listener = { action -> latestOnAction(action) },
+            stickyModifiers = modifierBehavior == ModifierBehavior.STICKY,
         )
     }
     var snapshot by remember { mutableStateOf(engine.snapshot) }
@@ -212,6 +216,11 @@ fun PhysicalKeyboardView(
         clearPreviews()
     }
 
+    LaunchedEffect(modifierBehavior) {
+        engine.stickyModifiers = modifierBehavior == ModifierBehavior.STICKY
+        snapshot = engine.snapshot
+    }
+
     LaunchedEffect(enabled) {
         if (!enabled) {
             resetKeyboard()
@@ -268,7 +277,10 @@ fun PhysicalKeyboardView(
                     key(placed.key.id) {
                         KeyCap(
                             key = placed.key,
-                            isPressed = enabled && placed.key.id in snapshot.pressedKeyIds,
+                            isPressed = enabled && (
+                                placed.key.id in snapshot.pressedKeyIds ||
+                                    (placed.key.behavior as? KeyBehavior.HidKey)?.usageCode in snapshot.latchedUsages
+                                ),
                         )
                     }
                 }
