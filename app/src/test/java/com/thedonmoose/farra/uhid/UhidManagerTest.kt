@@ -267,6 +267,26 @@ class UhidManagerTest {
         assertEquals(false, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
     }
 
+    @Test
+    fun setCapsLockListenerReplaysEventReceivedBeforeRegistration() {
+        val readFinished = java.util.concurrent.CountDownLatch(1)
+        val transports = mutableListOf<FakeUhidTransport>()
+        val manager = UhidManager {
+            FakeUhidTransport(
+                onRead = { readFinished.countDown() },
+            ).also(transports::add)
+        }
+        assertNull(manager.ensureDevices())
+
+        transports[1].pendingReads.add(outputEvent(0x02))
+        assertTrue(readFinished.await(2, java.util.concurrent.TimeUnit.SECONDS))
+
+        val seen = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        manager.setCapsLockListener { seen.add(it) }
+        assertEquals(true, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+        manager.destroyDevices()
+    }
+
     private fun outputEvent(led: Int): ByteArray {
         val bytes = ByteArray(UhidProtocol.UHID_EVENT_SIZE)
         java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
@@ -281,6 +301,7 @@ class UhidManagerTest {
     private class FakeUhidTransport(
         private val failOnWrite: IOException? = null,
         val pendingReads: java.util.concurrent.ConcurrentLinkedDeque<ByteArray> = java.util.concurrent.ConcurrentLinkedDeque(),
+        private val onRead: (() -> Unit)? = null,
     ) : UhidTransport {
         val writes = mutableListOf<ByteArray>()
         var closed = false
@@ -298,6 +319,7 @@ class UhidManagerTest {
         override fun readNonBlocking(buffer: ByteArray): Int {
             val next = pendingReads.pollFirst() ?: return 0
             next.copyInto(buffer)
+            onRead?.invoke()
             return next.size
         }
 
