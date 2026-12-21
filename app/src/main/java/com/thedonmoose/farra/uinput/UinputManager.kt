@@ -27,12 +27,13 @@ class UinputManager internal constructor(
         releaseAndDestroyUnlocked()
 
         var createdMouse = INVALID_FD
+        var createdKeyboard = INVALID_FD
         return@synchronized try {
             createdMouse = transport.createMouse()
             if (createdMouse < 0) {
                 throw IOException("Invalid mouse uinput fd ($createdMouse)")
             }
-            val createdKeyboard = transport.createKeyboard(HidToLinuxKeyMap.allLinuxKeyCodes())
+            createdKeyboard = transport.createKeyboard(HidToLinuxKeyMap.allLinuxKeyCodes())
             if (createdKeyboard < 0) {
                 throw IOException("Invalid keyboard uinput fd ($createdKeyboard)")
             }
@@ -45,6 +46,9 @@ class UinputManager internal constructor(
         } catch (t: Throwable) {
             if (createdMouse >= 0) {
                 runCatching { transport.destroyDevice(createdMouse) }
+            }
+            if (createdKeyboard >= 0) {
+                runCatching { transport.destroyDevice(createdKeyboard) }
             }
             mouseFd = INVALID_FD
             keyboardFd = INVALID_FD
