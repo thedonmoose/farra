@@ -1251,11 +1251,12 @@ class UhidCommandBridgeTest {
         val firstListener = synchronized(listenerHistory) { listenerHistory.first() }
         assertNotNull(firstListener)
         assertNotNull(secondListener)
+        assertSame(secondListener, backend.listener)
         assertFalse(synchronized(listenerHistory) { listenerHistory.contains(null) })
 
         firstListener!!(true)
         assertFalse(bridge.capsLockOn.value)
-        secondListener!!(true)
+        backend.listener!!(true)
         assertTrue(bridge.capsLockOn.value)
         bridge.release()
     }
