@@ -13,8 +13,6 @@ import kotlin.system.exitProcess
 class FarraUserService : IFarraService.Stub {
 
     private val uhidManager: UhidManager
-    private val capsListenerLock = Any()
-    private var activeCapsForwarder: CapsLockListener? = null
 
     @Keep
     constructor() : this(UhidManager())
@@ -67,11 +65,7 @@ class FarraUserService : IFarraService.Stub {
     }
 
     override fun setCapsLockListener(listener: ICapsLockListener?) {
-        synchronized(capsListenerLock) {
-            val forwarder = listener?.let(::capsForwarderFor)
-            activeCapsForwarder = forwarder
-            uhidManager.setCapsLockListener(forwarder)
-        }
+        uhidManager.setCapsLockListener(listener?.let(::capsForwarderFor))
     }
 
     private fun capsForwarderFor(remote: ICapsLockListener): CapsLockListener {
@@ -80,12 +74,7 @@ class FarraUserService : IFarraService.Stub {
             try {
                 remote.onCapsLock(on)
             } catch (_: RemoteException) {
-                synchronized(capsListenerLock) {
-                    if (activeCapsForwarder === forwarder) {
-                        activeCapsForwarder = null
-                        uhidManager.setCapsLockListener(null)
-                    }
-                }
+                uhidManager.clearCapsLockListenerIfSame(forwarder)
             }
         }
         return forwarder

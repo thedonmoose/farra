@@ -51,21 +51,28 @@ class UhidManager internal constructor(
     }
 
     override fun setCapsLockListener(listener: CapsLockListener?) {
-        val cached = synchronized(capsStateLock) {
+        synchronized(capsStateLock) {
             capsListener = listener
-            if (listener != null) lastCapsLockOn else null
+            val cached = lastCapsLockOn
+            if (listener != null && cached != null) {
+                listener(cached)
+            }
         }
-        if (listener != null && cached != null) {
-            listener(cached)
+    }
+
+    internal fun clearCapsLockListenerIfSame(expected: CapsLockListener) {
+        synchronized(capsStateLock) {
+            if (capsListener === expected) {
+                capsListener = null
+            }
         }
     }
 
     private fun onCapsLockChanged(on: Boolean) {
-        val listener = synchronized(capsStateLock) {
+        synchronized(capsStateLock) {
             lastCapsLockOn = on
-            capsListener
+            capsListener?.invoke(on)
         }
-        listener?.invoke(on)
     }
 
     override fun destroyDevices() {
