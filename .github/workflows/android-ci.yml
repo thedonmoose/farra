@@ -40,7 +40,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: test-reports
+          name: test-reports-${{ github.run_attempt }}
           path: |
             app/build/reports/tests/
             app/build/test-results/
