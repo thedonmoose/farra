@@ -1,6 +1,7 @@
 package com.thedonmoose.farra.keyboard
 
 import com.thedonmoose.farra.uhid.HidDescriptors
+import java.util.Locale
 
 object KeyboardLayouts {
     private const val HYBRID_COLS = 20
@@ -143,7 +144,7 @@ object KeyboardLayouts {
     private fun row(vararg keys: KeySpec): KeyRow = KeyRow(totalCols = HYBRID_COLS, keys = keys.toList())
 
     private fun letter(char: String, usageCode: Int): KeySpec =
-        hidKey("primary_$char", char, usageCode, shiftedLabel = char.uppercase())
+        hidKey("primary_$char", char, usageCode, shiftedLabel = char.uppercase(Locale.ROOT))
 
     private fun hidKey(
         id: String,

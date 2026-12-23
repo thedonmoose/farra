@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class KeyLabelsTest {
     private val allKeys = KeyboardLayouts.THUMB_FIRST_HYBRID.layers.values
@@ -81,7 +82,8 @@ class KeyLabelsTest {
     fun letterShiftedLabelIsUppercase() {
         val letters = allKeys.filter { it.isLetter }
         assertEquals(26, letters.size)
-        letters.forEach { assertEquals(it.label.uppercase(), it.shiftedLabel) }
+        letters.forEach { assertEquals(it.label.uppercase(Locale.ROOT), it.shiftedLabel) }
+        assertEquals("I", key("primary_i").shiftedLabel)
     }
 
     @Test
