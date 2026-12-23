@@ -1,7 +1,7 @@
 name: PR Agent
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
   issue_comment:
     types: [created]
@@ -11,7 +11,7 @@ jobs:
     if: >-
       ${{
         github.event.sender.type != 'Bot' && (
-          github.event_name == 'pull_request_target' ||
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
           (
             github.event.issue.pull_request &&
             contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
@@ -31,32 +31,59 @@ jobs:
           private-key: ${{ secrets.REVIEW_APP_PRIVATE_KEY }}
 
       - id: target
-        if: github.event_name == 'pull_request_target' || startsWith(github.event.comment.body, '/review')
+        if: github.event_name == 'pull_request' || startsWith(github.event.comment.body, '/review')
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
         run: |
           sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if { [ "$EVENT_NAME" = pull_request ] && [ "$EVENT_ACTION" = synchronize ]; } || { [ "$EVENT_NAME" = issue_comment ] && [[ "$COMMENT_BODY" =~ (^|[[:space:]])-i([[:space:]]|$) ]]; }; then
+            model=gemini/gemini-4-hydrogen
+          else
+            model=gemini/gemini-4-neon
+          fi
+          echo "model=$model" >> "$GITHUB_OUTPUT"
           gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" --silent \
             -f state=pending -f context=pr-agent/review \
             -f description="Review in progress" -f target_url="$RUN_URL"
 
+      - id: checkout-pr-agent
+        if: steps.target.outputs.sha
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: The-PR-Agent/pr-agent
+          ref: e34269a5faca6de7c5ef29b0a8eee417ee3019d0 # v0.51.0
+          path: _pr-agent
+          persist-credentials: false
+
+      - id: setup-uv
+        if: steps.target.outputs.sha
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.10"
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: _pr-agent/uv.lock
+
       - id: pragent
         if: steps.target.outputs.sha
-        uses: The-PR-Agent/pr-agent@efdde4afe14aa401a3889012c7f3e9ef3081a430 # v0.49.0
+        working-directory: _pr-agent
         env:
+          LITELLM_LOCAL_MODEL_COST_MAP: "True"
+          PYTHONPATH: .
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          DEEPSEEK.KEY: ${{ secrets.DEEPSEEK_KEY }}
-          CONFIG.MODEL: deepseek/deepseek-flash
+          GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CONFIG.MODEL: ${{ steps.target.outputs.model }}
           CONFIG.FALLBACK_MODELS: "[]"
-          # The app token cannot call GET /user, so name the login PR-Agent posts as (must match `<app-slug>[bot]`).
-          # Without it, PR-Agent cannot recognise its own review comments: pushes run full reviews and each review posts a new comment.
+          CONFIG.AI_TIMEOUT: "300"
+          # The app token cannot call GET /user, so name the login PR-Agent posts as. Without it, PR-Agent cannot
+          # recognise its own review comments: pushes run full reviews and each review posts a new comment.
           GITHUB.AGENT_LOGIN: pr-agent-thedonmoose[bot]
-          # 128k input + 128k output: PR-Agent subtracts max_output_tokens from max_model_tokens.
-          CONFIG.CUSTOM_MODEL_MAX_TOKENS: "262144"
-          CONFIG.MAX_MODEL_TOKENS: "262144"
-          CONFIG.MAX_OUTPUT_TOKENS: "131072"
           CONFIG.OUTPUT_RUN_DETAILS: "true"
           PR_REVIEWER.NUM_MAX_FINDINGS: "10"
           PR_REVIEWER.INLINE_KEY_ISSUES: "true"
@@ -64,10 +91,12 @@ jobs:
           github_action_config.auto_describe: "false"
           github_action_config.auto_improve: "false"
           github_action_config.pr_actions: '["opened", "reopened", "ready_for_review"]'
-          # Pushes review only the files changed since the last review; with no earlier review it falls back to a full one.
           github_action_config.handle_push_trigger: "true"
           github_action_config.push_commands: '["/review -i"]'
           github_action_config.enable_output: "true"
+        run: |
+          uv sync --frozen --no-install-project --no-dev --extra github
+          uv run --no-sync python -m pr_agent.servers.github_action_runner
 
       - if: always() && steps.target.outputs.sha
         env:
