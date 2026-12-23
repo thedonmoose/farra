@@ -124,4 +124,53 @@ class ShiftCapsLockTest {
         engine.onPointerDown(1, key("sym_at"))
         assertFalse(engine.snapshot.shiftActive)
     }
+
+    @Test
+    fun singleTapShiftDisengagesCapsLockAndClearsDoubleTap() {
+        engine.capsLockOn = true
+        tap(shift)
+        assertEquals(listOf(shiftDown, shiftUp, capsDown, capsUp), actions)
+
+        actions.clear()
+        engine.capsLockOn = false
+        now += 50
+        tap(shift)
+        assertEquals(listOf(shiftDown, shiftUp), actions)
+    }
+
+    @Test
+    fun chordedShiftWhileCapsLockOnDoesNotDisengageCapsLock() {
+        engine.capsLockOn = true
+        engine.onPointerDown(1, shift)
+        engine.onPointerDown(2, key("primary_a"))
+        engine.onPointerUp(2)
+        engine.onPointerUp(1)
+        assertEquals(
+            listOf(
+                shiftDown,
+                KeyboardAction.KeyDown(HidDescriptors.KEY_A),
+                KeyboardAction.KeyUp(HidDescriptors.KEY_A),
+                shiftUp,
+            ),
+            actions,
+        )
+    }
+
+    @Test
+    fun resetWhileShiftHeldWithCapsLockOnDoesNotToggleCapsLock() {
+        engine.capsLockOn = true
+        engine.onPointerDown(1, shift)
+        actions.clear()
+        engine.reset()
+        assertEquals(listOf(shiftUp), actions)
+    }
+
+    @Test
+    fun capsLockClearedBeforeShiftReleaseDoesNotToggleCapsLock() {
+        engine.capsLockOn = true
+        engine.onPointerDown(1, shift)
+        engine.capsLockOn = false
+        engine.onPointerUp(1)
+        assertEquals(listOf(shiftDown, shiftUp), actions)
+    }
 }

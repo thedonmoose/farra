@@ -164,4 +164,54 @@ class StickyShiftCapsLockTest {
         assertFalse(engine.snapshot.shiftActive)
         assertEquals(shiftUp, actions.last())
     }
+
+    @Test
+    fun singleTapShiftWhileCapsLockOnDisengagesWithoutLatching() {
+        engine.capsLockOn = true
+        tap(shift)
+        assertEquals(listOf(shiftDown, shiftUp, capsDown, capsUp), actions)
+        assertTrue(engine.snapshot.latchedUsages.isEmpty())
+        assertFalse(engine.snapshot.shiftActive)
+
+        actions.clear()
+        engine.capsLockOn = false
+        now += 50
+        tap(shift)
+        assertEquals(listOf(shiftDown), actions)
+        assertEquals(setOf(HidDescriptors.KEY_LEFT_SHIFT), engine.snapshot.latchedUsages)
+    }
+
+    @Test
+    fun singleTapShiftWhileCapsLockOnKeepsOtherLatchedModifiers() {
+        tap(ctrl)
+        engine.capsLockOn = true
+        actions.clear()
+
+        tap(shift)
+        assertEquals(listOf(shiftDown, shiftUp, capsDown, capsUp), actions)
+        assertEquals(setOf(HidDescriptors.KEY_LEFT_CTRL), engine.snapshot.latchedUsages)
+    }
+
+    @Test
+    fun chordedShiftWhileCapsLockOnDoesNotDisengageOrLatch() {
+        engine.capsLockOn = true
+        engine.onPointerDown(1, shift)
+        engine.onPointerDown(2, letterA)
+        engine.onPointerUp(2)
+        engine.onPointerUp(1)
+        assertEquals(listOf(shiftDown, aDown, aUp, shiftUp), actions)
+        assertTrue(engine.snapshot.latchedUsages.isEmpty())
+    }
+
+    @Test
+    fun singleTapShiftWhileCapsLockOnUnlatchesExistingShiftAndDisengages() {
+        tap(shift)
+        engine.capsLockOn = true
+        actions.clear()
+
+        tap(shift)
+        assertEquals(listOf(shiftUp, capsDown, capsUp), actions)
+        assertTrue(engine.snapshot.latchedUsages.isEmpty())
+        assertFalse(engine.snapshot.shiftActive)
+    }
 }

@@ -6,6 +6,7 @@ class KeyboardEngine(
     private val layout: KeyboardLayout = KeyboardLayouts.THUMB_FIRST_HYBRID,
     private val listener: KeyboardActionListener,
     stickyModifiers: Boolean = false,
+    var capsLockOn: Boolean = false,
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private class ModifierPress(var chorded: Boolean = false, val unlatchEpoch: Long? = null)
@@ -98,12 +99,15 @@ class KeyboardEngine(
         }
         when (val behavior = key.behavior) {
             is KeyBehavior.HidKey -> {
-                if (key.isShiftKey && !usedAsModifier) {
+                val disengageCaps = key.isShiftKey && !usedAsModifier && capsLockOn
+                if (disengageCaps) {
+                    shiftDoubleTap.clear()
+                } else if (key.isShiftKey && !usedAsModifier) {
                     shiftDoubleTap.onTapReleased(key.id, clockMs())
                 }
                 val press = modifierPresses.remove(pointerId)
                 val consumed = consumedLatched.remove(pointerId)
-                if (stickyModifiers && press != null && !press.chorded && press.unlatchEpoch == null) {
+                if (!disengageCaps && stickyModifiers && press != null && !press.chorded && press.unlatchEpoch == null) {
                     if (behavior.usageCode in latchEpochs) {
                         releaseUsage(behavior.usageCode)
                     } else {
@@ -121,6 +125,10 @@ class KeyboardEngine(
                 }
                 if (consumed != null) {
                     releaseLatched(consumed)
+                }
+                if (disengageCaps) {
+                    acquireUsage(HidDescriptors.KEY_CAPS_LOCK)
+                    releaseUsage(HidDescriptors.KEY_CAPS_LOCK)
                 }
             }
             is KeyBehavior.SwitchLayer,
