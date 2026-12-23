@@ -3,6 +3,7 @@
 #include <jni.h>
 #include <linux/input.h>
 #include <linux/uinput.h>
+#include <poll.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
@@ -51,10 +52,10 @@ static int ioctl_void(int fd, unsigned long req) {
     return rc;
 }
 
-static int open_uinput(JNIEnv *env, jobjectArray error_out) {
+static int open_uinput(JNIEnv *env, jobjectArray error_out, int flags) {
     int fd;
     do {
-        fd = open(UINPUT_DEVICE_PATH, O_WRONLY | O_NONBLOCK);
+        fd = open(UINPUT_DEVICE_PATH, flags | O_NONBLOCK);
     } while (fd < 0 && errno == EINTR);
     if (fd < 0) {
         set_error(env, error_out, "open(/dev/uinput)", errno);
@@ -115,7 +116,7 @@ Java_com_thedonmoose_farra_uinput_UinputNative_nativeCreateMouse(
     jobjectArray error_out
 ) {
     (void)thiz;
-    int fd = open_uinput(env, error_out);
+    int fd = open_uinput(env, error_out, O_WRONLY);
     if (fd < 0) {
         return -1;
     }
@@ -179,16 +180,26 @@ Java_com_thedonmoose_farra_uinput_UinputNative_nativeCreateKeyboard(
         return -1;
     }
 
-    int fd = open_uinput(env, error_out);
+    int fd = open_uinput(env, error_out, O_RDWR);
     if (fd < 0) {
         return -1;
     }
 
     if (ioctl_int(fd, UI_SET_EVBIT, EV_KEY) < 0 ||
-        ioctl_int(fd, UI_SET_EVBIT, EV_SYN) < 0) {
+        ioctl_int(fd, UI_SET_EVBIT, EV_SYN) < 0 ||
+        ioctl_int(fd, UI_SET_EVBIT, EV_LED) < 0) {
         set_error(env, error_out, "UI_SET_EVBIT(keyboard)", errno);
         close(fd);
         return -1;
+    }
+
+    static const int led_bits[] = {LED_NUML, LED_CAPSL, LED_SCROLLL};
+    for (size_t i = 0; i < sizeof(led_bits) / sizeof(led_bits[0]); i++) {
+        if (ioctl_int(fd, UI_SET_LEDBIT, led_bits[i]) < 0) {
+            set_error(env, error_out, "UI_SET_LEDBIT(keyboard)", errno);
+            close(fd);
+            return -1;
+        }
     }
 
     jsize len = (*env)->GetArrayLength(env, linux_key_codes);
@@ -380,6 +391,61 @@ Java_com_thedonmoose_farra_uinput_UinputNative_nativeEmitKeyEvents(
     (*env)->ReleaseIntArrayElements(env, codes_arr, codes, JNI_ABORT);
     (*env)->ReleaseIntArrayElements(env, values_arr, values, JNI_ABORT);
     return err;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_thedonmoose_farra_uinput_UinputNative_nativeReadEvents(
+    JNIEnv *env,
+    jobject thiz,
+    jint fd,
+    jint timeout_ms,
+    jintArray out_arr
+) {
+    (void)thiz;
+    if (fd < 0) {
+        return -EBADF;
+    }
+    jsize capacity = out_arr == NULL ? 0 : (*env)->GetArrayLength(env, out_arr) / 3;
+    if (capacity <= 0) {
+        return -EINVAL;
+    }
+    if (capacity > BATCH_STACK_CAP) {
+        capacity = BATCH_STACK_CAP;
+    }
+
+    struct pollfd pfd = {.fd = fd, .events = POLLIN, .revents = 0};
+    int pr;
+    do {
+        pr = poll(&pfd, 1, timeout_ms);
+    } while (pr < 0 && errno == EINTR);
+    if (pr < 0) {
+        return -errno;
+    }
+    if (pr == 0) {
+        return 0;
+    }
+    if ((pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0 && (pfd.revents & POLLIN) == 0) {
+        return -EIO;
+    }
+
+    struct input_event events[BATCH_STACK_CAP];
+    ssize_t n;
+    do {
+        n = read(fd, events, (size_t)capacity * sizeof(struct input_event));
+    } while (n < 0 && errno == EINTR);
+    if (n < 0) {
+        return errno == EAGAIN ? 0 : -errno;
+    }
+
+    jint count = (jint)((size_t)n / sizeof(struct input_event));
+    jint packed[BATCH_STACK_CAP * 3];
+    for (jint i = 0; i < count; i++) {
+        packed[i * 3] = events[i].type;
+        packed[i * 3 + 1] = events[i].code;
+        packed[i * 3 + 2] = events[i].value;
+    }
+    (*env)->SetIntArrayRegion(env, out_arr, 0, count * 3, packed);
+    return count;
 }
 
 JNIEXPORT jstring JNICALL

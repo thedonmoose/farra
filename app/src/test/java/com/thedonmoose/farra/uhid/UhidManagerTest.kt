@@ -59,7 +59,7 @@ class UhidManagerTest {
         val manager = UhidManager {
             val idx = transports.size
             FakeUhidTransport(
-                pendingReads = ArrayDeque(
+                pendingReads = java.util.concurrent.ConcurrentLinkedDeque(
                     listOf(
                         byteArrayOf(UhidProtocol.UHID_START.toByte(), 0, 0, 0),
                         byteArrayOf(UhidProtocol.UHID_OUTPUT.toByte(), 0, 0, 0),
@@ -250,13 +250,143 @@ class UhidManagerTest {
         return packet.copyOfRange(6, 6 + size)
     }
 
+    @Test
+    fun uhidOutputReportOnKeyboardReachesCapsListener() {
+        val transports = mutableListOf<FakeUhidTransport>()
+        val manager = UhidManager { FakeUhidTransport().also(transports::add) }
+        val seen = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        manager.setCapsLockListener { seen.add(it) }
+        assertNull(manager.ensureDevices())
+
+        transports[1].pendingReads.add(outputEvent(0x02))
+        assertEquals(true, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+        transports[1].pendingReads.add(outputEvent(0x00))
+        assertEquals(false, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+
+        manager.destroyDevices()
+        assertEquals(false, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun setCapsLockListenerReplaysEventReceivedBeforeRegistration() {
+        val readFinished = java.util.concurrent.CountDownLatch(1)
+        val transports = mutableListOf<FakeUhidTransport>()
+        val manager = UhidManager {
+            FakeUhidTransport(
+                onRead = { readFinished.countDown() },
+            ).also(transports::add)
+        }
+        assertNull(manager.ensureDevices())
+
+        transports[1].pendingReads.add(outputEvent(0x02))
+        assertTrue(readFinished.await(2, java.util.concurrent.TimeUnit.SECONDS))
+
+        val seen = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        manager.setCapsLockListener { seen.add(it) }
+        assertEquals(true, seen.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+        manager.destroyDevices()
+    }
+
+    @Test
+    fun drainEventsInvokesCapsCallbackOutsideReadLock() {
+        val callbackEntered = java.util.concurrent.CountDownLatch(1)
+        val allowCallbackReturn = java.util.concurrent.CountDownLatch(1)
+        val transport = FakeUhidTransport()
+        val device = UhidDevice.create(
+            transport = transport,
+            config = UhidProtocol.KEYBOARD_CONFIG,
+            reportDescriptor = HidDescriptors.KEYBOARD_REPORT_DESCRIPTOR,
+            onCapsLock = {
+                callbackEntered.countDown()
+                allowCallbackReturn.await(2, java.util.concurrent.TimeUnit.SECONDS)
+            },
+        )
+        transport.pendingReads.add(outputEvent(0x02))
+        assertTrue(callbackEntered.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(device.drainEvents())
+        allowCallbackReturn.countDown()
+        device.destroy()
+    }
+
+    @Test
+    fun drainEventsDeliversDecodedCapsEventWhenLaterReadThrowsIoException() {
+        val seen = mutableListOf<Boolean>()
+        val transport = FakeUhidTransport(throwIoAfterReads = 1)
+        transport.pendingReads.add(outputEvent(0x02))
+        val device = UhidDevice.create(
+            transport = transport,
+            config = UhidProtocol.KEYBOARD_CONFIG,
+            reportDescriptor = HidDescriptors.KEYBOARD_REPORT_DESCRIPTOR,
+            onCapsLock = { seen += it },
+        )
+        assertEquals(listOf(true), seen)
+        device.destroy()
+    }
+
+    @Test
+    fun drainEventsSerializesCapsCallbacksInOrder() {
+        val firstCallbackEntered = java.util.concurrent.CountDownLatch(1)
+        val allowFirstReturn = java.util.concurrent.CountDownLatch(1)
+        val secondReadDone = java.util.concurrent.CountDownLatch(1)
+        val seen = mutableListOf<Boolean>()
+        var calls = 0
+        var reads = 0
+        val transport = FakeUhidTransport(
+            onRead = {
+                reads++
+                if (reads == 2) secondReadDone.countDown()
+            },
+        )
+        val device = UhidDevice.create(
+            transport = transport,
+            config = UhidProtocol.KEYBOARD_CONFIG,
+            reportDescriptor = HidDescriptors.KEYBOARD_REPORT_DESCRIPTOR,
+            onCapsLock = { on ->
+                calls++
+                synchronized(seen) { seen += on }
+                if (calls == 1) {
+                    firstCallbackEntered.countDown()
+                    allowFirstReturn.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                }
+            },
+        )
+        transport.pendingReads.add(outputEvent(0x02))
+        assertTrue(firstCallbackEntered.await(2, java.util.concurrent.TimeUnit.SECONDS))
+
+        val secondDrain = Thread {
+            transport.pendingReads.add(outputEvent(0x00))
+            device.drainEvents()
+        }
+        secondDrain.start()
+        assertTrue(secondReadDone.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        allowFirstReturn.countDown()
+        secondDrain.join(2_000)
+
+        assertEquals(listOf(true, false), synchronized(seen) { seen.toList() })
+        device.destroy()
+    }
+
+    private fun outputEvent(led: Int): ByteArray {
+        val bytes = ByteArray(UhidProtocol.UHID_EVENT_SIZE)
+        java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
+            putInt(0, UhidProtocol.UHID_OUTPUT)
+            putShort(4 + UhidProtocol.UHID_DATA_MAX, 1)
+        }
+        bytes[4] = led.toByte()
+        bytes[4 + UhidProtocol.UHID_DATA_MAX + 2] = 1
+        return bytes
+    }
+
     private class FakeUhidTransport(
         private val failOnWrite: IOException? = null,
-        val pendingReads: ArrayDeque<ByteArray> = ArrayDeque(),
+        val pendingReads: java.util.concurrent.ConcurrentLinkedDeque<ByteArray> = java.util.concurrent.ConcurrentLinkedDeque(),
+        private val onRead: (() -> Unit)? = null,
+        private val throwIoAfterReads: Int? = null,
     ) : UhidTransport {
         val writes = mutableListOf<ByteArray>()
         var closed = false
         var nextWriteError: IOException? = null
+        private var readCount = 0
 
         override fun write(data: ByteArray) {
             failOnWrite?.let { throw it }
@@ -268,8 +398,13 @@ class UhidManagerTest {
         }
 
         override fun readNonBlocking(buffer: ByteArray): Int {
-            val next = pendingReads.removeFirstOrNull() ?: return 0
+            throwIoAfterReads?.let { limit ->
+                if (readCount >= limit) throw IOException("simulated read failure")
+            }
+            val next = pendingReads.pollFirst() ?: return 0
+            readCount++
             next.copyInto(buffer)
+            onRead?.invoke()
             return next.size
         }
 

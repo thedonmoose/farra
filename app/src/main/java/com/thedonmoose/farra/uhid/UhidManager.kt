@@ -14,6 +14,10 @@ class UhidManager internal constructor(
     private var mouseDevice: UhidDevice? = null
     private var keyboardDevice: UhidDevice? = null
 
+    private val capsStateLock = Any()
+    private var capsListener: CapsLockListener? = null
+    private var lastCapsLockOn: Boolean? = null
+
     override fun ensureDevices(): String? = synchronized(lock) {
         if (isReadyUnlocked()) return@synchronized null
 
@@ -30,6 +34,7 @@ class UhidManager internal constructor(
                 transport = transportFactory(),
                 config = UhidProtocol.KEYBOARD_CONFIG,
                 reportDescriptor = HidDescriptors.KEYBOARD_REPORT_DESCRIPTOR,
+                onCapsLock = ::onCapsLockChanged,
             )
             mouseDevice = createdMouse
             keyboardDevice = createdKeyboard
@@ -38,7 +43,36 @@ class UhidManager internal constructor(
             runCatching { createdMouse?.destroy() }
             mouseDevice = null
             keyboardDevice = null
+            synchronized(capsStateLock) {
+                lastCapsLockOn = null
+                capsListener?.invoke(false)
+            }
             t.message ?: t::class.java.simpleName
+        }
+    }
+
+    override fun setCapsLockListener(listener: CapsLockListener?) {
+        synchronized(capsStateLock) {
+            capsListener = listener
+            val cached = lastCapsLockOn
+            if (listener != null && cached != null) {
+                listener(cached)
+            }
+        }
+    }
+
+    internal fun clearCapsLockListenerIfSame(expected: CapsLockListener) {
+        synchronized(capsStateLock) {
+            if (capsListener === expected) {
+                capsListener = null
+            }
+        }
+    }
+
+    private fun onCapsLockChanged(on: Boolean) {
+        synchronized(capsStateLock) {
+            lastCapsLockOn = on
+            capsListener?.invoke(on)
         }
     }
 
@@ -126,6 +160,9 @@ class UhidManager internal constructor(
         runCatching { keyboardDevice?.destroy() }
         mouseDevice = null
         keyboardDevice = null
+        synchronized(capsStateLock) {
+            lastCapsLockOn = null
+        }
     }
 
     private fun releaseAndDestroyUnlocked() {

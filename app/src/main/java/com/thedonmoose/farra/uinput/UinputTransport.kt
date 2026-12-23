@@ -19,6 +19,12 @@ interface UinputTransport {
 
     @Throws(IOException::class)
     fun emitKeyEvents(fd: Int, codes: IntArray, values: IntArray)
+
+    @Throws(IOException::class)
+    fun readEvents(fd: Int, timeoutMs: Int, out: IntArray): Int {
+        Thread.sleep(timeoutMs.toLong())
+        return 0
+    }
 }
 
 internal object UinputNative {
@@ -46,6 +52,8 @@ internal object UinputNative {
     external fun nativeEmitScroll(fd: Int, vertical: Int, horizontal: Int): Int
 
     external fun nativeEmitKeyEvents(fd: Int, codes: IntArray, values: IntArray): Int
+
+    external fun nativeReadEvents(fd: Int, timeoutMs: Int, out: IntArray): Int
 
     external fun nativeErrorString(errno: Int): String
 }
@@ -77,6 +85,19 @@ internal class JniUinputTransport : UinputTransport {
             throw IOException(errorOut[0] ?: "Failed to create /dev/uinput keyboard device")
         }
         return fd
+    }
+
+    override fun readEvents(fd: Int, timeoutMs: Int, out: IntArray): Int {
+        UinputNative.requireLoaded()
+        val rc = try {
+            UinputNative.nativeReadEvents(fd, timeoutMs, out)
+        } catch (e: UnsatisfiedLinkError) {
+            throw IOException("Native uinput symbol unavailable: ${e.message ?: "UnsatisfiedLinkError"}", e)
+        }
+        if (rc < 0) {
+            throw IOException("uinput read failed: ${formatErrno(-rc)}")
+        }
+        return rc
     }
 
     override fun destroyDevice(fd: Int) {
