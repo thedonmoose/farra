@@ -92,6 +92,9 @@ internal class UhidDevice private constructor(
 ) {
     private val drainBuffer = ByteArray(UhidProtocol.UHID_EVENT_SIZE)
     private val readLock = Any()
+    private val callbackLock = Any()
+    private var capsSeq = 0L
+    private var deliveredCapsSeq = 0L
 
     @Volatile
     private var closed = false
@@ -108,21 +111,34 @@ internal class UhidDevice private constructor(
 
     fun drainEvents(): Boolean {
         var latestCapsLock: Boolean? = null
-        val ok = synchronized(readLock) {
+        var seq = 0L
+        var ok = true
+        synchronized(readLock) {
             if (closed) return false
             for (i in 0 until MAX_DRAIN_ITERATIONS) {
                 val read = try {
                     transport.readNonBlocking(drainBuffer)
                 } catch (_: IOException) {
-                    return false
+                    ok = false
+                    break
                 }
                 if (read <= 0) break
                 LedReports.capsLockFromUhidOutput(drainBuffer, read)?.let { latestCapsLock = it }
             }
-            true
+            if (latestCapsLock != null) {
+                seq = ++capsSeq
+            }
         }
-        latestCapsLock?.let { onCapsLock?.invoke(it) }
+        latestCapsLock?.let { deliverCapsLock(it, seq) }
         return ok
+    }
+
+    private fun deliverCapsLock(on: Boolean, seq: Long) {
+        synchronized(callbackLock) {
+            if (seq <= deliveredCapsSeq) return
+            deliveredCapsSeq = seq
+            onCapsLock?.invoke(on)
+        }
     }
 
     private fun startReader() {
@@ -155,7 +171,8 @@ internal class UhidDevice private constructor(
         }
         runCatching { transport.write(UhidProtocol.encodeDestroy()) }
         runCatching { transport.close() }
-        onCapsLock?.invoke(false)
+        val seq = synchronized(readLock) { ++capsSeq }
+        deliverCapsLock(false, seq)
     }
 
     companion object {

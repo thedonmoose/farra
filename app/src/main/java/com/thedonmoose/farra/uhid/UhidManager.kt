@@ -45,6 +45,7 @@ class UhidManager internal constructor(
             keyboardDevice = null
             synchronized(capsStateLock) {
                 lastCapsLockOn = null
+                capsListener?.invoke(false)
             }
             t.message ?: t::class.java.simpleName
         }
