@@ -79,7 +79,7 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 
 ### Shift/Caps-Aware Labels
 
-`KeySpec.shiftedLabel` is the single source for both the shifted glyph and the corner hint. `resolveKeyLabel(key, shiftActive, capsLockOn = false)` returns `ResolvedKeyLabel(label, hint)` and is used by `KeyCap` and keypress previews. `shiftActive` is `KeyboardUiSnapshot.shiftActive` (a `⇧` key held, excluding a Caps Lock tap, or `KEY_LEFT_SHIFT` latched in `STICKY` mode); `capsLockOn` is a `PhysicalKeyboardView` / `TouchpadScreen` parameter (default `false`). When `capsLockOn`, the `⇧` key renders in its pressed style.
+`KeySpec.shiftedLabel` is the single source for both the shifted glyph and the corner hint. `resolveKeyLabel(key, shiftActive, capsLockOn = false)` returns `ResolvedKeyLabel(label, hint)` and is used by `KeyCap` and keypress previews. `shiftActive` is `KeyboardUiSnapshot.shiftActive` (a `⇧` key held, excluding a Caps Lock tap, or `KEY_LEFT_SHIFT` latched in `STICKY` mode); `capsLockOn` comes from `MainViewModel.capsLockOn` (host Caps Lock LED readback) and is passed from `MainActivity` through `TouchpadScreen` to `PhysicalKeyboardView` (both default to `false`). When `capsLockOn`, the `⇧` key renders in its pressed style.
 
 | Key kind | `shiftActive` | `capsLockOn` | Big label | Corner hint |
 |---|---|---|---|---|

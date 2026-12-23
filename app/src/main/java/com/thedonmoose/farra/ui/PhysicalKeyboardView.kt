@@ -409,6 +409,12 @@ fun PhysicalKeyboardView(
     }
 }
 
+internal fun isKeyHighlighted(
+    key: KeySpec,
+    isPressed: Boolean,
+    capsLockOn: Boolean,
+): Boolean = isPressed || (capsLockOn && key.isShiftKey)
+
 @Composable
 private fun KeyCap(
     key: KeySpec,
@@ -417,8 +423,7 @@ private fun KeyCap(
     capsLockOn: Boolean,
 ) {
     val visual = visualSpecFor(key.style)
-    val capsIndicatorOn = capsLockOn && key.isShiftKey
-    val highlighted = isPressed || capsIndicatorOn
+    val highlighted = isKeyHighlighted(key, isPressed, capsLockOn)
     val resolved = resolveKeyLabel(key, shiftActive, capsLockOn)
     val background = if (highlighted) visual.pressedBackground else visual.background
     val labelColor = if (highlighted) visual.pressedLabelColor else visual.labelColor

@@ -55,6 +55,26 @@ class StickyShiftCapsLockTest {
     }
 
     @Test
+    fun capsLockPreviewKeepsCapturedLabelAfterStickyShiftConsumed() {
+        val tracker = KeypressPreviewTracker()
+        tap(shift)
+        engine.onPointerDown(1, letterA)
+        val pressedLabel = resolveKeyLabel(
+            key = letterA,
+            shiftActive = engine.snapshot.shiftActive,
+            capsLockOn = true,
+        ).label
+        assertEquals("a", pressedLabel)
+        tracker.press(1, letterA, label = pressedLabel)
+
+        engine.onPointerUp(1)
+        tracker.release(1, nowMs = now)
+        assertFalse(engine.snapshot.shiftActive)
+        assertEquals("A", resolveKeyLabel(letterA, engine.snapshot.shiftActive, capsLockOn = true).label)
+        assertEquals("a", tracker.labelFor(letterA.id))
+    }
+
+    @Test
     fun doubleTapReleasesShiftLatchAndTogglesCaps() {
         tap(shift)
         now += SHIFT_DOUBLE_TAP_WINDOW_MS
