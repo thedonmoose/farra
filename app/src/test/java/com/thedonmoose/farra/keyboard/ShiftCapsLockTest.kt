@@ -173,4 +173,29 @@ class ShiftCapsLockTest {
         engine.onPointerUp(1)
         assertEquals(listOf(shiftDown, shiftUp), actions)
     }
+
+    @Test
+    fun switchingToSymbolsWhileCapsLockOnDisengagesCapsLock() {
+        engine.capsLockOn = true
+        tap(key("primary_symbols"))
+        assertEquals(KeyboardLayer.SYMBOLS, engine.snapshot.activeLayer)
+        assertEquals(listOf(capsDown, capsUp), actions)
+
+        actions.clear()
+        engine.capsLockOn = false
+        tap(key("sym_abc"))
+        assertEquals(KeyboardLayer.PRIMARY, engine.snapshot.activeLayer)
+        assertTrue(actions.isEmpty())
+    }
+
+    @Test
+    fun switchingBackToPrimaryWhileCapsLockOnDisengagesCapsLock() {
+        tap(key("primary_symbols"))
+        engine.capsLockOn = true
+        actions.clear()
+
+        tap(key("sym_abc"))
+        assertEquals(KeyboardLayer.PRIMARY, engine.snapshot.activeLayer)
+        assertEquals(listOf(capsDown, capsUp), actions)
+    }
 }

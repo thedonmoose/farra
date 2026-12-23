@@ -83,6 +83,9 @@ class KeyboardEngine(
                 if (stickyModifiers) {
                     modifierPresses.values.forEach { it.chorded = true }
                 }
+                if (capsLockOn && activeLayer != behavior.targetLayer) {
+                    tapCapsLock()
+                }
                 activeLayer = behavior.targetLayer
             }
             KeyBehavior.Spacer -> Unit
@@ -127,8 +130,7 @@ class KeyboardEngine(
                     releaseLatched(consumed)
                 }
                 if (disengageCaps) {
-                    acquireUsage(HidDescriptors.KEY_CAPS_LOCK)
-                    releaseUsage(HidDescriptors.KEY_CAPS_LOCK)
+                    tapCapsLock()
                 }
             }
             is KeyBehavior.SwitchLayer,
@@ -176,6 +178,12 @@ class KeyboardEngine(
             releaseLatched(mapOf(HidDescriptors.KEY_LEFT_SHIFT to epoch))
         }
         acquireUsage(HidDescriptors.KEY_CAPS_LOCK)
+    }
+
+    private fun tapCapsLock() {
+        shiftDoubleTap.clear()
+        acquireUsage(HidDescriptors.KEY_CAPS_LOCK)
+        releaseUsage(HidDescriptors.KEY_CAPS_LOCK)
     }
 
     private fun releaseLatched(latches: Map<Int, Long>) {

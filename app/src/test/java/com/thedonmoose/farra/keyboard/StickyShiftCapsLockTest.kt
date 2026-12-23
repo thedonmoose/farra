@@ -214,4 +214,16 @@ class StickyShiftCapsLockTest {
         assertTrue(engine.snapshot.latchedUsages.isEmpty())
         assertFalse(engine.snapshot.shiftActive)
     }
+
+    @Test
+    fun switchingToSymbolsWhileCapsLockOnDisengagesAndKeepsOtherLatches() {
+        tap(ctrl)
+        engine.capsLockOn = true
+        actions.clear()
+
+        tap(key("primary_symbols"))
+        assertEquals(KeyboardLayer.SYMBOLS, engine.snapshot.activeLayer)
+        assertEquals(listOf(capsDown, capsUp), actions)
+        assertEquals(setOf(HidDescriptors.KEY_LEFT_CTRL), engine.snapshot.latchedUsages)
+    }
 }
