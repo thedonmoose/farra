@@ -126,6 +126,7 @@ fun TouchpadScreen(
     onButtonHeld: (buttonMask: Int, down: Boolean) -> Unit,
     onReleaseAll: () -> Unit,
     uhidCallbacks: UhidDebugCallbacks,
+    capsLockOn: Boolean = false,
 ) {
     val touchpadHolder = remember { TouchpadViewHolder() }
     val keypressPreviewState = remember { KeypressPreviewState() }
@@ -302,6 +303,7 @@ fun TouchpadScreen(
                         keypressPreviewEnabled = settings.keypressPreviewEnabled,
                         previewState = keypressPreviewState,
                         modifierBehavior = settings.modifierBehavior,
+                        capsLockOn = capsLockOn,
                     )
                 }
             }

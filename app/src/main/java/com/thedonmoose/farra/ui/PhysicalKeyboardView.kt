@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -47,6 +48,8 @@ import com.thedonmoose.farra.keyboard.KeyGridGeometry
 import com.thedonmoose.farra.keyboard.KeyRow
 import com.thedonmoose.farra.keyboard.KeySpec
 import com.thedonmoose.farra.keyboard.KeyStyle
+import com.thedonmoose.farra.keyboard.isShiftKey
+import com.thedonmoose.farra.keyboard.resolveKeyLabel
 import com.thedonmoose.farra.keyboard.KeyboardAction
 import com.thedonmoose.farra.keyboard.KeyboardEngine
 import com.thedonmoose.farra.keyboard.KeyboardLayouts
@@ -126,6 +129,7 @@ fun PhysicalKeyboardView(
     keypressPreviewEnabled: Boolean = false,
     previewState: KeypressPreviewState? = null,
     modifierBehavior: ModifierBehavior = ModifierBehavior.HOLD,
+    capsLockOn: Boolean = false,
 ) {
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -136,11 +140,16 @@ fun PhysicalKeyboardView(
             layout = KeyboardLayouts.THUMB_FIRST_HYBRID,
             listener = { action -> latestOnAction(action) },
             stickyModifiers = modifierBehavior == ModifierBehavior.STICKY,
+            capsLockOn = capsLockOn,
         )
+    }
+    SideEffect {
+        engine.capsLockOn = capsLockOn
     }
     var snapshot by remember { mutableStateOf(engine.snapshot) }
     val pointerTracker = remember { PointerIdTracker() }
     val currentPreviewState by rememberUpdatedState(previewState)
+    val currentCapsLockOn by rememberUpdatedState(capsLockOn)
     val currentPreviewEnabled by rememberUpdatedState(enabled && keypressPreviewEnabled)
     val previewTracker = remember { KeypressPreviewTracker() }
     val scope = rememberCoroutineScope()
@@ -180,7 +189,7 @@ fun PhysicalKeyboardView(
                 val keyBounds = cell.copy(left = cell.left + gridOrigin.x, top = cell.top + gridOrigin.y)
                 KeypressPreviewBubble(
                     keyId = placed.key.id,
-                    label = placed.key.label,
+                    label = previewTracker.labelFor(placed.key.id) ?: placed.key.label,
                     bounds = KeypressPreviewGeometry.bubbleBounds(
                         key = keyBounds,
                         container = container,
@@ -281,6 +290,8 @@ fun PhysicalKeyboardView(
                                 placed.key.id in snapshot.pressedKeyIds ||
                                     (placed.key.behavior as? KeyBehavior.HidKey)?.usageCode in snapshot.latchedUsages
                                 ),
+                            shiftActive = snapshot.shiftActive,
+                            capsLockOn = capsLockOn,
                         )
                     }
                 }
@@ -322,7 +333,15 @@ fun PhysicalKeyboardView(
                                                     }
                                                     changed = true
                                                     if (currentPreviewEnabled &&
-                                                        previewTracker.press(enginePointerId, hitKey)
+                                                        previewTracker.press(
+                                                            pointerId = enginePointerId,
+                                                            key = hitKey,
+                                                            label = resolveKeyLabel(
+                                                                key = hitKey,
+                                                                shiftActive = engine.snapshot.shiftActive,
+                                                                capsLockOn = currentCapsLockOn,
+                                                            ).label,
+                                                        )
                                                     ) {
                                                         previewChanged = true
                                                     }
@@ -395,14 +414,24 @@ fun PhysicalKeyboardView(
     }
 }
 
+internal fun isKeyHighlighted(
+    key: KeySpec,
+    isPressed: Boolean,
+    capsLockOn: Boolean,
+): Boolean = isPressed || (capsLockOn && key.isShiftKey)
+
 @Composable
 private fun KeyCap(
     key: KeySpec,
     isPressed: Boolean,
+    shiftActive: Boolean,
+    capsLockOn: Boolean,
 ) {
     val visual = visualSpecFor(key.style)
-    val background = if (isPressed) visual.pressedBackground else visual.background
-    val labelColor = if (isPressed) visual.pressedLabelColor else visual.labelColor
+    val highlighted = isKeyHighlighted(key, isPressed, capsLockOn)
+    val resolved = resolveKeyLabel(key, shiftActive, capsLockOn)
+    val background = if (highlighted) visual.pressedBackground else visual.background
+    val labelColor = if (highlighted) visual.pressedLabelColor else visual.labelColor
     val borderModifier = if (visual.borderColor != null) {
         Modifier.border(1.dp, visual.borderColor, visual.shape)
     } else {
@@ -419,16 +448,16 @@ private fun KeyCap(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = key.label,
+            text = resolved.label,
             color = labelColor,
             fontSize = visual.fontSize,
             fontWeight = visual.fontWeight,
             maxLines = 1,
             softWrap = false,
         )
-        if (key.style == KeyStyle.NUMBER && key.hint != null) {
+        if (resolved.hint != null) {
             Text(
-                text = key.hint,
+                text = resolved.hint,
                 color = KeyNumberHint,
                 fontSize = 9.sp,
                 lineHeight = 9.sp,

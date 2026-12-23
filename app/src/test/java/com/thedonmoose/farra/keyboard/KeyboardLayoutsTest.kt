@@ -162,7 +162,7 @@ class KeyboardLayoutsTest {
     fun primaryLayerNumberRowAndHomeRowSpacersMatchSpec() {
         val primaryRows = KeyboardLayouts.THUMB_FIRST_HYBRID.layers.getValue(KeyboardLayer.PRIMARY)
         val r1 = primaryRows[0].keys
-        assertEquals(listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")"), r1.map { it.hint })
+        assertEquals(listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")"), r1.map { it.shiftedLabel })
         assertTrue(r1.all { it.style == KeyStyle.NUMBER })
 
         val r3 = placeRow(primaryRows[2])

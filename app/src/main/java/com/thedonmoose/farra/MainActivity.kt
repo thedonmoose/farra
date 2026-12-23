@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.state.collectAsStateWithLifecycle()
+            val capsLockOn by viewModel.capsLockOn.collectAsStateWithLifecycle()
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val settingsLoaded by viewModel.settingsLoaded.collectAsStateWithLifecycle()
             var inputMode by rememberSaveable { mutableStateOf(InputMode.PAD) }
@@ -222,6 +223,7 @@ class MainActivity : ComponentActivity() {
                             onButtonHeld = viewModel::setButtonHeld,
                             onReleaseAll = viewModel::releaseAll,
                             uhidCallbacks = uhidCallbacks,
+                            capsLockOn = capsLockOn,
                         )
                     }
 

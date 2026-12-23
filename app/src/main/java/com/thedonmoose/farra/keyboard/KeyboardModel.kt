@@ -1,5 +1,7 @@
 package com.thedonmoose.farra.keyboard
 
+import com.thedonmoose.farra.uhid.HidDescriptors
+
 enum class KeyboardLayer {
     PRIMARY,
     SYMBOLS,
@@ -35,13 +37,21 @@ data class KeySpec(
     val colSpan: Int,
     val style: KeyStyle,
     val behavior: KeyBehavior,
-    val hint: String? = null,
+    val shiftedLabel: String? = null,
 ) {
     init {
         require(id.isNotBlank()) { "KeySpec id must not be blank" }
         require(colSpan > 0) { "KeySpec colSpan must be positive: $colSpan" }
     }
 }
+
+val KeySpec.isShiftKey: Boolean
+    get() = (behavior as? KeyBehavior.HidKey)?.let {
+        it.usageCode == HidDescriptors.KEY_LEFT_SHIFT && !it.requiresShift
+    } == true
+
+val KeySpec.isLetter: Boolean
+    get() = shiftedLabel != null && label.length == 1 && label[0].isLetter()
 
 data class KeyRow(
     val totalCols: Int,
@@ -82,4 +92,5 @@ data class KeyboardUiSnapshot(
     val activeLayer: KeyboardLayer = KeyboardLayer.PRIMARY,
     val pressedKeyIds: Set<String> = emptySet(),
     val latchedUsages: Set<Int> = emptySet(),
+    val shiftActive: Boolean = false,
 )

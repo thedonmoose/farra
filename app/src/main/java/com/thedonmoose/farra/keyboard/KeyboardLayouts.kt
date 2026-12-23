@@ -1,6 +1,7 @@
 package com.thedonmoose.farra.keyboard
 
 import com.thedonmoose.farra.uhid.HidDescriptors
+import java.util.Locale
 
 object KeyboardLayouts {
     private const val HYBRID_COLS = 20
@@ -11,16 +12,16 @@ object KeyboardLayouts {
         layers = mapOf(
             KeyboardLayer.PRIMARY to listOf(
                 row(
-                    hidKey("primary_1", "1", HidDescriptors.KEY_1, style = KeyStyle.NUMBER, hint = "!"),
-                    hidKey("primary_2", "2", HidDescriptors.KEY_2, style = KeyStyle.NUMBER, hint = "@"),
-                    hidKey("primary_3", "3", HidDescriptors.KEY_3, style = KeyStyle.NUMBER, hint = "#"),
-                    hidKey("primary_4", "4", HidDescriptors.KEY_4, style = KeyStyle.NUMBER, hint = "$"),
-                    hidKey("primary_5", "5", HidDescriptors.KEY_5, style = KeyStyle.NUMBER, hint = "%"),
-                    hidKey("primary_6", "6", HidDescriptors.KEY_6, style = KeyStyle.NUMBER, hint = "^"),
-                    hidKey("primary_7", "7", HidDescriptors.KEY_7, style = KeyStyle.NUMBER, hint = "&"),
-                    hidKey("primary_8", "8", HidDescriptors.KEY_8, style = KeyStyle.NUMBER, hint = "*"),
-                    hidKey("primary_9", "9", HidDescriptors.KEY_9, style = KeyStyle.NUMBER, hint = "("),
-                    hidKey("primary_0", "0", HidDescriptors.KEY_0, style = KeyStyle.NUMBER, hint = ")"),
+                    hidKey("primary_1", "1", HidDescriptors.KEY_1, style = KeyStyle.NUMBER, shiftedLabel = "!"),
+                    hidKey("primary_2", "2", HidDescriptors.KEY_2, style = KeyStyle.NUMBER, shiftedLabel = "@"),
+                    hidKey("primary_3", "3", HidDescriptors.KEY_3, style = KeyStyle.NUMBER, shiftedLabel = "#"),
+                    hidKey("primary_4", "4", HidDescriptors.KEY_4, style = KeyStyle.NUMBER, shiftedLabel = "$"),
+                    hidKey("primary_5", "5", HidDescriptors.KEY_5, style = KeyStyle.NUMBER, shiftedLabel = "%"),
+                    hidKey("primary_6", "6", HidDescriptors.KEY_6, style = KeyStyle.NUMBER, shiftedLabel = "^"),
+                    hidKey("primary_7", "7", HidDescriptors.KEY_7, style = KeyStyle.NUMBER, shiftedLabel = "&"),
+                    hidKey("primary_8", "8", HidDescriptors.KEY_8, style = KeyStyle.NUMBER, shiftedLabel = "*"),
+                    hidKey("primary_9", "9", HidDescriptors.KEY_9, style = KeyStyle.NUMBER, shiftedLabel = "("),
+                    hidKey("primary_0", "0", HidDescriptors.KEY_0, style = KeyStyle.NUMBER, shiftedLabel = ")"),
                 ),
                 row(
                     letter("q", HidDescriptors.KEY_Q),
@@ -67,9 +68,9 @@ object KeyboardLayouts {
                         behavior = KeyBehavior.SwitchLayer(KeyboardLayer.SYMBOLS),
                     ),
                     hidKey("primary_ctrl", "Ctrl", HidDescriptors.KEY_LEFT_CTRL, colSpan = 2, style = KeyStyle.MODIFIER),
-                    hidKey("primary_comma", ",", HidDescriptors.KEY_COMMA, colSpan = 2),
+                    hidKey("primary_comma", ",", HidDescriptors.KEY_COMMA, colSpan = 2, shiftedLabel = "<"),
                     hidKey("primary_space", "space", HidDescriptors.KEY_SPACE, colSpan = 8, style = KeyStyle.SPACE),
-                    hidKey("primary_dot", ".", HidDescriptors.KEY_DOT, colSpan = 2),
+                    hidKey("primary_dot", ".", HidDescriptors.KEY_DOT, colSpan = 2, shiftedLabel = ">"),
                     hidKey("primary_enter", "↵", HidDescriptors.KEY_ENTER, colSpan = 3, style = KeyStyle.ENTER),
                 ),
             ),
@@ -89,26 +90,26 @@ object KeyboardLayouts {
                 row(
                     hidKey("sym_tab", "Tab", HidDescriptors.KEY_TAB, colSpan = 2, style = KeyStyle.MODIFIER),
                     hidKey("sym_bang", "!", HidDescriptors.KEY_1, requiresShift = true),
-                    hidKey("sym_minus", "-", HidDescriptors.KEY_MINUS),
+                    hidKey("sym_minus", "-", HidDescriptors.KEY_MINUS, shiftedLabel = "_"),
                     hidKey("sym_underscore", "_", HidDescriptors.KEY_MINUS, requiresShift = true),
-                    hidKey("sym_equal", "=", HidDescriptors.KEY_EQUAL),
+                    hidKey("sym_equal", "=", HidDescriptors.KEY_EQUAL, shiftedLabel = "+"),
                     hidKey("sym_plus", "+", HidDescriptors.KEY_EQUAL, requiresShift = true),
-                    hidKey("sym_lbracket", "[", HidDescriptors.KEY_LEFT_BRACKET),
-                    hidKey("sym_rbracket", "]", HidDescriptors.KEY_RIGHT_BRACKET),
-                    hidKey("sym_slash", "/", HidDescriptors.KEY_SLASH),
-                    hidKey("sym_backslash", "\\", HidDescriptors.KEY_BACKSLASH),
+                    hidKey("sym_lbracket", "[", HidDescriptors.KEY_LEFT_BRACKET, shiftedLabel = "{"),
+                    hidKey("sym_rbracket", "]", HidDescriptors.KEY_RIGHT_BRACKET, shiftedLabel = "}"),
+                    hidKey("sym_slash", "/", HidDescriptors.KEY_SLASH, shiftedLabel = "?"),
+                    hidKey("sym_backslash", "\\", HidDescriptors.KEY_BACKSLASH, shiftedLabel = "|"),
                 ),
                 row(
                     hidKey("sym_gt", ">", HidDescriptors.KEY_DOT, requiresShift = true),
-                    hidKey("sym_grave", "`", HidDescriptors.KEY_GRAVE),
+                    hidKey("sym_grave", "`", HidDescriptors.KEY_GRAVE, shiftedLabel = "~"),
                     hidKey("sym_tilde", "~", HidDescriptors.KEY_GRAVE, requiresShift = true),
                     hidKey("sym_lbrace", "{", HidDescriptors.KEY_LEFT_BRACKET, requiresShift = true),
                     hidKey("sym_rbrace", "}", HidDescriptors.KEY_RIGHT_BRACKET, requiresShift = true),
                     hidKey("sym_pipe", "|", HidDescriptors.KEY_BACKSLASH, requiresShift = true),
                     hidKey("sym_colon", ":", HidDescriptors.KEY_SEMICOLON, requiresShift = true),
                     hidKey("sym_dquote", "\"", HidDescriptors.KEY_APOSTROPHE, requiresShift = true),
-                    hidKey("sym_semicolon", ";", HidDescriptors.KEY_SEMICOLON),
-                    hidKey("sym_squote", "'", HidDescriptors.KEY_APOSTROPHE),
+                    hidKey("sym_semicolon", ";", HidDescriptors.KEY_SEMICOLON, shiftedLabel = ":"),
+                    hidKey("sym_squote", "'", HidDescriptors.KEY_APOSTROPHE, shiftedLabel = "\""),
                 ),
                 row(
                     hidKey("sym_shift", "⇧", HidDescriptors.KEY_LEFT_SHIFT, colSpan = 3, style = KeyStyle.MODIFIER),
@@ -143,7 +144,7 @@ object KeyboardLayouts {
     private fun row(vararg keys: KeySpec): KeyRow = KeyRow(totalCols = HYBRID_COLS, keys = keys.toList())
 
     private fun letter(char: String, usageCode: Int): KeySpec =
-        hidKey("primary_$char", char, usageCode)
+        hidKey("primary_$char", char, usageCode, shiftedLabel = char.uppercase(Locale.ROOT))
 
     private fun hidKey(
         id: String,
@@ -152,14 +153,14 @@ object KeyboardLayouts {
         colSpan: Int = 2,
         style: KeyStyle = KeyStyle.STANDARD,
         requiresShift: Boolean = false,
-        hint: String? = null,
+        shiftedLabel: String? = null,
     ): KeySpec = KeySpec(
         id = id,
         label = label,
         colSpan = colSpan,
         style = style,
         behavior = KeyBehavior.HidKey(usageCode = usageCode, requiresShift = requiresShift),
-        hint = hint,
+        shiftedLabel = shiftedLabel,
     )
 
     private fun spacer(id: String, colSpan: Int): KeySpec = KeySpec(
