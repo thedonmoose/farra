@@ -652,35 +652,29 @@ private fun RestoreSettingsCard(
             else -> null
         }
         if (hint != null) {
+            Text(
+                text = hint,
+                style = FarraTheme.typography.body,
+                color = FarraTheme.colors.warning,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
             ) {
-                Text(
-                    text = hint,
-                    style = FarraTheme.typography.body,
-                    color = FarraTheme.colors.warning,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (missingPermission) {
-                        DeckButton(
-                            label = "Grant",
-                            onClick = { onSelect(selected) },
-                            enabled = enabled,
-                            minHeight = 36.dp,
-                        )
-                    }
-                    if (notificationsBlocked || (selected == RestoreTrigger.NOTIFICATION && missingPermission)) {
-                        DeckButton(
-                            label = "Open Settings",
-                            onClick = onOpenNotificationSettings,
-                            minHeight = 36.dp,
-                        )
-                    }
+                if (missingPermission) {
+                    DeckButton(
+                        label = "Grant",
+                        onClick = { onSelect(selected) },
+                        enabled = enabled,
+                        minHeight = 36.dp,
+                    )
+                }
+                if (notificationsBlocked || (selected == RestoreTrigger.NOTIFICATION && missingPermission)) {
+                    DeckButton(
+                        label = "Open Settings",
+                        onClick = onOpenNotificationSettings,
+                        minHeight = 36.dp,
+                    )
                 }
             }
         }
