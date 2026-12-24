@@ -80,6 +80,12 @@ class KeypressPreviewTracker(
 
     fun labelFor(keyId: String): String? = labels[keyId]
 
+    fun overrideLabel(keyId: String, label: String): Boolean {
+        if (keyId !in visibleKeyIds) return false
+        labels[keyId] = label
+        return true
+    }
+
     val visibleKeyIds: Set<String>
         get() = LinkedHashSet<String>().apply {
             addAll(activeKeyByPointer.values)
