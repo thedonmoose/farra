@@ -23,9 +23,16 @@ When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` expose
 |---|---|---|
 | `None` | Recents or launcher icon | — |
 | `Notification` | Silent `IMPORTANCE_LOW` notification; tap and `Restore` start `LaunchActivity`, `Quit` hits non-exported `FarraActionReceiver` | `POST_NOTIFICATIONS` |
-| `Floating Pill` | Draggable `TYPE_APPLICATION_OVERLAY` pill on the display Farra ran on; tap starts `LaunchActivity`, drag parks it anywhere on the display (position kept as X/Y fractions, clamped to the display bounds) | `SYSTEM_ALERT_WINDOW` (`Settings.canDrawOverlays`) |
+| `Floating Pill` | Pull Tab: a `12×64dp` `TYPE_APPLICATION_OVERLAY` tab docked to the left or right edge of the display Farra ran on | `SYSTEM_ALERT_WINDOW` (`Settings.canDrawOverlays`) |
 
 Selecting a trigger without its permission requests it (notification runtime prompt, or the overlay-permission settings screen with the selection applied on `MainActivity.onResume()` if granted). A saved trigger that lost its permission shows an inline hint with `Grant` / `Open Settings`, and Minimize falls back to `None`.
+
+| Pull Tab gesture | Result |
+|---|---|
+| Pull inward `≥ 72dp` and release, or flick inward (`≥ 24dp` at `≥ 600dp/s`) | Starts `LaunchActivity`; releasing short of `72dp` springs back |
+| Tap | Slides out `×` (Quit) and `FARRA` (Restore) for `3s`; tapping elsewhere retracts them. A second tap on the same spot lands on `FARRA` |
+| Drag along the edge | Moves the tab vertically, clamped inside system bars, cutouts, and mandatory gesture insets |
+| Drag past the display center (after `250ms` if the drag began as a pull) | Docks to the opposite edge |
 
 ## View 1 — Full Touchpad (`InputMode.PAD`)
 
