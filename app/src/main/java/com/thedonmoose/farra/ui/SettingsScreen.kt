@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.settings.AppSettings
 import com.thedonmoose.farra.settings.KeyboardLayoutId
 import com.thedonmoose.farra.settings.ModifierBehavior
+import com.thedonmoose.farra.settings.PadLayout
+import com.thedonmoose.farra.settings.PadSpineSide
 import com.thedonmoose.farra.settings.RestorePermissions
 import com.thedonmoose.farra.settings.RestoreTrigger
 import com.thedonmoose.farra.settings.isPermissionGranted
@@ -70,6 +72,8 @@ fun SettingsScreen(
     onPointerSensitivityChange: (Float) -> Unit,
     onScrollSpeedChange: (Float) -> Unit,
     onNaturalScrollChange: (Boolean) -> Unit,
+    onPadLayoutChange: (PadLayout) -> Unit,
+    onPadSpineSideChange: (PadSpineSide) -> Unit,
     onHapticsEnabledChange: (Boolean) -> Unit,
     onKeypressPreviewEnabledChange: (Boolean) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
@@ -161,6 +165,8 @@ fun SettingsScreen(
                     ) {
                         val touchpadCard: @Composable () -> Unit = {
                             TouchpadSettingsCard(
+                                padLayout = settings.padLayout,
+                                padSpineSide = settings.padSpineSide,
                                 pointerSensitivity = pointerSensitivityDraft,
                                 scrollSpeed = scrollSpeedDraft,
                                 longPressTimeoutMs = longPressTimeoutDraft,
@@ -182,6 +188,8 @@ fun SettingsScreen(
                                 onLongPressTimeoutCommit = {
                                     onLongPressDragTimeoutChange(longPressTimeoutDraft.roundToInt())
                                 },
+                                onSelectPadLayout = onPadLayoutChange,
+                                onSelectPadSpineSide = onPadSpineSideChange,
                                 onNaturalScrollChange = onNaturalScrollChange,
                                 onLongPressDragEnabledChange = onLongPressDragEnabledChange,
                             )
@@ -398,6 +406,8 @@ private fun SettingsTopBar(
 
 @Composable
 private fun TouchpadSettingsCard(
+    padLayout: PadLayout,
+    padSpineSide: PadSpineSide,
     pointerSensitivity: Float,
     scrollSpeed: Float,
     longPressTimeoutMs: Float,
@@ -413,10 +423,33 @@ private fun TouchpadSettingsCard(
     onScrollSpeedCommit: () -> Unit,
     onLongPressTimeoutDraftChange: (Float) -> Unit,
     onLongPressTimeoutCommit: () -> Unit,
+    onSelectPadLayout: (PadLayout) -> Unit,
+    onSelectPadSpineSide: (PadSpineSide) -> Unit,
     onNaturalScrollChange: (Boolean) -> Unit,
     onLongPressDragEnabledChange: (Boolean) -> Unit,
 ) {
     DeckPanel(title = "Touchpad", tag = "01") {
+        SettingsSelector(
+            title = "Pad Layout",
+            options = PadLayout.entries,
+            selected = padLayout,
+            label = { it.label },
+            note = padLayout.specNote,
+            enabled = enabled,
+            onSelect = onSelectPadLayout,
+        )
+        if (padLayout == PadLayout.VERTICAL_SPINE) {
+            SettingsSelector(
+                title = "Spine Side",
+                options = PadSpineSide.entries,
+                selected = padSpineSide,
+                label = { it.label },
+                note = padSpineSide.specNote,
+                enabled = enabled,
+                onSelect = onSelectPadSpineSide,
+            )
+        }
+        DeckDivider()
         SettingsSliderRow(
             label = "Pointer Sensitivity",
             value = pointerSensitivity,
@@ -524,6 +557,30 @@ private fun <T> SettingsSelector(
         SpecNote(text = note)
     }
 }
+
+private val PadLayout.label: String
+    get() = when (this) {
+        PadLayout.BOTTOM -> "Bottom"
+        PadLayout.VERTICAL_SPINE -> "Vertical Spine"
+    }
+
+private val PadLayout.specNote: String
+    get() = when (this) {
+        PadLayout.BOTTOM -> "Left + Right across the bottom"
+        PadLayout.VERTICAL_SPINE -> "Left, scroll strip, Right in a side column"
+    }
+
+private val PadSpineSide.label: String
+    get() = when (this) {
+        PadSpineSide.LEFT -> "Left"
+        PadSpineSide.RIGHT -> "Right"
+    }
+
+private val PadSpineSide.specNote: String
+    get() = when (this) {
+        PadSpineSide.LEFT -> "Buttons left · point with right thumb"
+        PadSpineSide.RIGHT -> "Buttons right · point with left thumb"
+    }
 
 private val KeyboardLayoutId.label: String
     get() = when (this) {

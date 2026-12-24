@@ -17,6 +17,8 @@ class AppSettingsTest {
         assertEquals(AppSettings.DEFAULT_SCROLL_SPEED, defaults.scrollSpeed, 1e-6f)
         assertEquals(1.0f, defaults.scrollSpeed, 1e-6f)
         assertTrue(defaults.naturalScroll)
+        assertEquals(PadLayout.BOTTOM, defaults.padLayout)
+        assertEquals(PadSpineSide.LEFT, defaults.padSpineSide)
         assertTrue(defaults.hapticsEnabled)
         assertFalse(defaults.keepScreenOn)
         assertEquals(BackendMode.AUTO, defaults.backendMode)

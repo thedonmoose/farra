@@ -7,6 +7,7 @@ Farra provides virtual HID mouse and keyboard input from an Android UI to the lo
 ```text
 TouchpadScreen / StatusScreen (Compose)
   ├── TouchpadSurfaceView ──► TouchpadGestureEngine ──► TouchpadAction ──┐
+  ├── ScrollStrip ──────────► ScrollStripEngine ──────► TouchpadAction ──┤
   ├── RawMouseButtonPanel ────────────────────────────► setButtonHeld  ──┼──► MainViewModel
   └── PhysicalKeyboardView ─► KeyboardEngine ─────────► KeyboardAction ──┘         │
                                                                                    ▼
@@ -38,12 +39,12 @@ TouchpadScreen / StatusScreen (Compose)
 | Package | Responsibility | Android Dependency |
 |---|---|---|
 | `com.thedonmoose.farra` | `LaunchActivity` + `DisplaySelector`, `MainActivity` host, `FLAG_KEEP_SCREEN_ON` / `FLAG_NOT_FOCUSABLE`, lifecycle/focus hooks, `MainViewModel` routing | Activity, DisplayManager, Lifecycle, Compose, WindowManager |
-| `com.thedonmoose.farra.settings` (core) | `AppSettings`, `KeyboardLayoutId`, `ModifierBehavior`, `RestoreTrigger` (+ permission resolution), `SettingsStore`, `KeyValueSettingsStore`, `SettingsRepository` | None (pure Kotlin) |
+| `com.thedonmoose.farra.settings` (core) | `AppSettings`, `PadLayout`, `PadSpineSide`, `KeyboardLayoutId`, `ModifierBehavior`, `RestoreTrigger` (+ permission resolution), `SettingsStore`, `KeyValueSettingsStore`, `SettingsRepository` | None (pure Kotlin) |
 | `com.thedonmoose.farra.restore` | `RestoreCoordinator`, `RestoreNotifier`, `FarraActionReceiver`, `RestoreSession`, `FloatingPillController`, `PullTabWindow`, `PullTabView` (Android); `PullTabEngine`, `FloatingPillGeometry` (pure Kotlin) | NotificationManager, WindowManager, DisplayManager |
 | `com.thedonmoose.farra.settings` (prefs) | `SharedPreferencesKeyValueStore`, `createSettingsStore` (`farra_settings`) | `android.content.Context`, `SharedPreferences` |
 | `com.thedonmoose.farra.ui` | `StatusScreen`, `TouchpadScreen`, `SettingsScreen`, `PhysicalKeyboardView`, `BackendModeCard`, `UhidDebugPanel`, shared `Deck*` controls (`DeckComponents.kt`) | Compose, View, Haptics, Lifecycle |
 | `com.thedonmoose.farra.ui.theme` | `FarraTheme` provider, `FarraThemeTokens` (`FarraColors` + `FarraTypography`), `FieldDeckTheme`, cap/well/bar surface modifiers, `toTouchpadPalette()` | Compose, `res/font/` |
-| `com.thedonmoose.farra.touchpad` (engine) | `TouchpadConfig`, `TouchpadAction`, `TouchpadGestureEngine`, `PointerAcceleration`, `SubPixelAccumulator` | None (pure Kotlin) |
+| `com.thedonmoose.farra.touchpad` (engine) | `TouchpadConfig`, `TouchpadAction`, `TouchpadGestureEngine`, `ScopedPointerTracker`, `ScrollStripEngine`, `PointerAcceleration`, `SubPixelAccumulator` | None (pure Kotlin) |
 | `com.thedonmoose.farra.touchpad` (view) | `TouchpadSurfaceView` (`MotionEvent` history, touch crosshair, edge exclusions, long-press `Handler`), `TouchpadPalette` | View, Canvas, Handler, Haptics |
 | `com.thedonmoose.farra.keyboard` | `KeyboardModel`, `KeyboardLayouts` (`THUMB_FIRST_HYBRID`, `MECHANICAL_65`, `SPLIT_THUMB_HANDHELD`), `KeyboardEngine` | None (pure Kotlin) |
 | `com.thedonmoose.farra.uhid` (core) | `HidBackend`, `HidDescriptors`, `UhidProtocol`, `HidInputState`, `AsciiHidMapper`, `UhidManager` | None (pure Kotlin / `java.nio`) |
@@ -52,7 +53,7 @@ TouchpadScreen / StatusScreen (Compose)
 | `com.thedonmoose.farra.shizuku` | `HidBackendController`, `UhidCommandBridge`, `ShizukuServiceController`, `ShizukuHidBackend`, `ShizukuState`, `UidIdentity` | Shizuku API, AIDL/Binder, `android.system.Os` |
 | `com.thedonmoose.farra.service` + `aidl/` | `IFarraService.aidl`, `FarraUserService` (`:uhid` process delegating to `UhidManager`) | Binder/AIDL, `android.system.Os` |
 
-`AppSettings.kt`, `KeyboardLayoutId.kt`, `ModifierBehavior.kt`, `RestoreTrigger.kt`, `SettingsStore.kt`, and `SettingsRepository.kt` in `settings/`, `PullTabEngine.kt` and `FloatingPillGeometry.kt` in `restore/`, `ShizukuState.kt` and `UidIdentity.kt` in `shizuku/`, plus `HidToLinuxKeyMap.kt` and `UinputManager.kt` in `uinput/`, contain no `android.*` imports.
+`AppSettings.kt`, `PadLayout.kt`, `KeyboardLayoutId.kt`, `ModifierBehavior.kt`, `RestoreTrigger.kt`, `SettingsStore.kt`, and `SettingsRepository.kt` in `settings/`, `PullTabEngine.kt` and `FloatingPillGeometry.kt` in `restore/`, `ShizukuState.kt` and `UidIdentity.kt` in `shizuku/`, plus `HidToLinuxKeyMap.kt` and `UinputManager.kt` in `uinput/`, contain no `android.*` imports.
 
 ## Hot-Path & Ordering Invariants
 
@@ -62,6 +63,8 @@ TouchpadScreen / StatusScreen (Compose)
 - **Chronological drain before discrete events:** `enqueueBackendCall(..., drainMotion = true)` (used by `dispatchKey`, `tapClick`, `setButtonHeld`, `setTouchpadDragHeld`, `clickButton`, `tapKey`, `typeText`, `moveCursor`, `scroll`) flushes `drainPendingMotion` before running the discrete event so cursor moves precede clicks or keystrokes.
 - **Independent left-button source refcounting:** `UhidCommandBridge` tracks `LEFT_SOURCE_BUTTON` (`RawMouseButtonPanel`), `LEFT_SOURCE_DRAG` (`TouchpadGestureEngine` long-press drag), and `LEFT_SOURCE_DEBUG` (`UhidDebugPanel`) separately; releasing one source preserves any other active hold, and `performMomentaryClick` re-presses still-held bits after releasing a tap click.
 - **Cancellation & pending-motion drop:** `releaseAll()`, `destroyUhidDevices()`, `detach()`, and `release()` increment `cancelGeneration` (aborting `sweepCursor` / `typeText` loops), call `clearPendingMotion()` without draining (`drainMotion = false`), and reset local hold state.
+
+- **Per-control touch scoping:** `AndroidView` interop forwards the whole `MotionEvent`, including pointers that landed on sibling composables. `TouchpadPane` with `TouchpadInput.SCOPED` instead feeds `TouchpadSurfaceView` through `ScopedPointerTracker` from Compose per-node pointer changes. `PadLayout.BOTTOM` and the `KEYS` strip use `TouchpadInput.VIEW`.
 
 ## Stuck-Input & Lifecycle Safety Invariants
 

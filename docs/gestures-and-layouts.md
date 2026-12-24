@@ -36,7 +36,14 @@ Selecting a trigger without its permission requests it (notification runtime pro
 
 ## View 1 — Full Touchpad (`InputMode.PAD`)
 
-Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(1f)`) → `RawMouseButtonPanel` bar (`84dp`, split `LEFT` | `RIGHT`, each with a held-state LED). The pad is a flat surface with a crosshair per active touch; it shows no text.
+`SettingsScreen` > `Touchpad` > `Pad Layout` selects `AppSettings.padLayout` (persisted as `pad_layout`). The pad is a flat surface with a crosshair per active touch; it shows no text.
+
+| `PadLayout` | Layout below `TouchpadTopBar` (`46dp`) |
+|---|---|
+| `BOTTOM` (default) | `TouchpadSurfaceView` (`weight(1f)`) → `RawMouseButtonPanel` bar (`84dp`, split `LEFT` \| `RIGHT`, each with a held-state LED) |
+| `VERTICAL_SPINE` | `84dp` column (`LEFT`, `ScrollStrip`, `RIGHT` at `168:112:118`) beside a full-height `TouchpadSurfaceView`. `Spine Side` (`AppSettings.padSpineSide`, persisted as `pad_spine_side`, default `LEFT`) picks the edge |
+
+In `VERTICAL_SPINE`, each control receives only its own pointers, so `LEFT` can be held or the strip scrolled while another finger glides on the pad. `LEFT` / `RIGHT` stay held until the finger lifts, even if it slides off the button.
 
 ### Gesture Behavior
 
@@ -46,6 +53,7 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(1f)`) → `
 | 1-finger tap | Zero-delay left click (`TapClick(BUTTON_LEFT)`) | Release within `tapSlop` and `tapTimeoutMs` (`220 ms`). No double-tap-drag wait is imposed, so single taps fire immediately on `UP`. |
 | Long-press & drag | Left-button drag (`DragStart` → `DragEnd`) | When `AppSettings.longPressDragEnabled` (default `true`), holding 1 finger within `longPressSlop` for `longPressTimeoutMs` (`AppSettings.longPressDragTimeoutMs`, default `500 ms`, `250..1000 ms`) triggers `LONG_PRESS` haptic, orange crosshair and well border, and `LEFT_SOURCE_DRAG` hold until pointer release. Moving past `longPressSlop` cancels long-press without emitting motion until `tapSlop` is exceeded. |
 | 2-finger scroll | Natural vertical & horizontal scroll (`Scroll`) | Triggered when either finger exceeds `twoFingerSlop`; averages both deltas, divides by `scrollStep`, and accumulates via `SubPixelAccumulator`. With `naturalScroll = true`, dragging down (`+dy`) emits `+vertical` and dragging right (`+dx`) emits `-horizontal`. |
+| 1-finger drag on `ScrollStrip` | Vertical scroll (`Scroll`) | `ScrollStripEngine` tracks the first pointer only, with the same `scrollStep` and `naturalScroll` direction as 2-finger scroll. A drag keeps scrolling past the strip edges; a tap does nothing. |
 | 2-finger tap | Right click (`TapClick(BUTTON_RIGHT)`) | Both pointers lift within `twoFingerTapTimeoutMs` (`260 ms`), supporting staggered release (`TwoFingerTapCompleting`) within `tapSlop`. |
 | 3+ fingers | Ignored (`IgnoredMultiTouch`) | Cancels active scroll/tap tracking until all pointers lift. |
 | Raw `Left` / `Right` panels | Hold-to-drag mouse buttons | `awaitFirstDown` presses immediately with `CLOCK_TICK` haptic; `waitForUpOrCancellation` `finally` releases. `UhidCommandBridge` refcounts `LEFT_SOURCE_BUTTON` independently from `LEFT_SOURCE_DRAG`. |

@@ -33,6 +33,12 @@ interface SettingsStore {
 class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
     override fun load(): AppSettings {
         val defaults = AppSettings()
+        val padLayoutName = store.getString(KEY_PAD_LAYOUT, null)
+        val padLayout = PadLayout.entries.firstOrNull { it.name == padLayoutName }
+            ?: defaults.padLayout
+        val padSpineSideName = store.getString(KEY_PAD_SPINE_SIDE, null)
+        val padSpineSide = PadSpineSide.entries.firstOrNull { it.name == padSpineSideName }
+            ?: defaults.padSpineSide
         val backendModeName = store.getString(KEY_BACKEND_MODE, null)
         val backendMode = BackendMode.entries.firstOrNull { it.name == backendModeName }
             ?: defaults.backendMode
@@ -50,6 +56,8 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             pointerSensitivity = store.getFloat(KEY_POINTER_SENSITIVITY, defaults.pointerSensitivity),
             scrollSpeed = store.getFloat(KEY_SCROLL_SPEED, defaults.scrollSpeed),
             naturalScroll = store.getBoolean(KEY_NATURAL_SCROLL, defaults.naturalScroll),
+            padLayout = padLayout,
+            padSpineSide = padSpineSide,
             hapticsEnabled = store.getBoolean(KEY_HAPTICS_ENABLED, defaults.hapticsEnabled),
             keypressPreviewEnabled = store.getBoolean(
                 KEY_KEYPRESS_PREVIEW_ENABLED,
@@ -71,6 +79,8 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             putFloat(KEY_POINTER_SENSITIVITY, sanitized.pointerSensitivity)
             putFloat(KEY_SCROLL_SPEED, sanitized.scrollSpeed)
             putBoolean(KEY_NATURAL_SCROLL, sanitized.naturalScroll)
+            putString(KEY_PAD_LAYOUT, sanitized.padLayout.name)
+            putString(KEY_PAD_SPINE_SIDE, sanitized.padSpineSide.name)
             putBoolean(KEY_HAPTICS_ENABLED, sanitized.hapticsEnabled)
             putBoolean(KEY_KEYPRESS_PREVIEW_ENABLED, sanitized.keypressPreviewEnabled)
             putBoolean(KEY_KEEP_SCREEN_ON, sanitized.keepScreenOn)
@@ -87,6 +97,8 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
         const val KEY_POINTER_SENSITIVITY = "pointer_sensitivity"
         const val KEY_SCROLL_SPEED = "scroll_speed"
         const val KEY_NATURAL_SCROLL = "natural_scroll"
+        const val KEY_PAD_LAYOUT = "pad_layout"
+        const val KEY_PAD_SPINE_SIDE = "pad_spine_side"
         const val KEY_HAPTICS_ENABLED = "haptics_enabled"
         const val KEY_KEYPRESS_PREVIEW_ENABLED = "keypress_preview_enabled"
         const val KEY_KEEP_SCREEN_ON = "keep_screen_on"

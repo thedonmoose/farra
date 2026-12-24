@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.thedonmoose.farra.keyboard.KeyboardAction
 import com.thedonmoose.farra.keyboard.KeyboardLayouts
 import com.thedonmoose.farra.settings.AppSettings
+import com.thedonmoose.farra.settings.PadLayout
 import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
 import com.thedonmoose.farra.shizuku.ConnectionState
@@ -155,6 +156,21 @@ fun TouchpadScreen(
                     onOpenSettings()
                 },
             )
+            if (inputMode == InputMode.PAD && settings.padLayout == PadLayout.VERTICAL_SPINE) {
+                VerticalSpinePad(
+                    settings = settings,
+                    heldButtonsMask = connected.uhid.heldButtonsMask,
+                    enabled = inputEnabled,
+                    hiddenFromAccessibility = showDebugSheet,
+                    holder = touchpadHolder,
+                    onTouchpadAction = onTouchpadAction,
+                    onButtonHeld = onButtonHeld,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
+                return@Column
+            }
 
             TouchpadPane(
                 settings = settings,
