@@ -15,8 +15,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,7 +23,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
@@ -43,18 +40,7 @@ import com.thedonmoose.farra.ui.SettingsScreen
 import com.thedonmoose.farra.ui.StatusScreen
 import com.thedonmoose.farra.ui.TouchpadScreen
 import com.thedonmoose.farra.ui.UhidDebugCallbacks
-
-private val FarraDarkColorScheme = darkColorScheme(
-    primary = Color(0xFF60A5FA),
-    onPrimary = Color(0xFF0A192F),
-    background = Color(0xFF0E1116),
-    surface = Color(0xFF0E1116),
-    surfaceVariant = Color(0xFF1B2230),
-    onBackground = Color(0xFFF1F5F9),
-    onSurface = Color(0xFFF1F5F9),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    outlineVariant = Color(0xFF2B3548),
-)
+import com.thedonmoose.farra.ui.theme.FarraTheme
 
 class MainActivity : ComponentActivity() {
     private lateinit var viewModel: MainViewModel
@@ -159,7 +145,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            MaterialTheme(colorScheme = FarraDarkColorScheme) {
+            FarraTheme {
                 when {
                     showSettings -> {
                         SettingsScreen(

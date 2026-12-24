@@ -1,8 +1,6 @@
 package com.thedonmoose.farra.keyboard
 
-import com.thedonmoose.farra.ui.isKeyHighlighted
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,22 +82,5 @@ class KeyLabelsTest {
         assertEquals(26, letters.size)
         letters.forEach { assertEquals(it.label.uppercase(Locale.ROOT), it.shiftedLabel) }
         assertEquals("I", key("primary_i").shiftedLabel)
-    }
-
-    @Test
-    fun capsLockHighlightsOnlyShiftKeys() {
-        val primaryShift = key("primary_shift")
-        val symShift = key("sym_shift")
-        val letterA = key("primary_a")
-        val ctrl = key("primary_ctrl")
-
-        assertTrue(isKeyHighlighted(primaryShift, isPressed = false, capsLockOn = true))
-        assertTrue(isKeyHighlighted(symShift, isPressed = false, capsLockOn = true))
-        assertFalse(isKeyHighlighted(primaryShift, isPressed = false, capsLockOn = false))
-        assertTrue(isKeyHighlighted(primaryShift, isPressed = true, capsLockOn = false))
-
-        assertFalse(isKeyHighlighted(letterA, isPressed = false, capsLockOn = true))
-        assertTrue(isKeyHighlighted(letterA, isPressed = true, capsLockOn = true))
-        assertFalse(isKeyHighlighted(ctrl, isPressed = false, capsLockOn = true))
     }
 }

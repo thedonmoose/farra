@@ -1,6 +1,7 @@
 package com.thedonmoose.farra.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,10 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,21 +22,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -60,8 +49,6 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.settings.AppSettings
 import com.thedonmoose.farra.settings.KeyboardLayoutId
@@ -70,14 +57,10 @@ import com.thedonmoose.farra.settings.RestorePermissions
 import com.thedonmoose.farra.settings.RestoreTrigger
 import com.thedonmoose.farra.settings.isPermissionGranted
 import com.thedonmoose.farra.shizuku.BackendMode
+import com.thedonmoose.farra.ui.theme.FarraTheme
+import com.thedonmoose.farra.ui.theme.deckBar
 import java.util.Locale
 import kotlin.math.roundToInt
-
-private val ScreenBackground = Color(0xFF101217)
-private val TopBarBackground = Color(0xFF161922)
-private val DividerColor = Color(0xFF272D3D)
-private val PillBackground = Color(0xFF202636)
-private val PillBorder = Color(0xFF323B52)
 
 @Composable
 fun SettingsScreen(
@@ -138,8 +121,8 @@ fun SettingsScreen(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = ScreenBackground,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        color = FarraTheme.colors.chassis,
+        contentColor = FarraTheme.colors.ink,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -160,22 +143,20 @@ fun SettingsScreen(
                     onBack = onBack,
                     onRequestReset = { showResetDialog = true },
                 )
-                HorizontalDivider(thickness = 1.dp, color = DividerColor)
 
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
                 ) {
-                    val useTwoColumns = maxWidth >= 500.dp || (maxWidth >= 480.dp && maxWidth > maxHeight)
-                    val outerPadding = if (useTwoColumns) 12.dp else 16.dp
-                    val sectionSpacing = if (useTwoColumns) 10.dp else 12.dp
+                    val useTwoColumns = maxWidth >= 600.dp
+                    val sectionSpacing = 10.dp
 
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(outerPadding),
+                            .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(sectionSpacing),
                     ) {
                         val touchpadCard: @Composable () -> Unit = {
@@ -311,7 +292,7 @@ private fun ResetConfirmationOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.6f))
+                .background(FarraTheme.colors.scrim)
                 .clickable(
                     interactionSource = scrimInteraction,
                     indication = null,
@@ -327,10 +308,10 @@ private fun ResetConfirmationOverlay(
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = Color(0xFF1B2230),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                tonalElevation = 6.dp,
+                shape = RoundedCornerShape(10.dp),
+                color = FarraTheme.colors.well,
+                contentColor = FarraTheme.colors.ink,
+                border = BorderStroke(1.dp, FarraTheme.colors.bevel),
                 modifier = Modifier
                     .padding(24.dp)
                     .widthIn(max = 400.dp)
@@ -351,29 +332,25 @@ private fun ResetConfirmationOverlay(
                     },
             ) {
                 Column(
-                    modifier = Modifier.padding(24.dp),
+                    modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "Reset settings?",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        text = "RESET SETTINGS?",
+                        style = FarraTheme.typography.panelTitle,
+                        color = FarraTheme.colors.ink,
                     )
                     Text(
                         text = "Restore touchpad, keyboard, feedback, screen, minimize & restore, and backend preferences to their defaults.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = FarraTheme.typography.body,
+                        color = FarraTheme.colors.inkMod,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     ) {
-                        TextButton(onClick = onDismiss) {
-                            Text("Cancel")
-                        }
-                        TextButton(onClick = onConfirm) {
-                            Text("Reset")
-                        }
+                        DeckButton(label = "Cancel", onClick = onDismiss)
+                        DeckButton(label = "Reset", onClick = onConfirm, style = DeckButtonStyle.PRIMARY)
                     }
                 }
             }
@@ -390,56 +367,32 @@ private fun SettingsTopBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .background(TopBarBackground)
-            .padding(horizontal = 4.dp),
+            .height(46.dp)
+            .deckBar()
+            .padding(horizontal = 8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(999.dp))
-                .clickable(role = Role.Button, onClick = onBack)
-                .padding(horizontal = 6.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = PillBackground,
-                modifier = Modifier.border(1.dp, PillBorder, RoundedCornerShape(999.dp)),
-            ) {
-                Text(
-                    text = "← Back",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFFE2E8F0),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                )
-            }
-        }
+        DeckButton(
+            label = "← Back",
+            onClick = onBack,
+            minHeight = 36.dp,
+            modifier = Modifier.align(Alignment.CenterStart),
+        )
 
         Text(
-            text = "Settings",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(0xFFF1F5F9),
+            text = "SETTINGS",
+            style = FarraTheme.typography.wordmark,
+            color = FarraTheme.colors.ink,
             modifier = Modifier.align(Alignment.Center),
         )
 
-        TextButton(
+        DeckButton(
+            label = "Reset",
             onClick = onRequestReset,
             enabled = canReset,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight(),
-        ) {
-            Text(
-                text = "Reset",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-            )
-        }
+            style = DeckButtonStyle.DANGER,
+            minHeight = 36.dp,
+            modifier = Modifier.align(Alignment.CenterEnd),
+        )
     }
 }
 
@@ -463,7 +416,7 @@ private fun TouchpadSettingsCard(
     onNaturalScrollChange: (Boolean) -> Unit,
     onLongPressDragEnabledChange: (Boolean) -> Unit,
 ) {
-    SettingsSectionCard(title = "Touchpad") {
+    DeckPanel(title = "Touchpad", tag = "01") {
         SettingsSliderRow(
             label = "Pointer Sensitivity",
             value = pointerSensitivity,
@@ -484,7 +437,7 @@ private fun TouchpadSettingsCard(
             interactionSource = scrollSpeedInteractionSource,
             enabled = enabled,
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        DeckDivider()
         SettingsSwitchRow(
             title = "Natural Scroll",
             subtitle = "Content follows two-finger movement direction",
@@ -492,7 +445,7 @@ private fun TouchpadSettingsCard(
             onCheckedChange = onNaturalScrollChange,
             enabled = enabled,
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        DeckDivider()
         SettingsSwitchRow(
             title = "Long-Press to Drag",
             subtitle = "Hold one finger, then move to drag with the left button",
@@ -524,53 +477,66 @@ private fun KeyboardSettingsCard(
     onSelectLayout: (KeyboardLayoutId) -> Unit,
     onSelectModifier: (ModifierBehavior) -> Unit,
 ) {
-    SettingsSectionCard(title = "Keyboard") {
-        Text(
-            text = "Layout",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    DeckPanel(title = "Keyboard", tag = "02") {
+        SettingsSelector(
+            title = "Layout",
+            options = KeyboardLayoutId.entries,
+            selected = selectedLayout,
+            label = { it.label },
+            note = selectedLayout.specNote,
+            enabled = enabled,
+            onSelect = onSelectLayout,
         )
-        for (layout in KeyboardLayoutId.entries) {
-            SettingsChoiceOption(
-                title = layout.label,
-                description = layout.description,
-                selected = layout == selectedLayout,
-                enabled = enabled,
-                onClick = { onSelectLayout(layout) },
-            )
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Text(
-            text = "Modifiers",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        SettingsSelector(
+            title = "Modifiers",
+            options = ModifierBehavior.entries,
+            selected = selectedModifier,
+            label = { it.label },
+            note = selectedModifier.specNote,
+            enabled = enabled,
+            onSelect = onSelectModifier,
         )
-        for (behavior in ModifierBehavior.entries) {
-            SettingsChoiceOption(
-                title = behavior.label,
-                description = behavior.description,
-                selected = behavior == selectedModifier,
-                enabled = enabled,
-                onClick = { onSelectModifier(behavior) },
-            )
+    }
+}
+
+@Composable
+private fun <T> SettingsSelector(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    note: String,
+    enabled: Boolean,
+    onSelect: (T) -> Unit,
+    title: String? = null,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (title != null) {
+            Text(text = title, style = FarraTheme.typography.label)
         }
+        DeckSegmentedControl(
+            options = options,
+            selected = selected,
+            label = label,
+            onSelect = onSelect,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        SpecNote(text = note)
     }
 }
 
 private val KeyboardLayoutId.label: String
     get() = when (this) {
-        KeyboardLayoutId.THUMB_FIRST_HYBRID -> "Thumb-First Hybrid"
-        KeyboardLayoutId.MECHANICAL_65 -> "65% Mechanical Deck"
-        KeyboardLayoutId.SPLIT_THUMB_HANDHELD -> "Split-Thumb Handheld"
+        KeyboardLayoutId.THUMB_FIRST_HYBRID -> "Thumb-First"
+        KeyboardLayoutId.MECHANICAL_65 -> "65% Mech"
+        KeyboardLayoutId.SPLIT_THUMB_HANDHELD -> "Split-Thumb"
     }
 
-private val KeyboardLayoutId.description: String
+private val KeyboardLayoutId.specNote: String
     get() = when (this) {
-        KeyboardLayoutId.THUMB_FIRST_HYBRID -> "Compact 10-column grid with symbols & arrows on !#1"
-        KeyboardLayoutId.MECHANICAL_65 -> "13u desktop layout with always-on arrows and F1–F12"
-        KeyboardLayoutId.SPLIT_THUMB_HANDHELD -> "Split halves with center gap and centered inverted-T arrows"
+        KeyboardLayoutId.THUMB_FIRST_HYBRID -> "10-key rows · symbols + arrows on !#1"
+        KeyboardLayoutId.MECHANICAL_65 -> "13u deck · fixed arrows · F1–F12 on Sym"
+        KeyboardLayoutId.SPLIT_THUMB_HANDHELD -> "Open center gap · F1–F12 on !#1"
     }
 
 private val ModifierBehavior.label: String
@@ -579,10 +545,10 @@ private val ModifierBehavior.label: String
         ModifierBehavior.STICKY -> "Sticky"
     }
 
-private val ModifierBehavior.description: String
+private val ModifierBehavior.specNote: String
     get() = when (this) {
-        ModifierBehavior.HOLD -> "Modifiers apply only while held"
-        ModifierBehavior.STICKY -> "Tap to latch for the next key, or hold for a chord"
+        ModifierBehavior.HOLD -> "Active only while held"
+        ModifierBehavior.STICKY -> "Tap latches for next key · hold to chord"
     }
 
 @Composable
@@ -592,37 +558,35 @@ private fun SessionActionsCard(
     onReleaseAllInputs: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
-    SettingsSectionCard(title = "Session") {
+    DeckPanel(title = "Session", tag = "06") {
         Text(
             text = if (enabled) {
                 "Tools for the active connection."
             } else {
                 "Available while connected."
             },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = FarraTheme.typography.body,
+            color = FarraTheme.colors.inkDim,
         )
-        OutlinedButton(
+        DeckButton(
+            label = "Debug Panel",
             onClick = onOpenDebugPanel,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Debug Panel")
-        }
-        OutlinedButton(
+        )
+        DeckButton(
+            label = "Release All Inputs",
             onClick = onReleaseAllInputs,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Release All Inputs")
-        }
-        OutlinedButton(
+        )
+        DeckButton(
+            label = "Disconnect",
             onClick = onDisconnect,
             enabled = enabled,
+            style = DeckButtonStyle.DANGER,
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Disconnect")
-        }
+        )
     }
 }
 
@@ -634,7 +598,7 @@ private fun FeedbackAndScreenCard(
     onKeypressPreviewEnabledChange: (Boolean) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
 ) {
-    SettingsSectionCard(title = "Feedback & Screen") {
+    DeckPanel(title = "Feedback & Screen", tag = "03") {
         SettingsSwitchRow(
             title = "Haptic Feedback",
             subtitle = "Touchpad taps, clicks, and key presses",
@@ -642,7 +606,7 @@ private fun FeedbackAndScreenCard(
             onCheckedChange = onHapticsEnabledChange,
             enabled = enabled,
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        DeckDivider()
         SettingsSwitchRow(
             title = "Keypress Preview",
             subtitle = "Show a bubble above each key while typing",
@@ -650,7 +614,7 @@ private fun FeedbackAndScreenCard(
             onCheckedChange = onKeypressPreviewEnabledChange,
             enabled = enabled,
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        DeckDivider()
         SettingsSwitchRow(
             title = "Keep Screen On",
             subtitle = "Prevent display sleep while Farra is open",
@@ -671,23 +635,15 @@ private fun RestoreSettingsCard(
     onOpenNotificationSettings: () -> Unit,
 ) {
     val missingPermission = !selected.isPermissionGranted(permissions)
-    SettingsSectionCard(title = "Minimize & Restore") {
-        Text(
-            text = "How to bring Farra back after minimizing.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    DeckPanel(title = "Minimize & Restore", tag = "04") {
+        SettingsSelector(
+            options = RestoreTrigger.entries,
+            selected = selected,
+            label = { it.label },
+            note = selected.specNote,
+            enabled = enabled,
+            onSelect = onSelect,
         )
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (trigger in RestoreTrigger.entries) {
-                SettingsChoiceOption(
-                    title = trigger.label,
-                    description = trigger.description,
-                    selected = trigger == selected,
-                    enabled = enabled,
-                    onClick = { onSelect(trigger) },
-                )
-            }
-        }
         val hint = when {
             missingPermission && selected == RestoreTrigger.NOTIFICATION ->
                 "Notification permission is off. Minimize falls back to None."
@@ -703,22 +659,27 @@ private fun RestoreSettingsCard(
             ) {
                 Text(
                     text = hint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFFBBF24),
+                    style = FarraTheme.typography.body,
+                    color = FarraTheme.colors.warning,
                     modifier = Modifier
                         .weight(1f)
                         .padding(end = 8.dp),
                 )
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (missingPermission) {
-                        TextButton(onClick = { onSelect(selected) }, enabled = enabled) {
-                            Text("Grant")
-                        }
+                        DeckButton(
+                            label = "Grant",
+                            onClick = { onSelect(selected) },
+                            enabled = enabled,
+                            minHeight = 36.dp,
+                        )
                     }
                     if (notificationsBlocked || (selected == RestoreTrigger.NOTIFICATION && missingPermission)) {
-                        TextButton(onClick = onOpenNotificationSettings) {
-                            Text("Open Settings")
-                        }
+                        DeckButton(
+                            label = "Open Settings",
+                            onClick = onOpenNotificationSettings,
+                            minHeight = 36.dp,
+                        )
                     }
                 }
             }
@@ -726,59 +687,12 @@ private fun RestoreSettingsCard(
     }
 }
 
-private val RestoreTrigger.description: String
+private val RestoreTrigger.specNote: String
     get() = when (this) {
-        RestoreTrigger.NONE -> "Use Recents or launcher icon"
-        RestoreTrigger.NOTIFICATION -> "Silent shade alert with Restore & Quit"
+        RestoreTrigger.NONE -> "Reopen from Recents or launcher icon"
+        RestoreTrigger.NOTIFICATION -> "Silent shade alert with Restore + Quit"
         RestoreTrigger.FLOATING_PILL -> "Draggable button on bottom screen"
     }
-
-@Composable
-private fun SettingsChoiceOption(
-    title: String,
-    description: String,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val primary = MaterialTheme.colorScheme.primary
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(if (selected) primary.copy(alpha = 0.16f) else Color.Transparent)
-            .border(
-                1.dp,
-                if (selected) primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                shape,
-            )
-            .selectable(
-                selected = selected,
-                enabled = enabled,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        RadioButton(selected = selected, onClick = null, enabled = enabled)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (selected) primary else MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
 
 @Composable
 private fun ConnectionSettingsCard(
@@ -786,46 +700,12 @@ private fun ConnectionSettingsCard(
     enabled: Boolean,
     onSelectMode: (BackendMode) -> Unit,
 ) {
-    SettingsSectionCard(title = "Connection") {
-        Text(
-            text = "Choose how Farra connects to virtual mouse and keyboard devices.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    DeckPanel(title = "Connection", tag = "05") {
         BackendModeSelector(
             selectedMode = selectedMode,
             onSelectMode = onSelectMode,
             enabled = enabled,
         )
-    }
-}
-
-@Composable
-private fun SettingsSectionCard(
-    title: String,
-    content: @Composable () -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            content()
-        }
     }
 }
 
@@ -847,20 +727,14 @@ private fun SettingsSliderRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-            )
+            Text(text = label, style = FarraTheme.typography.label)
             Text(
                 text = valueLabel,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
+                style = FarraTheme.typography.value,
+                color = FarraTheme.colors.accent,
             )
         }
-        Slider(
+        DeckFader(
             value = value,
             onValueChange = onValueChange,
             onValueChangeFinished = onValueChangeFinished,
@@ -868,7 +742,6 @@ private fun SettingsSliderRow(
             steps = steps,
             enabled = enabled,
             interactionSource = interactionSource,
-            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -901,21 +774,13 @@ private fun SettingsSwitchRow(
                 .padding(end = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-            )
+            Text(text = title, style = FarraTheme.typography.label)
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = FarraTheme.typography.body,
+                color = FarraTheme.colors.inkDim,
             )
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            enabled = enabled,
-        )
+        DeckSwitch(checked = checked, enabled = enabled)
     }
 }

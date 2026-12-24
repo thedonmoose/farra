@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Farra" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#FF0E1116</item>
-        <item name="android:statusBarColor">#FF0E1116</item>
-        <item name="android:navigationBarColor">#FF0E1116</item>
+        <item name="android:windowBackground">#FF141517</item>
+        <item name="android:statusBarColor">#FF141517</item>
+        <item name="android:navigationBarColor">#FF141517</item>
     </style>
     <style name="Theme.Farra.Launch" parent="@android:style/Theme.NoDisplay">
         <item name="android:windowDisablePreview">true</item>
