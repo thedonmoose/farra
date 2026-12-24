@@ -99,8 +99,15 @@ internal data class PullTabMetrics(
     }
 }
 
-internal data class TabRail(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+internal data class TabRail(
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+    val displayWidth: Int = right,
+) {
     val centerX: Float get() = (left + right) / 2f
+    val hasSideInsets: Boolean get() = left > 0 || right < displayWidth
 
     fun minY(metrics: PullTabMetrics): Int = top + metrics.edgeMargin
 
@@ -139,7 +146,7 @@ internal data class TabRail(val left: Int, val top: Int, val right: Int, val bot
         return dockedWindowX(side, extension, metrics)
     }
 
-    fun exclusionRect(windowX: Int, metrics: PullTabMetrics): TabRect? {
+    fun visibleRect(windowX: Int, metrics: PullTabMetrics): TabRect? {
         val visibleLeft = max(left - windowX, 0)
         val visibleRight = min(right - windowX, metrics.windowWidth)
         if (visibleLeft >= visibleRight) return null

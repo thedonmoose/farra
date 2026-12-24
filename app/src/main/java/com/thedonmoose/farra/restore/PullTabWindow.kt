@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.Region
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -19,6 +20,7 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
+import androidx.core.view.doOnAttach
 import kotlin.math.roundToInt
 
 internal class PullTabWindow(
@@ -84,10 +86,12 @@ internal class PullTabWindow(
             top = insets.top,
             right = bounds.width() - insets.right,
             bottom = bounds.height() - insets.bottom,
+            displayWidth = bounds.width(),
         )
     }
 
-    private fun createView() = PullTabView(context, metrics, engine.side).apply {
+    private fun createView(): PullTabView = PullTabView(context, metrics, engine.side).apply {
+        doOnAttach { if (it === view) updateVisibleRegion() }
         contentDescription = "Restore Farra"
         isClickable = true
         setOnTouchListener { touched, event -> onTouch(touched, event) }
@@ -226,7 +230,7 @@ internal class PullTabWindow(
         if (x == params.x && y == params.y) return
         params.x = x
         params.y = y
-        updateExclusion()
+        updateVisibleRegion()
         try {
             manager.updateViewLayout(view, params)
         } catch (_: RuntimeException) {
@@ -249,14 +253,17 @@ internal class PullTabWindow(
         )
     }
 
-    private fun updateExclusion() {
-        view.systemGestureExclusionRects = listOfNotNull(
-            rail.exclusionRect(params.x, metrics)?.let { Rect(it.left, it.top, it.right, it.bottom) },
-        )
+    private fun updateVisibleRegion() {
+        val visible = rail.visibleRect(params.x, metrics)?.let { Rect(it.left, it.top, it.right, it.bottom) } ?: Rect()
+        view.systemGestureExclusionRects = listOf(visible)
+        if (rail.hasSideInsets) {
+            view.clipBounds = visible
+            view.rootSurfaceControl?.setTouchableRegion(Region(visible))
+        }
     }
 
     private fun addView(): Boolean = try {
-        updateExclusion()
+        updateVisibleRegion()
         manager.addView(view, params)
         true
     } catch (_: RuntimeException) {

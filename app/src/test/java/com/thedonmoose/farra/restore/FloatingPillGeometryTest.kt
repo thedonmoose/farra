@@ -1,6 +1,7 @@
 package com.thedonmoose.farra.restore
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -167,18 +168,18 @@ class FloatingPillGeometryTest {
     fun exclusionRectCoversTheRestingTouchAreaOnly() {
         assertEquals(
             TabRect(0, 0, 28, 80),
-            rail.exclusionRect(rail.dockedWindowX(DockSide.RIGHT, 0f, metrics), metrics),
+            rail.visibleRect(rail.dockedWindowX(DockSide.RIGHT, 0f, metrics), metrics),
         )
         assertEquals(
             TabRect(114, 0, 142, 80),
-            rail.exclusionRect(rail.dockedWindowX(DockSide.LEFT, 0f, metrics), metrics),
+            rail.visibleRect(rail.dockedWindowX(DockSide.LEFT, 0f, metrics), metrics),
         )
     }
 
     @Test
     fun exclusionRectGrowsWithTheDrawerAndStaysUnderThePerEdgeLimit() {
         for (side in DockSide.entries) {
-            val open = rail.exclusionRect(rail.dockedWindowX(side, metrics.drawerReach.toFloat(), metrics), metrics)
+            val open = rail.visibleRect(rail.dockedWindowX(side, metrics.drawerReach.toFloat(), metrics), metrics)
             assertEquals(142, open?.width)
             assertTrue(requireNotNull(open).height <= 200)
         }
@@ -186,7 +187,22 @@ class FloatingPillGeometryTest {
 
     @Test
     fun exclusionRectIsAbsentWhenTheWindowIsOffScreen() {
-        assertNull(rail.exclusionRect(496, metrics))
-        assertNull(rail.exclusionRect(-142, metrics))
+        assertNull(rail.visibleRect(496, metrics))
+        assertNull(rail.visibleRect(-142, metrics))
+    }
+
+    @Test
+    fun visibleRectExcludesTheDrawerParkedInsideSideInsets() {
+        val inset = TabRail(left = 40, top = 0, right = 456, bottom = 432, displayWidth = 496)
+        assertTrue(inset.hasSideInsets)
+        assertFalse(rail.hasSideInsets)
+        for (side in DockSide.entries) {
+            for (extension in listOf(0f, 50f, metrics.drawerReach.toFloat())) {
+                val windowX = inset.dockedWindowX(side, extension, metrics)
+                val visible = onScreen(requireNotNull(inset.visibleRect(windowX, metrics)), windowX)
+                assertTrue(visible.first >= 40 && visible.last < 456)
+                assertEquals(28 + extension.toInt(), visible.count())
+            }
+        }
     }
 }
