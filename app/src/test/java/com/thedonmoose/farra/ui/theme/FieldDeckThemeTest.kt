@@ -35,6 +35,7 @@ class FieldDeckThemeTest {
     fun touchpadPaletteFollowsThemeColors() {
         val palette = colors.toTouchpadPalette()
         assertEquals(colors.chassis.toArgb(), palette.chassis)
+        assertEquals(colors.well.toArgb(), palette.well)
         assertEquals(colors.accent.toArgb(), palette.drag)
         assertNotEquals(palette.touch, palette.drag)
 

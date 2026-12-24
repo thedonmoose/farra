@@ -600,7 +600,7 @@ private fun RawMouseButtonPanel(
             Text(
                 text = label.uppercase(),
                 style = FarraTheme.typography.wordmark,
-                color = colors.ink,
+                color = colors.inkDim,
             )
             StatusLed(color = colors.accent, lit = isPressed)
         }

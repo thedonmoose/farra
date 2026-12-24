@@ -3,11 +3,9 @@ package com.thedonmoose.farra.touchpad
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
 import android.view.HapticFeedbackConstants
@@ -27,7 +25,6 @@ class TouchpadSurfaceView(
         set(value) {
             if (field == value) return
             field = value
-            rebuildWell(width, height)
             invalidate()
         }
 
@@ -99,16 +96,11 @@ class TouchpadSurfaceView(
     private val rightExclusionRect = Rect()
     private val exclusionRects = listOf(leftExclusionRect, rightExclusionRect)
 
-    private var tickLines = FloatArray(0)
     private val wellRect = RectF()
     private val wellRadiusPx = WELL_RADIUS_DP * density
 
     private val wellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-    }
-
-    private val tickPaint = Paint().apply {
-        strokeWidth = 1f * density
     }
 
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -221,7 +213,9 @@ class TouchpadSurfaceView(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        rebuildWell(w, h)
+        val inset = WELL_INSET_DP * density
+        wellRect.set(inset, inset, w - inset, h - inset)
+        if (wellRect.isEmpty) wellRect.setEmpty()
     }
 
     override fun performClick(): Boolean = super.performClick()
@@ -305,11 +299,8 @@ class TouchpadSurfaceView(
         val dragging = engine.isDragging
         canvas.withClip(0f, 0f, w, h) {
             drawColor(palette.chassis)
+            wellPaint.color = palette.well
             drawRoundRect(wellRect, wellRadiusPx, wellRadiusPx, wellPaint)
-
-            tickPaint.color = palette.tick
-            if (!isEnabled) tickPaint.alpha = tickPaint.alpha / 2
-            drawLines(tickLines, tickPaint)
 
             borderPaint.color = if (dragging) palette.drag else palette.wellBorder
             borderPaint.strokeWidth = (if (dragging) 1.5f else 1f) * density
@@ -383,39 +374,11 @@ class TouchpadSurfaceView(
         indicatorCount = outIndex
     }
 
-    private fun rebuildWell(width: Int, height: Int) {
-        val inset = WELL_INSET_DP * density
-        wellRect.set(inset, inset, width - inset, height - inset)
-        if (wellRect.width() <= 0f || wellRect.height() <= 0f) {
-            wellRect.setEmpty()
-            tickLines = FloatArray(0)
-            return
-        }
-        val shadowStop = (WELL_SHADOW_DP * density / wellRect.height()).coerceAtMost(1f)
-        wellPaint.shader = LinearGradient(
-            0f,
-            wellRect.top,
-            0f,
-            wellRect.bottom,
-            intArrayOf(palette.wellShadow, palette.wellTop, palette.wellBottom),
-            floatArrayOf(0f, shadowStop, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        tickLines = etchedTickLines(
-            left = wellRect.left,
-            top = wellRect.top,
-            right = wellRect.right,
-            bottom = wellRect.bottom,
-            density = density,
-        )
-    }
-
     private companion object {
         const val MAX_TRACKED_POINTERS = 10
         const val EDGE_EXCLUSION_WIDTH_DP = 24f
         const val MAX_EDGE_EXCLUSION_HEIGHT_DP = 200f
         const val WELL_INSET_DP = 6f
         const val WELL_RADIUS_DP = 9f
-        const val WELL_SHADOW_DP = 8f
     }
 }

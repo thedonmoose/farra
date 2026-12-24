@@ -29,7 +29,7 @@ Selecting a trigger without its permission requests it (notification runtime pro
 
 ## View 1 — Full Touchpad (`InputMode.PAD`)
 
-Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(1f)`) → `RawMouseButtonPanel` bar (`84dp`, split `LEFT` | `RIGHT`, each with a held-state LED). The pad draws etched top/left ticks and a crosshair per active touch; it shows no text.
+Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(1f)`) → `RawMouseButtonPanel` bar (`84dp`, split `LEFT` | `RIGHT`, each with a held-state LED). The pad is a flat surface with a crosshair per active touch; it shows no text.
 
 ### Gesture Behavior
 
