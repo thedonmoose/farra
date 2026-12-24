@@ -37,20 +37,20 @@ TouchpadScreen / StatusScreen (Compose)
 | Package | Responsibility | Android Dependency |
 |---|---|---|
 | `com.thedonmoose.farra` | `LaunchActivity` + `DisplaySelector`, `MainActivity` host, dark theme, `FLAG_KEEP_SCREEN_ON` / `FLAG_NOT_FOCUSABLE`, lifecycle/focus hooks, `MainViewModel` routing | Activity, DisplayManager, Lifecycle, Compose, WindowManager |
-| `com.thedonmoose.farra.settings` (core) | `AppSettings`, `ModifierBehavior`, `RestoreTrigger` (+ permission resolution), `SettingsStore`, `KeyValueSettingsStore`, `SettingsRepository` | None (pure Kotlin) |
+| `com.thedonmoose.farra.settings` (core) | `AppSettings`, `KeyboardLayoutId`, `ModifierBehavior`, `RestoreTrigger` (+ permission resolution), `SettingsStore`, `KeyValueSettingsStore`, `SettingsRepository` | None (pure Kotlin) |
 | `com.thedonmoose.farra.restore` | `RestoreCoordinator`, `RestoreNotifier`, `FarraActionReceiver`, `RestoreSession`, `FloatingPillController` (Android); `FloatingPillGeometry` (pure Kotlin) | NotificationManager, WindowManager, DisplayManager |
 | `com.thedonmoose.farra.settings` (prefs) | `SharedPreferencesKeyValueStore`, `createSettingsStore` (`farra_settings`) | `android.content.Context`, `SharedPreferences` |
 | `com.thedonmoose.farra.ui` | `StatusScreen`, `TouchpadScreen`, `SettingsScreen`, `PhysicalKeyboardView`, `BackendModeCard`, `UhidDebugPanel` | Compose, View, Haptics, Lifecycle |
 | `com.thedonmoose.farra.touchpad` (engine) | `TouchpadConfig`, `TouchpadAction`, `TouchpadGestureEngine`, `PointerAcceleration`, `SubPixelAccumulator` | None (pure Kotlin) |
 | `com.thedonmoose.farra.touchpad` (view) | `TouchpadSurfaceView` (`MotionEvent` history, dot grid, edge exclusions, long-press `Handler`) | View, Canvas, Handler, Haptics |
-| `com.thedonmoose.farra.keyboard` | `KeyboardModel`, `KeyboardLayouts` (`THUMB_FIRST_HYBRID`), `KeyboardEngine` | None (pure Kotlin) |
+| `com.thedonmoose.farra.keyboard` | `KeyboardModel`, `KeyboardLayouts` (`THUMB_FIRST_HYBRID`, `MECHANICAL_65`, `SPLIT_THUMB_HANDHELD`), `KeyboardEngine` | None (pure Kotlin) |
 | `com.thedonmoose.farra.uhid` (core) | `HidBackend`, `HidDescriptors`, `UhidProtocol`, `HidInputState`, `AsciiHidMapper`, `UhidManager` | None (pure Kotlin / `java.nio`) |
 | `com.thedonmoose.farra.uhid` (`UhidDevice`) | `UhidDevice` event draining and `AndroidUhidTransport` for `/dev/uhid` | `android.system.Os` |
 | `com.thedonmoose.farra.uinput` + `cpp/` | `HidToLinuxKeyMap`, `UinputManager`, `JniUinputTransport`, `uinput_jni.c` (`libfarra_uinput.so`) | JNI (`System.loadLibrary`), Linux `<linux/uinput.h>` |
 | `com.thedonmoose.farra.shizuku` | `HidBackendController`, `UhidCommandBridge`, `ShizukuServiceController`, `ShizukuHidBackend`, `ShizukuState`, `UidIdentity` | Shizuku API, AIDL/Binder, `android.system.Os` |
 | `com.thedonmoose.farra.service` + `aidl/` | `IFarraService.aidl`, `FarraUserService` (`:uhid` process delegating to `UhidManager`) | Binder/AIDL, `android.system.Os` |
 
-`AppSettings.kt`, `ModifierBehavior.kt`, `RestoreTrigger.kt`, `SettingsStore.kt`, and `SettingsRepository.kt` in `settings/`, `FloatingPillGeometry.kt` in `restore/`, `ShizukuState.kt` and `UidIdentity.kt` in `shizuku/`, plus `HidToLinuxKeyMap.kt` and `UinputManager.kt` in `uinput/`, contain no `android.*` imports.
+`AppSettings.kt`, `KeyboardLayoutId.kt`, `ModifierBehavior.kt`, `RestoreTrigger.kt`, `SettingsStore.kt`, and `SettingsRepository.kt` in `settings/`, `FloatingPillGeometry.kt` in `restore/`, `ShizukuState.kt` and `UidIdentity.kt` in `shizuku/`, plus `HidToLinuxKeyMap.kt` and `UinputManager.kt` in `uinput/`, contain no `android.*` imports.
 
 ## Hot-Path & Ordering Invariants
 

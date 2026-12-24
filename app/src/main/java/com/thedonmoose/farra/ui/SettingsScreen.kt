@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.settings.AppSettings
+import com.thedonmoose.farra.settings.KeyboardLayoutId
 import com.thedonmoose.farra.settings.ModifierBehavior
 import com.thedonmoose.farra.settings.RestorePermissions
 import com.thedonmoose.farra.settings.RestoreTrigger
@@ -90,6 +91,7 @@ fun SettingsScreen(
     onKeypressPreviewEnabledChange: (Boolean) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
     onBackendModeChange: (BackendMode) -> Unit,
+    onKeyboardLayoutChange: (KeyboardLayoutId) -> Unit,
     onModifierBehaviorChange: (ModifierBehavior) -> Unit,
     onLongPressDragEnabledChange: (Boolean) -> Unit,
     onLongPressDragTimeoutChange: (Int) -> Unit,
@@ -205,9 +207,11 @@ fun SettingsScreen(
                         }
                         val keyboardCard: @Composable () -> Unit = {
                             KeyboardSettingsCard(
-                                selected = settings.modifierBehavior,
+                                selectedLayout = settings.keyboardLayout,
+                                selectedModifier = settings.modifierBehavior,
                                 enabled = loaded,
-                                onSelect = onModifierBehaviorChange,
+                                onSelectLayout = onKeyboardLayoutChange,
+                                onSelectModifier = onModifierBehaviorChange,
                             )
                         }
                         val feedbackCard: @Composable () -> Unit = {
@@ -356,7 +360,7 @@ private fun ResetConfirmationOverlay(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "Restore touchpad, feedback, screen, minimize & restore, and backend preferences to their defaults.",
+                        text = "Restore touchpad, keyboard, feedback, screen, minimize & restore, and backend preferences to their defaults.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -514,22 +518,60 @@ private fun TouchpadSettingsCard(
 
 @Composable
 private fun KeyboardSettingsCard(
-    selected: ModifierBehavior,
+    selectedLayout: KeyboardLayoutId,
+    selectedModifier: ModifierBehavior,
     enabled: Boolean,
-    onSelect: (ModifierBehavior) -> Unit,
+    onSelectLayout: (KeyboardLayoutId) -> Unit,
+    onSelectModifier: (ModifierBehavior) -> Unit,
 ) {
-    SettingsSectionCard(title = "Keyboard Modifiers") {
+    SettingsSectionCard(title = "Keyboard") {
+        Text(
+            text = "Layout",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        for (layout in KeyboardLayoutId.entries) {
+            SettingsChoiceOption(
+                title = layout.label,
+                description = layout.description,
+                selected = layout == selectedLayout,
+                enabled = enabled,
+                onClick = { onSelectLayout(layout) },
+            )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text(
+            text = "Modifiers",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         for (behavior in ModifierBehavior.entries) {
             SettingsChoiceOption(
                 title = behavior.label,
                 description = behavior.description,
-                selected = behavior == selected,
+                selected = behavior == selectedModifier,
                 enabled = enabled,
-                onClick = { onSelect(behavior) },
+                onClick = { onSelectModifier(behavior) },
             )
         }
     }
 }
+
+private val KeyboardLayoutId.label: String
+    get() = when (this) {
+        KeyboardLayoutId.THUMB_FIRST_HYBRID -> "Thumb-First Hybrid"
+        KeyboardLayoutId.MECHANICAL_65 -> "65% Mechanical Deck"
+        KeyboardLayoutId.SPLIT_THUMB_HANDHELD -> "Split-Thumb Handheld"
+    }
+
+private val KeyboardLayoutId.description: String
+    get() = when (this) {
+        KeyboardLayoutId.THUMB_FIRST_HYBRID -> "Compact 10-column grid with symbols & arrows on !#1"
+        KeyboardLayoutId.MECHANICAL_65 -> "13u desktop layout with always-on arrows and F1–F12"
+        KeyboardLayoutId.SPLIT_THUMB_HANDHELD -> "Split halves with center gap and centered inverted-T arrows"
+    }
 
 private val ModifierBehavior.label: String
     get() = when (this) {

@@ -11,6 +11,7 @@ data class AppSettings(
     val keepScreenOn: Boolean = false,
     val backendMode: BackendMode = BackendMode.AUTO,
     val restoreTrigger: RestoreTrigger = RestoreTrigger.NONE,
+    val keyboardLayout: KeyboardLayoutId = KeyboardLayoutId.THUMB_FIRST_HYBRID,
     val modifierBehavior: ModifierBehavior = ModifierBehavior.HOLD,
     val longPressDragEnabled: Boolean = true,
     val longPressDragTimeoutMs: Int = DEFAULT_LONG_PRESS_DRAG_TIMEOUT_MS,

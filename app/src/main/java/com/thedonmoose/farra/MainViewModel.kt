@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import com.thedonmoose.farra.keyboard.KeyboardAction
 import com.thedonmoose.farra.restore.RestoreSession
 import com.thedonmoose.farra.settings.AppSettings
+import com.thedonmoose.farra.settings.KeyboardLayoutId
 import com.thedonmoose.farra.settings.ModifierBehavior
 import com.thedonmoose.farra.settings.RestoreTrigger
 import com.thedonmoose.farra.settings.SettingsRepository
@@ -80,6 +81,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setRestoreTrigger(restoreTrigger: RestoreTrigger) {
         updateSettings { it.copy(restoreTrigger = restoreTrigger) }
+    }
+
+    fun setKeyboardLayout(keyboardLayout: KeyboardLayoutId) {
+        updateSettings { it.copy(keyboardLayout = keyboardLayout) }
     }
 
     fun setModifierBehavior(modifierBehavior: ModifierBehavior) {

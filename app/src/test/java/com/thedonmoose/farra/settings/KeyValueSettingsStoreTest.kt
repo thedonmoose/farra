@@ -71,6 +71,7 @@ class KeyValueSettingsStoreTest {
             keepScreenOn = true,
             backendMode = BackendMode.SHIZUKU,
             restoreTrigger = RestoreTrigger.FLOATING_PILL,
+            keyboardLayout = KeyboardLayoutId.SPLIT_THUMB_HANDHELD,
             modifierBehavior = ModifierBehavior.STICKY,
             longPressDragEnabled = false,
             longPressDragTimeoutMs = 750,
@@ -78,6 +79,7 @@ class KeyValueSettingsStoreTest {
 
         store.save(custom)
         assertEquals("FLOATING_PILL", kv.values["restore_trigger"])
+        assertEquals("SPLIT_THUMB_HANDHELD", kv.values["keyboard_layout"])
         assertEquals(false, kv.values["keypress_preview_enabled"])
         assertEquals("STICKY", kv.values["modifier_behavior"])
         assertEquals(false, kv.values["long_press_drag_enabled"])
@@ -90,6 +92,7 @@ class KeyValueSettingsStoreTest {
         val kv = FakeKeyValueStore()
         kv.values["backend_mode"] = "UNKNOWN_MODE"
         kv.values["restore_trigger"] = "UNKNOWN_TRIGGER"
+        kv.values["keyboard_layout"] = "UNKNOWN_LAYOUT"
         kv.values["pointer_sensitivity"] = Float.NaN
         kv.values["scroll_speed"] = 99.0f
         kv.values["modifier_behavior"] = "UNKNOWN_BEHAVIOR"
@@ -99,6 +102,7 @@ class KeyValueSettingsStoreTest {
 
         assertEquals(BackendMode.AUTO, loaded.backendMode)
         assertEquals(RestoreTrigger.NONE, loaded.restoreTrigger)
+        assertEquals(KeyboardLayoutId.THUMB_FIRST_HYBRID, loaded.keyboardLayout)
         assertEquals(AppSettings.DEFAULT_POINTER_SENSITIVITY, loaded.pointerSensitivity, 1e-6f)
         assertEquals(AppSettings.MAX_SCROLL_SPEED, loaded.scrollSpeed, 1e-6f)
         assertEquals(ModifierBehavior.HOLD, loaded.modifierBehavior)
