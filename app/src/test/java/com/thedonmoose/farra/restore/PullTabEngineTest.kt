@@ -101,6 +101,18 @@ class PullTabEngineTest {
     }
 
     @Test
+    fun liftOffJitterAfterAPausedPullIsNotAFlick() {
+        for (side in DockSide.entries) {
+            val engine = engine(side)
+            engine.onDown(edgeX(side, 0f), 240f, 0)
+            engine.onMove(edgeX(side, 30f), 240f, 300)
+            engine.onMove(edgeX(side, 50f), 240f, 600)
+            engine.onMove(edgeX(side, 50f), 240f, 900)
+            assertNull(engine.onUp(edgeX(side, 52f), 240f, 901))
+        }
+    }
+
+    @Test
     fun outwardFlickDoesNotRestore() {
         val engine = engine()
         engine.onDown(470f, 240f, 0)

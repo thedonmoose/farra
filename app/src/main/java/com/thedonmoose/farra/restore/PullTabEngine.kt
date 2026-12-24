@@ -151,9 +151,9 @@ internal class PullTabEngine(
         val first = samples.first()
         val last = samples.last()
         val elapsedMs = (last.timeMs - first.timeMs).coerceAtLeast(1)
-        val velocity = (last.x - first.x) * 1000f / elapsedMs
-        val inwardVelocity = if (side == DockSide.LEFT) velocity else -velocity
-        return inwardTravel >= metrics.flickDistance && inwardVelocity >= metrics.flickVelocity
+        val inwardDelta = if (side == DockSide.LEFT) last.x - first.x else first.x - last.x
+        val inwardVelocity = inwardDelta * 1000f / elapsedMs
+        return inwardDelta >= metrics.flickDistance && inwardVelocity >= metrics.flickVelocity
     }
 
     private data class Sample(val timeMs: Long, val x: Float)

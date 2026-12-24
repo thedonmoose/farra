@@ -160,7 +160,7 @@ internal class PullTabWindow(
         if (!attached) return
         handler.removeCallbacks(retractPeek)
         engine.peekDeadlineMs?.let { handler.postAtTime(retractPeek, it) }
-        if (engine.side != view.side) redock()
+        if (engine.side != view.side && !redock()) return
         if (engine.phase != shownPhase) {
             shownPhase = engine.phase
             startSlide()
@@ -168,7 +168,7 @@ internal class PullTabWindow(
         render()
     }
 
-    private fun redock() {
+    private fun redock(): Boolean {
         val oldView = view
         val tabLeft = params.x + metrics.tabRect(oldView.side).left
         removeRetiringView()
@@ -178,10 +178,11 @@ internal class PullTabWindow(
         if (!addView()) {
             view = oldView
             detach()
-            return
+            return false
         }
         retiringView = oldView
         view.viewTreeObserver.registerFrameCommitCallback { handler.post(::removeRetiringView) }
+        return true
     }
 
     private fun startSlide() {
