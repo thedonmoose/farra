@@ -70,6 +70,7 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 ### Input & Engine Mechanics
 
 - **Strip drag capture:** `TouchpadSurfaceView` calls `parent?.requestDisallowInterceptTouchEvent(true)` on `ACTION_DOWN`, so drags starting in the 42% strip continue smoothly across the keyboard area without triggering key presses.
+- **Keyboard layout (`AppSettings.keyboardLayout`, persisted as `keyboard_layout`):** Selected in `SettingsScreen` > `Keyboard` > `Layout` (default `THUMB_FIRST_HYBRID`): `Thumb-First Hybrid`, `65% Mechanical Deck`, or `Split-Thumb Handheld`. Changing layouts cleanly resets active pointers, releases held keys, and returns to `KeyboardLayer.PRIMARY`.
 - **Modifier behavior (`AppSettings.modifierBehavior`, persisted as `modifier_behavior`):** `HOLD` (default) emits `KeyDown` on press and `KeyUp` on release for modifiers (`⇧`, `Ctrl`, `Alt`, `⌘`) without latching. `STICKY` latches a modifier released without a non-modifier key pressed during the hold; the latch is released after the next non-modifier key's `KeyUp`, by tapping the latched modifier again, by switching back to `HOLD`, or by `reset()`. Holding a modifier while pressing another key is a chord and never latches. Latched modifiers render pressed via `KeyboardUiSnapshot.latchedUsages`.
 - **Double-tap `⇧` = Caps Lock:** A press of the same `⇧` key within `SHIFT_DOUBLE_TAP_WINDOW_MS` (`300 ms`) of its previous tap release emits `KEY_CAPS_LOCK` (`0x39`) `KeyDown`/`KeyUp` instead of `KEY_LEFT_SHIFT`; the host toggles. A `⇧` hold during which another key was pressed does not count as a tap, and any non-`⇧` key press between taps cancels the double-tap. In `STICKY` mode the first tap latches `⇧`; the Caps Lock tap releases that latch. While host `capsLockOn` is `true`, a single bare tap of `⇧` releases `KEY_LEFT_SHIFT` without latching, clears the double-tap detector, and emits `KEY_CAPS_LOCK` `KeyDown`/`KeyUp` to disengage Caps Lock; chording `⇧` with another key does not toggle Caps Lock. Switching layers (`!#1` / `ABC`) while `capsLockOn` is `true` also clears the double-tap detector and emits `KEY_CAPS_LOCK` `KeyDown`/`KeyUp` so returning to `PRIMARY` leaves Caps Lock off. `reset()` clears the detector and releases a held Caps Lock usage.
 - **Direct 1-tap shifted symbols:** Keys with `requiresShift = true` acquire `KEY_LEFT_SHIFT` (`0xE1`) before acquiring their base usage code and release in reverse order. Per-usage `usageRefCounts` prevents releasing Shift while `⇧` or another shifted symbol is still held.
@@ -99,7 +100,7 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 | Digit / punctuation with `shiftedLabel` | yes | any | `!` | `1` |
 | No `shiftedLabel` | any | any | `label` | none |
 
-`shiftedLabel` is set on letters (uppercase), the number row, `,` `.`, and the SYMBOLS-layer base keys `-` `=` `[` `]` `/` `\` `` ` `` `;` `'`.
+`shiftedLabel` is set on letters (uppercase), the number row, `,` `.`, and all base punctuation keys across the three layouts (including `-` `=` `;` `/` on `65% Mechanical Deck` `PRIMARY` and `` ` `` `-` `=` `[` `]` `/` `\` `;` `'` `,` `.` on `SYMBOLS`).
 
 ### `Thumb-First Hybrid` Keymap (`5 rows × 20 columns`)
 
@@ -123,6 +124,56 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 | 3 | `⇧` `[3]` \| `Ctrl` \| `Del` \| `Home` \| `End` \| `Alt` \| **`↑`** \| `?*` \| `⌫` `[3]` |
 | 4 | `ABC` `[3]` \| `⌘` \| `space` `[6]` \| **`←`** \| **`↓`** \| **`→`** \| `↵` `[3]` |
 
+### `65% Mechanical Deck` Keymap (`5 rows × 26 columns`)
+
+#### `KeyboardLayer.PRIMARY`
+
+| Row | Layout (`[span]` where ≠ 2) |
+|---|---|
+| 0 | `Esc` \| `1` `!` \| `2` `@` \| `3` `#` \| `4` `$` \| `5` `%` \| `6` `^` \| `7` `&` \| `8` `*` \| `9` `(` \| `0` `)` \| `-` `_` \| `⌫` |
+| 1 | `Tab` `[3]` \| `q` \| `w` \| `e` \| `r` \| `t` \| `y` \| `u` \| `i` \| `o` \| `p` \| `=` `+` `[3]` |
+| 2 | `Ctrl` `[3]` \| `a` \| `s` \| `d` \| `f` \| `g` \| `h` \| `j` \| `k` \| `l` \| `;` `:` \| `↵` `[3]` |
+| 3 | `⇧` `[4]` \| `z` \| `x` \| `c` \| `v` \| `b` \| `n` \| `m` \| `,` `<` \| `.` `>` \| **`↑`** \| `/` `?` |
+| 4 | `Sym` `[3]` \| `Alt` `[3]` \| `⌘` \| `space` `[12]` \| **`←`** \| **`↓`** \| **`→`** |
+
+#### `KeyboardLayer.SYMBOLS`
+
+| Row | Layout (`[span]` where ≠ 2; `*` = `requiresShift = true`) |
+|---|---|
+| 0 | `F1`–`F12` \| `Del` |
+| 1 | `` ` `` `~` \| `!*` \| `@*` \| `#*` \| `$*` \| `%*` \| `^*` \| `&*` \| `**` \| `(*` \| `)*` \| `_*` \| `+*` |
+| 2 | `Ctrl` `[3]` \| `~*` \| `[` \| `]` \| `{*` \| `}*` \| `\` \| `\|*` \| `:*` \| `"*` \| `'` \| `↵` `[3]` |
+| 3 | `⇧` `[4]` \| `<*` \| `>*` \| `?*` \| `Home` `[3]` \| `End` `[3]` \| `PgU` `[3]` \| `PgD` `[3]` \| **`↑`** \| `⌫` |
+| 4 | `ABC` `[3]` \| `Alt` `[3]` \| `⌘` \| `space` `[12]` \| **`←`** \| **`↓`** \| **`→`** |
+
+### `Split-Thumb Handheld` Keymap (`5 rows × 26 columns`; `SYMBOLS` R0 is `30 columns`)
+
+#### `KeyboardLayer.PRIMARY`
+
+| Row | Left (`10`) | Center (`6`) | Right (`10`) |
+|---|---|---|---|
+| 0 | `1` `!` \| `2` `@` \| `3` `#` \| `4` `$` \| `5` `%` | `[6 spacer]` | `6` `^` \| `7` `&` \| `8` `*` \| `9` `(` \| `0` `)` |
+| 1 | `q` \| `w` \| `e` \| `r` \| `t` | `[6 spacer]` | `y` \| `u` \| `i` \| `o` \| `p` |
+| 2 | `a` \| `s` \| `d` \| `f` \| `g` | `[6 spacer]` | `h` \| `j` \| `k` \| `l` \| `⌫` |
+| 3 | `⇧` \| `z` \| `x` \| `c` \| `v` | `[2 spacer]` \| **`↑`** \| `[2 spacer]` | `b` \| `n` \| `m` \| `,` `<` \| `.` `>` |
+| 4 | `!#1` `[3]` \| `Ctrl` \| `space` `[5]` | **`←`** \| **`↓`** \| **`→`** | `space` `[5]` \| `Alt` \| `↵` `[3]` |
+
+#### `KeyboardLayer.SYMBOLS`
+
+| Row | Left (`10`; R0 is `12`) | Center (`6`) | Right (`10`; R0 is `12`) |
+|---|---|---|---|
+| 0 (`30` cols) | `F1` \| `F2` \| `F3` \| `F4` \| `F5` \| `F6` | `[6 spacer]` | `F7` \| `F8` \| `F9` \| `F10` \| `F11` \| `F12` |
+| 1 | `Esc` \| `Home` \| `End` \| `PgU` \| `PgD` | `[6 spacer]` | `-` `_` \| `=` `+` \| `[` `{` \| `]` `}` \| `\` `\|` |
+| 2 | `Tab` \| `Del` \| `⌘` \| `` ` `` `~` \| `/` `?` | `[6 spacer]` | `;` `:` \| `'` `"` \| `,` `<` \| `.` `>` \| `⌫` |
+| 3 | `⇧` \| `!*` \| `@*` \| `_*` \| `+*` | `[2 spacer]` \| **`↑`** \| `[2 spacer]` | `{*` \| `}*` \| `(*` \| `)*` \| `?*` |
+| 4 | `ABC` `[3]` \| `Ctrl` \| `space` `[5]` | **`←`** \| **`↓`** \| **`→`** | `space` `[5]` \| `Alt` \| `↵` `[3]` |
+
 #### 0-Pixel Inverted-T Column-Grid Invariant
 
-`KeyRow` enforces `keys.sumOf { it.colSpan } == 20` on construction, and `PhysicalKeyboardView` places and hit-tests every key from `cellWidthPx = widthPx / 20f` using `(startCol * cellWidthPx).roundToInt()` and `((startCol + colSpan) * cellWidthPx).roundToInt()`. On `SYMBOLS`, `↑` (Row 3, after `3+2+2+2+2+2 = 13`) and `↓` (Row 4, after `3+2+6+2 = 13`) both span columns `13..15`, guaranteeing identical pixel `left` and `right` bounds.
+`KeyRow` enforces `keys.sumOf { it.colSpan } == totalCols` on construction, and `PhysicalKeyboardView` places and hit-tests every key from `cellWidthPx = widthPx / totalCols` using `(startCol * cellWidthPx).roundToInt()` and `((startCol + colSpan) * cellWidthPx).roundToInt()`. All three layouts keep identical pixel `left` and `right` bounds for `↑` and `↓`:
+
+| Layout | Grid | `↑` / `↓` cols (0-indexed) | `←` / `→` cols (0-indexed) |
+|---|---|---|---|
+| `Thumb-First Hybrid` (`SYMBOLS`) | `20` | `13..15` | `11..13` / `15..17` |
+| `65% Mechanical Deck` (both layers) | `26` | `22..24` | `20..22` / `24..26` |
+| `Split-Thumb Handheld` (both layers) | `26` (`SYMBOLS` R0: `30`) | `12..14` | `10..12` / `14..16` |

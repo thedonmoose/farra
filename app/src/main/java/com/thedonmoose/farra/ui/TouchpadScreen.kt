@@ -77,6 +77,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.thedonmoose.farra.keyboard.KeyboardAction
+import com.thedonmoose.farra.keyboard.KeyboardLayouts
 import com.thedonmoose.farra.settings.AppSettings
 import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
@@ -291,6 +292,9 @@ fun TouchpadScreen(
                     }
                 }
                 InputMode.KEYS -> {
+                    val keyboardLayout = remember(settings.keyboardLayout) {
+                        KeyboardLayouts.forId(settings.keyboardLayout)
+                    }
                     HorizontalDivider(thickness = 1.dp, color = KeysDividerColor)
 
                     PhysicalKeyboardView(
@@ -299,6 +303,7 @@ fun TouchpadScreen(
                         modifier = Modifier
                             .weight(0.58f)
                             .fillMaxWidth(),
+                        keyboardLayout = keyboardLayout,
                         hapticsEnabled = settings.hapticsEnabled,
                         keypressPreviewEnabled = settings.keypressPreviewEnabled,
                         previewState = keypressPreviewState,

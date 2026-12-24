@@ -52,6 +52,7 @@ import com.thedonmoose.farra.keyboard.isShiftKey
 import com.thedonmoose.farra.keyboard.resolveKeyLabel
 import com.thedonmoose.farra.keyboard.KeyboardAction
 import com.thedonmoose.farra.keyboard.KeyboardEngine
+import com.thedonmoose.farra.keyboard.KeyboardLayout
 import com.thedonmoose.farra.keyboard.KeyboardLayouts
 import com.thedonmoose.farra.keyboard.KeypressPreviewBubble
 import com.thedonmoose.farra.keyboard.KeypressPreviewGeometry
@@ -111,7 +112,7 @@ private class PointerIdTracker {
         active.getOrPut(rawId) { nextId++ }
 }
 
-private data class PlacedKey(
+internal data class PlacedKey(
     val rowIndex: Int,
     val startCol: Int,
     val key: KeySpec,
@@ -133,11 +134,39 @@ fun PhysicalKeyboardView(
     enabled: Boolean,
     onKeyboardAction: (KeyboardAction) -> Unit,
     modifier: Modifier = Modifier,
+    keyboardLayout: KeyboardLayout = KeyboardLayouts.THUMB_FIRST_HYBRID,
     hapticsEnabled: Boolean = true,
     keypressPreviewEnabled: Boolean = false,
     previewState: KeypressPreviewState? = null,
     modifierBehavior: ModifierBehavior = ModifierBehavior.HOLD,
     capsLockOn: Boolean = false,
+) {
+    key(keyboardLayout.id) {
+        PhysicalKeyboardContent(
+            enabled = enabled,
+            onKeyboardAction = onKeyboardAction,
+            modifier = modifier,
+            keyboardLayout = keyboardLayout,
+            hapticsEnabled = hapticsEnabled,
+            keypressPreviewEnabled = keypressPreviewEnabled,
+            previewState = previewState,
+            modifierBehavior = modifierBehavior,
+            capsLockOn = capsLockOn,
+        )
+    }
+}
+
+@Composable
+private fun PhysicalKeyboardContent(
+    enabled: Boolean,
+    onKeyboardAction: (KeyboardAction) -> Unit,
+    modifier: Modifier,
+    keyboardLayout: KeyboardLayout,
+    hapticsEnabled: Boolean,
+    keypressPreviewEnabled: Boolean,
+    previewState: KeypressPreviewState?,
+    modifierBehavior: ModifierBehavior,
+    capsLockOn: Boolean,
 ) {
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -146,7 +175,7 @@ fun PhysicalKeyboardView(
     val secondaryTypedHandler = remember { SecondaryTypedHandler() }
     val engine = remember {
         KeyboardEngine(
-            layout = KeyboardLayouts.THUMB_FIRST_HYBRID,
+            layout = keyboardLayout,
             listener = { action -> latestOnAction(action) },
             stickyModifiers = modifierBehavior == ModifierBehavior.STICKY,
             capsLockOn = capsLockOn,
@@ -308,6 +337,7 @@ fun PhysicalKeyboardView(
 
     val rows = remember(snapshot.activeLayer) { engine.currentRows() }
     val placedKeys = remember(rows) { buildPlacedKeys(rows) }
+    val dense = remember(rows) { rows.any { it.totalCols >= 24 } }
 
     Box(
         modifier = modifier
@@ -326,6 +356,7 @@ fun PhysicalKeyboardView(
                                 ),
                             shiftActive = snapshot.shiftActive,
                             capsLockOn = capsLockOn,
+                            dense = dense,
                         )
                     }
                 }
@@ -463,8 +494,9 @@ private fun KeyCap(
     isPressed: Boolean,
     shiftActive: Boolean,
     capsLockOn: Boolean,
+    dense: Boolean,
 ) {
-    val visual = visualSpecFor(key.style)
+    val visual = visualSpecFor(key.style, dense)
     val highlighted = isKeyHighlighted(key, isPressed, capsLockOn)
     val resolved = resolveKeyLabel(key, shiftActive, capsLockOn)
     val background = if (highlighted) visual.pressedBackground else visual.background
@@ -496,25 +528,25 @@ private fun KeyCap(
             Text(
                 text = resolved.hint,
                 color = KeyNumberHint,
-                fontSize = 9.sp,
-                lineHeight = 9.sp,
+                fontSize = if (dense) 8.sp else 9.sp,
+                lineHeight = if (dense) 8.sp else 9.sp,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 3.dp, end = 5.dp),
+                    .padding(top = if (dense) 2.dp else 3.dp, end = if (dense) 3.dp else 5.dp),
             )
         }
     }
 }
 
-private fun visualSpecFor(style: KeyStyle): KeyVisualSpec = when (style) {
+private fun visualSpecFor(style: KeyStyle, dense: Boolean): KeyVisualSpec = when (style) {
     KeyStyle.STANDARD -> KeyVisualSpec(
         background = KeyStandardBg,
         pressedBackground = KeyStandardPressedBg,
         labelColor = KeyStandardLabel,
         pressedLabelColor = KeyStandardLabel,
-        fontSize = 17.sp,
+        fontSize = if (dense) 15.5.sp else 17.sp,
         fontWeight = FontWeight.Medium,
         shape = KeyRoundedShape,
     )
@@ -523,7 +555,7 @@ private fun visualSpecFor(style: KeyStyle): KeyVisualSpec = when (style) {
         pressedBackground = KeyNumberPressedBg,
         labelColor = KeyNumberLabel,
         pressedLabelColor = KeyNumberLabel,
-        fontSize = 16.sp,
+        fontSize = if (dense) 14.5.sp else 16.sp,
         fontWeight = FontWeight.Medium,
         shape = KeyRoundedShape,
     )
@@ -532,7 +564,7 @@ private fun visualSpecFor(style: KeyStyle): KeyVisualSpec = when (style) {
         pressedBackground = KeyModifierPressedBg,
         labelColor = KeyModifierLabel,
         pressedLabelColor = Color.White,
-        fontSize = 12.5.sp,
+        fontSize = if (dense) 10.5.sp else 12.5.sp,
         fontWeight = FontWeight.SemiBold,
         shape = KeyRoundedShape,
     )
@@ -541,7 +573,7 @@ private fun visualSpecFor(style: KeyStyle): KeyVisualSpec = when (style) {
         pressedBackground = KeyNavPressedBg,
         labelColor = KeyNavLabel,
         pressedLabelColor = Color.White,
-        fontSize = 17.sp,
+        fontSize = if (dense) 15.5.sp else 17.sp,
         fontWeight = FontWeight.Bold,
         shape = KeyRoundedShape,
         borderColor = KeyNavBorder,
@@ -551,7 +583,7 @@ private fun visualSpecFor(style: KeyStyle): KeyVisualSpec = when (style) {
         pressedBackground = KeyPillPressedBg,
         labelColor = KeyPillLabel,
         pressedLabelColor = KeyPillLabel,
-        fontSize = 13.sp,
+        fontSize = if (dense) 11.5.sp else 13.sp,
         fontWeight = FontWeight.SemiBold,
         shape = CircleShape,
     )
@@ -560,7 +592,7 @@ private fun visualSpecFor(style: KeyStyle): KeyVisualSpec = when (style) {
         pressedBackground = KeyEnterPressedBg,
         labelColor = KeyEnterLabel,
         pressedLabelColor = KeyEnterLabel,
-        fontSize = 17.sp,
+        fontSize = if (dense) 15.5.sp else 17.sp,
         fontWeight = FontWeight.Bold,
         shape = CircleShape,
     )
@@ -569,7 +601,7 @@ private fun visualSpecFor(style: KeyStyle): KeyVisualSpec = when (style) {
         pressedBackground = KeyStandardPressedBg,
         labelColor = KeySpaceLabel,
         pressedLabelColor = KeySpaceLabel,
-        fontSize = 12.sp,
+        fontSize = if (dense) 11.sp else 12.sp,
         fontWeight = FontWeight.Medium,
         shape = KeyRoundedShape,
     )
@@ -584,7 +616,7 @@ private fun visualSpecFor(style: KeyStyle): KeyVisualSpec = when (style) {
     )
 }
 
-private fun buildPlacedKeys(rows: List<KeyRow>): List<PlacedKey> = buildList {
+internal fun buildPlacedKeys(rows: List<KeyRow>): List<PlacedKey> = buildList {
     rows.forEachIndexed { rowIndex, row ->
         var startCol = 0
         for (key in row.keys) {
@@ -596,7 +628,7 @@ private fun buildPlacedKeys(rows: List<KeyRow>): List<PlacedKey> = buildList {
     }
 }
 
-private fun hitTestKey(
+internal fun hitTestKey(
     x: Float,
     y: Float,
     widthPx: Float,

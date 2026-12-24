@@ -39,6 +39,9 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
         val restoreTriggerName = store.getString(KEY_RESTORE_TRIGGER, null)
         val restoreTrigger = RestoreTrigger.entries.firstOrNull { it.name == restoreTriggerName }
             ?: defaults.restoreTrigger
+        val keyboardLayoutName = store.getString(KEY_KEYBOARD_LAYOUT, null)
+        val keyboardLayout = KeyboardLayoutId.entries.firstOrNull { it.name == keyboardLayoutName }
+            ?: defaults.keyboardLayout
         val modifierBehaviorName = store.getString(KEY_MODIFIER_BEHAVIOR, null)
         val modifierBehavior = ModifierBehavior.entries.firstOrNull { it.name == modifierBehaviorName }
             ?: defaults.modifierBehavior
@@ -55,6 +58,7 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             keepScreenOn = store.getBoolean(KEY_KEEP_SCREEN_ON, defaults.keepScreenOn),
             backendMode = backendMode,
             restoreTrigger = restoreTrigger,
+            keyboardLayout = keyboardLayout,
             modifierBehavior = modifierBehavior,
             longPressDragEnabled = store.getBoolean(KEY_LONG_PRESS_DRAG_ENABLED, defaults.longPressDragEnabled),
             longPressDragTimeoutMs = store.getInt(KEY_LONG_PRESS_DRAG_TIMEOUT_MS, defaults.longPressDragTimeoutMs),
@@ -72,6 +76,7 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             putBoolean(KEY_KEEP_SCREEN_ON, sanitized.keepScreenOn)
             putString(KEY_BACKEND_MODE, sanitized.backendMode.name)
             putString(KEY_RESTORE_TRIGGER, sanitized.restoreTrigger.name)
+            putString(KEY_KEYBOARD_LAYOUT, sanitized.keyboardLayout.name)
             putString(KEY_MODIFIER_BEHAVIOR, sanitized.modifierBehavior.name)
             putBoolean(KEY_LONG_PRESS_DRAG_ENABLED, sanitized.longPressDragEnabled)
             putInt(KEY_LONG_PRESS_DRAG_TIMEOUT_MS, sanitized.longPressDragTimeoutMs)
@@ -87,6 +92,7 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
         const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         const val KEY_BACKEND_MODE = "backend_mode"
         const val KEY_RESTORE_TRIGGER = "restore_trigger"
+        const val KEY_KEYBOARD_LAYOUT = "keyboard_layout"
         const val KEY_MODIFIER_BEHAVIOR = "modifier_behavior"
         const val KEY_LONG_PRESS_DRAG_ENABLED = "long_press_drag_enabled"
         const val KEY_LONG_PRESS_DRAG_TIMEOUT_MS = "long_press_drag_timeout_ms"

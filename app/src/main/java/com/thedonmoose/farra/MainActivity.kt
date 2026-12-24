@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
                             onKeypressPreviewEnabledChange = viewModel::setKeypressPreviewEnabled,
                             onKeepScreenOnChange = viewModel::setKeepScreenOn,
                             onBackendModeChange = viewModel::setBackendMode,
+                            onKeyboardLayoutChange = viewModel::setKeyboardLayout,
                             onModifierBehaviorChange = viewModel::setModifierBehavior,
                             onLongPressDragEnabledChange = viewModel::setLongPressDragEnabled,
                             onLongPressDragTimeoutChange = viewModel::setLongPressDragTimeoutMs,

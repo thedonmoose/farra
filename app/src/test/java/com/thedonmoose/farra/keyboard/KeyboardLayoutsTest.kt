@@ -1,7 +1,9 @@
 package com.thedonmoose.farra.keyboard
 
+import com.thedonmoose.farra.settings.KeyboardLayoutId
 import com.thedonmoose.farra.uhid.HidDescriptors
 import com.thedonmoose.farra.uinput.HidToLinuxKeyMap
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
@@ -172,6 +174,186 @@ class KeyboardLayoutsTest {
         assertEquals(KeyStyle.SPACER, r3.last().key.style)
         assertEquals(KeyBehavior.Spacer, r3.last().key.behavior)
         assertEquals(19 until 20, r3.last().spanRange)
+    }
+
+    @Test
+    fun allLayoutsHaveFiveValidRowsUniqueIdsAndMappedLinuxKeys() {
+        val allLayouts = KeyboardLayoutId.entries.map { KeyboardLayouts.forId(it) }
+        assertEquals(3, allLayouts.size)
+        assertEquals(allLayouts.size, allLayouts.map { it.id }.toSet().size)
+
+        val allIdsAcrossLayouts = mutableSetOf<String>()
+        for (layout in allLayouts) {
+            for (layer in KeyboardLayer.entries) {
+                val rows = layout.layers.getValue(layer)
+                assertEquals("Expected 5 rows in ${layout.id}/$layer", 5, rows.size)
+                val keys = rows.flatMap { it.keys }
+                assertEquals(
+                    "Duplicate key IDs in ${layout.id}/$layer",
+                    keys.size,
+                    keys.map { it.id }.toSet().size,
+                )
+                for (key in keys) {
+                    assertTrue("Duplicate key ID across layouts: ${key.id}", allIdsAcrossLayouts.add(key.id))
+                    val behavior = key.behavior
+                    if (behavior is KeyBehavior.HidKey) {
+                        val validRegular =
+                            behavior.usageCode in HidDescriptors.KEY_CODE_MIN..HidDescriptors.KEY_CODE_MAX
+                        val validModifier =
+                            behavior.usageCode in HidDescriptors.KEY_MODIFIER_MIN..HidDescriptors.KEY_MODIFIER_MAX
+                        assertTrue(
+                            "Invalid HID usage 0x${behavior.usageCode.toString(16)} for ${key.id}",
+                            validRegular || validModifier,
+                        )
+                        val linuxCode = HidToLinuxKeyMap.toLinuxKeyCode(behavior.usageCode)
+                        assertNotNull(
+                            "Missing HidToLinuxKeyMap entry for ${key.id}",
+                            linuxCode,
+                        )
+                        assertTrue("Expected positive Linux keycode for ${key.id}", linuxCode!! > 0)
+                    }
+                }
+                val expectedTarget = if (layer == KeyboardLayer.PRIMARY) {
+                    KeyboardLayer.SYMBOLS
+                } else {
+                    KeyboardLayer.PRIMARY
+                }
+                assertTrue(
+                    "Missing layer switch to $expectedTarget in ${layout.id}/$layer",
+                    keys.any { (it.behavior as? KeyBehavior.SwitchLayer)?.targetLayer == expectedTarget },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun allLayoutsReachEveryUsSymbolAndSetShiftedLabelsOnBaseKeys() {
+        val requiredSymbols = setOf(
+            "`", "~", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")",
+            "-", "_", "=", "+", "[", "]", "{", "}", "\\", "|",
+            ";", ":", "'", "\"", ",", "<", ".", ">", "/", "?",
+        )
+        val baseKeyExpectedShift = mapOf(
+            "1" to "!", "2" to "@", "3" to "#", "4" to "$", "5" to "%",
+            "6" to "^", "7" to "&", "8" to "*", "9" to "(", "0" to ")",
+            "`" to "~", "-" to "_", "=" to "+", "[" to "{", "]" to "}",
+            "\\" to "|", ";" to ":", "'" to "\"", "," to "<", "." to ">", "/" to "?",
+        )
+        for (layoutId in KeyboardLayoutId.entries) {
+            val layout = KeyboardLayouts.forId(layoutId)
+            val allKeys = layout.layers.values.flatten().flatMap { it.keys }
+            val reachable = mutableSetOf<String>()
+            for (key in allKeys) {
+                val behavior = key.behavior as? KeyBehavior.HidKey ?: continue
+                if (key.label.length == 1 && key.label[0].isLetter()) {
+                    assertTrue("${key.id} letter must have isLetter", key.isLetter)
+                    assertEquals(key.label.uppercase(Locale.ROOT), key.shiftedLabel)
+                } else if (!behavior.requiresShift && key.label in baseKeyExpectedShift) {
+                    assertEquals(
+                        "Expected shiftedLabel for ${key.id}",
+                        baseKeyExpectedShift.getValue(key.label),
+                        key.shiftedLabel,
+                    )
+                    assertTrue(
+                        "Expected supportsLongPressSecondary for ${key.id}",
+                        key.supportsLongPressSecondary,
+                    )
+                }
+                reachable.add(key.label)
+                if (key.supportsLongPressSecondary) {
+                    reachable.add(key.shiftedLabel!!)
+                }
+            }
+            val missing = requiredSymbols - reachable
+            assertTrue("Layout ${layout.id} missing symbols: $missing", missing.isEmpty())
+        }
+    }
+
+    @Test
+    fun mechanical65HasTwentySixColsPixelLockedArrowsAndFunctionRow() {
+        val layout = KeyboardLayouts.MECHANICAL_65
+        for (layer in KeyboardLayer.entries) {
+            val rows = layout.layers.getValue(layer)
+            for ((index, row) in rows.withIndex()) {
+                assertEquals("M65 row $index in $layer must have 26 cols", 26, row.totalCols)
+                assertEquals(26, row.keys.sumOf { it.colSpan })
+            }
+            assertInvertedT(rows, expectedUpSpan = 22 until 24)
+        }
+
+        val primaryKeys = layout.layers.getValue(KeyboardLayer.PRIMARY).flatMap { it.keys }
+        assertEquals(
+            mapOf("-" to "_", "=" to "+", ";" to ":", "," to "<", "." to ">", "/" to "?"),
+            primaryKeys.filter { it.label in setOf("-", "=", ";", ",", ".", "/") }
+                .associate { it.label to it.shiftedLabel },
+        )
+
+        val symRows = layout.layers.getValue(KeyboardLayer.SYMBOLS)
+        val fKeys = symRows[0].keys.dropLast(1)
+        assertEquals((1..12).map { "F$it" }, fKeys.map { it.label })
+        assertTrue(fKeys.all { it.style == KeyStyle.MODIFIER })
+        assertEquals("Del", symRows[0].keys.last().label)
+
+        val symLabels = symRows.flatMap { it.keys }.map { it.label }.toSet()
+        assertTrue(symLabels.containsAll(setOf("Home", "End", "PgU", "PgD", "Del")))
+    }
+
+    @Test
+    fun splitThumbHasOpenCenterGapOnEveryRowAndCenteredInvertedT() {
+        val layout = KeyboardLayouts.SPLIT_THUMB_HANDHELD
+        val primaryRows = layout.layers.getValue(KeyboardLayer.PRIMARY)
+        primaryRows.forEach { assertEquals(26, it.totalCols) }
+        for (rowIndex in 0..2) {
+            val gap = placeRow(primaryRows[rowIndex]).single { it.key.behavior is KeyBehavior.Spacer }
+            assertEquals(KeyStyle.SPACER, gap.key.style)
+            assertEquals(10 until 16, gap.spanRange)
+        }
+        assertInvertedT(primaryRows, expectedUpSpan = 12 until 14)
+
+        val symRows = layout.layers.getValue(KeyboardLayer.SYMBOLS)
+        assertEquals(30, symRows[0].totalCols)
+        val fRowPlaced = placeRow(symRows[0])
+        val fGap = fRowPlaced.single { it.key.behavior is KeyBehavior.Spacer }
+        assertEquals(12 until 18, fGap.spanRange)
+        assertEquals((1..6).map { "F$it" }, fRowPlaced.filter { it.endColExclusive <= 12 }.map { it.key.label })
+        assertEquals((7..12).map { "F$it" }, fRowPlaced.filter { it.startCol >= 18 }.map { it.key.label })
+        assertTrue(fRowPlaced.filter { it.key.behavior !is KeyBehavior.Spacer }.all { it.key.style == KeyStyle.MODIFIER })
+
+        for (rowIndex in 1..2) {
+            assertEquals(26, symRows[rowIndex].totalCols)
+            val gap = placeRow(symRows[rowIndex]).single { it.key.behavior is KeyBehavior.Spacer }
+            assertEquals(KeyStyle.SPACER, gap.key.style)
+            assertEquals(10 until 16, gap.spanRange)
+        }
+        assertInvertedT(symRows, expectedUpSpan = 12 until 14)
+
+        for (layer in KeyboardLayer.entries) {
+            val r4 = placeRow(layout.layers.getValue(layer)[3])
+            val spacers = r4.filter { it.key.behavior is KeyBehavior.Spacer }
+            assertEquals(listOf(10 until 12, 14 until 16), spacers.map { it.spanRange })
+        }
+
+        val symLabels = symRows.flatMap { it.keys }.map { it.label }.toSet()
+        assertTrue(symLabels.containsAll(setOf("Esc", "Tab", "Del", "⌘", "Home", "End", "PgU", "PgD")))
+    }
+
+    private fun assertInvertedT(rows: List<KeyRow>, expectedUpSpan: IntRange) {
+        val r4 = placeRow(rows[3])
+        val r5 = placeRow(rows[4])
+        val up = findByUsage(r4, HidDescriptors.KEY_UP)
+        val left = findByUsage(r5, HidDescriptors.KEY_LEFT)
+        val down = findByUsage(r5, HidDescriptors.KEY_DOWN)
+        val right = findByUsage(r5, HidDescriptors.KEY_RIGHT)
+
+        assertEquals(expectedUpSpan, up.spanRange)
+        assertEquals(expectedUpSpan, down.spanRange)
+        assertEquals(down.startCol, left.endColExclusive)
+        assertEquals(down.endColExclusive, right.startCol)
+
+        val upBounds = KeyGridGeometry.cellBounds(3, rows.size, up.startCol, up.key.colSpan, rows[3].totalCols, 1240, 626)
+        val downBounds = KeyGridGeometry.cellBounds(4, rows.size, down.startCol, down.key.colSpan, rows[4].totalCols, 1240, 626)
+        assertEquals(upBounds.left, downBounds.left, 0f)
+        assertEquals(upBounds.right, downBounds.right, 0f)
     }
 
     @Test
