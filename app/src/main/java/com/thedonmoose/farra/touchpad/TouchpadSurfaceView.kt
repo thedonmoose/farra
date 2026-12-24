@@ -1,12 +1,13 @@
 package com.thedonmoose.farra.touchpad
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
-import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -14,11 +15,18 @@ import androidx.core.graphics.withClip
 import com.thedonmoose.farra.settings.AppSettings
 import kotlin.math.roundToInt
 
-class TouchpadSurfaceView @JvmOverloads constructor(
+@SuppressLint("ViewConstructor")
+class TouchpadSurfaceView(
     context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0,
-) : View(context, attrs, defStyleAttr) {
+    palette: TouchpadPalette,
+) : View(context) {
+
+    var palette: TouchpadPalette = palette
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     var actionListener: TouchpadActionListener? = null
     var hapticsEnabled: Boolean = true
@@ -88,49 +96,36 @@ class TouchpadSurfaceView @JvmOverloads constructor(
     private val rightExclusionRect = Rect()
     private val exclusionRects = listOf(leftExclusionRect, rightExclusionRect)
 
-    private var gridPoints = FloatArray(0)
+    private val plateRect = RectF()
+    private val plateRadiusPx = PLATE_RADIUS_DP * density
 
-    private val backgroundPaint = Paint().apply {
+    private val platePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = COLOR_SURFACE_BG
-    }
-
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = COLOR_DOT_GRID
-        strokeWidth = 2.2f * density
-        strokeCap = Paint.Cap.ROUND
-    }
-
-    private val edgeGuidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = COLOR_EDGE_GUIDE
-        strokeWidth = 1.5f * density
-        strokeCap = Paint.Cap.ROUND
     }
 
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1f * density
-        color = COLOR_BORDER_IDLE
     }
 
     private val touchFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
 
-    private val touchRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val crosshairPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2f * density
+        strokeWidth = 1.5f * density
     }
 
     private val dragGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 6f * density
-        color = COLOR_DRAG_GLOW
     }
 
     private val normalRadiusPx = 24f * density
     private val dragRadiusPx = 28f * density
-    private val dragGlowRadiusPx = 33f * density
+    private val dragGlowOffsetPx = 5f * density
+    private val crosshairOverlapPx = 6f * density
+    private val crosshairArmPx = 18f * density
 
     fun updateConfig(config: TouchpadConfig) {
         appliedPointerBaseSensitivity = Float.NaN
@@ -218,7 +213,9 @@ class TouchpadSurfaceView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        rebuildDotGrid(w, h)
+        val inset = PLATE_INSET_DP * density
+        plateRect.set(inset, inset, w - inset, h - inset)
+        if (plateRect.isEmpty) plateRect.setEmpty()
     }
 
     override fun performClick(): Boolean = super.performClick()
@@ -299,47 +296,41 @@ class TouchpadSurfaceView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
+        val dragging = engine.isDragging
         canvas.withClip(0f, 0f, w, h) {
-            drawRect(0f, 0f, w, h, backgroundPaint)
+            drawColor(palette.chassis)
+            platePaint.color = palette.plate
+            drawRoundRect(plateRect, plateRadiusPx, plateRadiusPx, platePaint)
 
-            dotPaint.alpha = if (isEnabled) 255 else 96
-            if (gridPoints.isNotEmpty()) {
-                drawPoints(gridPoints, dotPaint)
-            }
-
-            val guideInset = 10f * density
-            val guideHeight = (h * 0.28f).coerceAtMost(140f * density)
-            val guideTop = (h - guideHeight) * 0.5f
-            val guideBottom = guideTop + guideHeight
-            edgeGuidePaint.alpha = if (isEnabled) 255 else 96
-            drawLine(guideInset, guideTop, guideInset, guideBottom, edgeGuidePaint)
-            drawLine(w - guideInset, guideTop, w - guideInset, guideBottom, edgeGuidePaint)
-
-            val dragging = engine.isDragging
-            borderPaint.color = if (dragging) COLOR_DRAG_RING else COLOR_BORDER_IDLE
-            val halfStroke = borderPaint.strokeWidth * 0.5f
-            drawRect(halfStroke, halfStroke, w - halfStroke, h - halfStroke, borderPaint)
+            borderPaint.color = if (dragging) palette.drag else palette.plateRim
+            borderPaint.strokeWidth = (if (dragging) 1.5f else 1f) * density
+            drawRoundRect(plateRect, plateRadiusPx, plateRadiusPx, borderPaint)
 
             if (indicatorCount > 0 && isEnabled) {
-                if (dragging) {
-                    touchFillPaint.color = COLOR_DRAG_FILL
-                    touchRingPaint.color = COLOR_DRAG_RING
-                } else {
-                    touchFillPaint.color = COLOR_TOUCH_FILL
-                    touchRingPaint.color = COLOR_TOUCH_RING
-                }
-
-                val radius = if (dragging) dragRadiusPx else normalRadiusPx
-                for (i in 0 until indicatorCount) {
-                    val cx = indicatorX[i]
-                    val cy = indicatorY[i]
-                    if (dragging) {
-                        drawCircle(cx, cy, dragGlowRadiusPx, dragGlowPaint)
-                    }
-                    drawCircle(cx, cy, radius, touchFillPaint)
-                    drawCircle(cx, cy, radius, touchRingPaint)
-                }
+                drawCrosshairs(this, dragging)
             }
+        }
+    }
+
+    private fun drawCrosshairs(canvas: Canvas, dragging: Boolean) {
+        val radius = if (dragging) dragRadiusPx else normalRadiusPx
+        val armStart = radius - crosshairOverlapPx
+        val armEnd = radius + crosshairArmPx
+        touchFillPaint.color = if (dragging) palette.dragFill else palette.touchFill
+        crosshairPaint.color = if (dragging) palette.drag else palette.touch
+        dragGlowPaint.color = palette.dragGlow
+        for (i in 0 until indicatorCount) {
+            val cx = indicatorX[i]
+            val cy = indicatorY[i]
+            if (dragging) {
+                canvas.drawCircle(cx, cy, radius + dragGlowOffsetPx, dragGlowPaint)
+            }
+            canvas.drawCircle(cx, cy, radius, touchFillPaint)
+            canvas.drawCircle(cx, cy, radius, crosshairPaint)
+            canvas.drawLine(cx - armEnd, cy, cx - armStart, cy, crosshairPaint)
+            canvas.drawLine(cx + armStart, cy, cx + armEnd, cy, crosshairPaint)
+            canvas.drawLine(cx, cy - armEnd, cx, cy - armStart, crosshairPaint)
+            canvas.drawLine(cx, cy + armStart, cx, cy + armEnd, crosshairPaint)
         }
     }
 
@@ -383,50 +374,11 @@ class TouchpadSurfaceView @JvmOverloads constructor(
         indicatorCount = outIndex
     }
 
-    private fun rebuildDotGrid(width: Int, height: Int) {
-        if (width <= 0 || height <= 0) {
-            gridPoints = FloatArray(0)
-            return
-        }
-        val spacing = DOT_GRID_SPACING_DP * density
-        val margin = DOT_GRID_MARGIN_DP * density
-        if (width <= margin * 2f || height <= margin * 2f) {
-            gridPoints = FloatArray(0)
-            return
-        }
-
-        val cols = ((width - margin * 2f) / spacing).toInt() + 1
-        val rows = ((height - margin * 2f) / spacing).toInt() + 1
-        val startX = (width - (cols - 1) * spacing) * 0.5f
-        val startY = (height - (rows - 1) * spacing) * 0.5f
-
-        val points = FloatArray(cols * rows * 2)
-        var idx = 0
-        for (r in 0 until rows) {
-            val y = startY + r * spacing
-            for (c in 0 until cols) {
-                points[idx++] = startX + c * spacing
-                points[idx++] = y
-            }
-        }
-        gridPoints = points
-    }
-
     private companion object {
         const val MAX_TRACKED_POINTERS = 10
         const val EDGE_EXCLUSION_WIDTH_DP = 24f
         const val MAX_EDGE_EXCLUSION_HEIGHT_DP = 200f
-        const val DOT_GRID_SPACING_DP = 24f
-        const val DOT_GRID_MARGIN_DP = 20f
-
-        const val COLOR_SURFACE_BG: Int = 0xFF11141B.toInt()
-        const val COLOR_DOT_GRID: Int = 0xFF222938.toInt()
-        const val COLOR_EDGE_GUIDE: Int = 0xFF293244.toInt()
-        const val COLOR_BORDER_IDLE: Int = 0xFF1D2330.toInt()
-        const val COLOR_TOUCH_FILL: Int = 0x3394A3B8
-        const val COLOR_TOUCH_RING: Int = 0x99CBD5E1.toInt()
-        const val COLOR_DRAG_FILL: Int = 0x4438BDF8
-        const val COLOR_DRAG_RING: Int = 0xFF38BDF8.toInt()
-        const val COLOR_DRAG_GLOW: Int = 0x2E38BDF8
+        const val PLATE_INSET_DP = 6f
+        const val PLATE_RADIUS_DP = 9f
     }
 }

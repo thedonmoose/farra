@@ -401,4 +401,18 @@ class KeyboardLayoutsTest {
             )
         }
     }
+
+    @Test
+    fun enterStyleMarksExactlyTheEnterKeys() {
+        for (id in KeyboardLayoutId.entries) {
+            for ((layer, rows) in KeyboardLayouts.forId(id).layers) {
+                val keys = rows.flatMap { it.keys }
+                val enterKeys = keys.filter {
+                    (it.behavior as? KeyBehavior.HidKey)?.usageCode == HidDescriptors.KEY_ENTER
+                }
+                assertEquals("$id $layer", 1, enterKeys.size)
+                assertEquals("$id $layer", enterKeys, keys.filter { it.style == KeyStyle.ENTER })
+            }
+        }
+    }
 }

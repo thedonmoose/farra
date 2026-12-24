@@ -1,15 +1,14 @@
 package com.thedonmoose.farra.ui
 
-import android.view.HapticFeedbackConstants
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.ViewTreeObserver
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -25,16 +24,21 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
@@ -48,8 +52,6 @@ import com.thedonmoose.farra.keyboard.KeyGridGeometry
 import com.thedonmoose.farra.keyboard.KeyRow
 import com.thedonmoose.farra.keyboard.KeySpec
 import com.thedonmoose.farra.keyboard.KeyStyle
-import com.thedonmoose.farra.keyboard.isShiftKey
-import com.thedonmoose.farra.keyboard.resolveKeyLabel
 import com.thedonmoose.farra.keyboard.KeyboardAction
 import com.thedonmoose.farra.keyboard.KeyboardEngine
 import com.thedonmoose.farra.keyboard.KeyboardLayout
@@ -58,37 +60,25 @@ import com.thedonmoose.farra.keyboard.KeypressPreviewBubble
 import com.thedonmoose.farra.keyboard.KeypressPreviewGeometry
 import com.thedonmoose.farra.keyboard.KeypressPreviewTracker
 import com.thedonmoose.farra.keyboard.PreviewRect
+import com.thedonmoose.farra.keyboard.isLetter
+import com.thedonmoose.farra.keyboard.isShiftKey
+import com.thedonmoose.farra.keyboard.resolveKeyLabel
+import com.thedonmoose.farra.settings.ModifierBehavior
+import com.thedonmoose.farra.uhid.HidDescriptors
+import com.thedonmoose.farra.ui.theme.CapTone
+import com.thedonmoose.farra.ui.theme.FarraTheme
+import com.thedonmoose.farra.ui.theme.deckCap
+import com.thedonmoose.farra.ui.theme.deckWell
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.thedonmoose.farra.settings.ModifierBehavior
-import kotlin.math.roundToInt
 
-private val KeyboardPanelBackground = Color(0xFF181A1F)
-private val KeyStandardBg = Color(0xFF2F333D)
-private val KeyStandardPressedBg = Color(0xFF474E61)
-private val KeyStandardLabel = Color(0xFFEEF1F6)
-private val KeyNumberBg = Color(0xFF262A33)
-private val KeyNumberPressedBg = Color(0xFF3B4252)
-private val KeyNumberLabel = Color(0xFFD7DCE6)
-private val KeyNumberHint = Color(0xFF6B768A)
-private val KeyModifierBg = Color(0xFF222630)
-private val KeyModifierPressedBg = Color(0xFF2563EB)
-private val KeyModifierLabel = Color(0xFFB7C2D4)
-private val KeyNavBg = Color(0xFF24334D)
-private val KeyNavPressedBg = Color(0xFF2563EB)
-private val KeyNavBorder = Color(0x3860A5FA)
-private val KeyNavLabel = Color(0xFF93C5FD)
-private val KeyPillBg = Color(0xFF272D3B)
-private val KeyPillPressedBg = Color(0xFF3C465E)
-private val KeyPillLabel = Color(0xFFD7E0EF)
-private val KeyEnterBg = Color(0xFF2C5296)
-private val KeyEnterPressedBg = Color(0xFF3B6AC2)
-private val KeyEnterLabel = Color(0xFFEFF6FF)
-private val KeySpaceLabel = Color(0xFF7C8596)
 private const val PreviewGapDp = 2
 private const val PreviewEdgeMarginDp = 4
-private val KeyRoundedShape = RoundedCornerShape(6.dp)
+private const val ReturnArrowWidthEm = 0.82f
+private const val ReturnArrowHeightEm = 0.62f
+private const val ReturnArrowStrokeEm = 0.08f
+private const val ReturnArrowHeadRatio = 0.36f
 
 @Stable
 class KeypressPreviewState {
@@ -119,15 +109,14 @@ internal data class PlacedKey(
 )
 
 private data class KeyVisualSpec(
-    val background: Color,
-    val pressedBackground: Color,
+    val tone: CapTone,
     val labelColor: Color,
-    val pressedLabelColor: Color,
+    val textStyle: TextStyle,
     val fontSize: TextUnit,
-    val fontWeight: FontWeight,
-    val shape: androidx.compose.ui.graphics.Shape,
-    val borderColor: Color? = null,
+    val shadowColor: Color,
 )
+
+internal enum class KeyIndicator { IDLE, PRESSED, MODIFIER_ACTIVE, CAPS_LOCK }
 
 @Composable
 fun PhysicalKeyboardView(
@@ -341,8 +330,9 @@ private fun PhysicalKeyboardContent(
 
     Box(
         modifier = modifier
-            .background(KeyboardPanelBackground)
-            .padding(start = 5.dp, end = 5.dp, top = 6.dp, bottom = 7.dp),
+            .padding(start = 6.dp, end = 6.dp, bottom = 6.dp)
+            .deckWell(cornerRadius = 8.dp)
+            .padding(4.dp),
     ) {
         Layout(
             content = {
@@ -482,11 +472,23 @@ private fun PhysicalKeyboardContent(
     }
 }
 
-internal fun isKeyHighlighted(
+internal val KeySpec.isModifierKey: Boolean
+    get() = (behavior as? KeyBehavior.HidKey)?.let {
+        !it.requiresShift && it.usageCode in HidDescriptors.KEY_MODIFIER_MIN..HidDescriptors.KEY_MODIFIER_MAX
+    } == true
+
+internal fun keyIndicatorFor(
     key: KeySpec,
     isPressed: Boolean,
+    shiftActive: Boolean,
     capsLockOn: Boolean,
-): Boolean = isPressed || (capsLockOn && key.isShiftKey)
+): KeyIndicator = when {
+    key.isShiftKey && shiftActive -> KeyIndicator.MODIFIER_ACTIVE
+    key.isShiftKey && capsLockOn -> KeyIndicator.CAPS_LOCK
+    key.isModifierKey && !key.isShiftKey && isPressed -> KeyIndicator.MODIFIER_ACTIVE
+    isPressed -> KeyIndicator.PRESSED
+    else -> KeyIndicator.IDLE
+}
 
 @Composable
 private fun KeyCap(
@@ -496,38 +498,57 @@ private fun KeyCap(
     capsLockOn: Boolean,
     dense: Boolean,
 ) {
-    val visual = visualSpecFor(key.style, dense)
-    val highlighted = isKeyHighlighted(key, isPressed, capsLockOn)
+    val colors = FarraTheme.colors
+    val visual = visualSpecFor(key, dense)
+    val indicator = keyIndicatorFor(key, isPressed, shiftActive, capsLockOn)
     val resolved = resolveKeyLabel(key, shiftActive, capsLockOn)
-    val background = if (highlighted) visual.pressedBackground else visual.background
-    val labelColor = if (highlighted) visual.pressedLabelColor else visual.labelColor
-    val borderModifier = if (visual.borderColor != null) {
-        Modifier.border(1.dp, visual.borderColor, visual.shape)
-    } else {
-        Modifier
+    val indicatorColor = when (indicator) {
+        KeyIndicator.IDLE -> null
+        KeyIndicator.PRESSED, KeyIndicator.MODIFIER_ACTIVE -> colors.accent
+        KeyIndicator.CAPS_LOCK -> colors.success
     }
+    val ledLit = indicator == KeyIndicator.MODIFIER_ACTIVE || indicator == KeyIndicator.CAPS_LOCK
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(2.dp)
-            .clip(visual.shape)
-            .background(background)
-            .then(borderModifier),
+            .padding(1.5.dp)
+            .deckCap(
+                tone = visual.tone,
+                pressed = isPressed,
+                cornerRadius = if (dense) 4.dp else 5.dp,
+                borderColor = indicatorColor?.copy(alpha = 0.7f) ?: colors.border,
+                shadowColor = visual.shadowColor,
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = resolved.label,
-            color = labelColor,
-            fontSize = visual.fontSize,
-            fontWeight = visual.fontWeight,
-            maxLines = 1,
-            softWrap = false,
-        )
+        if (key.style == KeyStyle.ENTER) {
+            ReturnArrowIcon(color = visual.labelColor, fontSize = visual.fontSize)
+        } else {
+            Text(
+                text = if (key.style == KeyStyle.SPACE) resolved.label.uppercase() else resolved.label,
+                style = visual.textStyle,
+                color = if (ledLit && indicatorColor != null) indicatorColor else visual.labelColor,
+                fontSize = visual.fontSize,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        if (key.isModifierKey) {
+            StatusLed(
+                color = indicatorColor ?: colors.ledOff,
+                lit = ledLit,
+                size = 4.dp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 4.dp, top = 4.dp),
+            )
+        }
         if (resolved.hint != null) {
             Text(
                 text = resolved.hint,
-                color = KeyNumberHint,
+                style = FarraTheme.typography.note,
+                color = colors.inkDim,
                 fontSize = if (dense) 8.sp else 9.sp,
                 lineHeight = if (dense) 8.sp else 9.sp,
                 maxLines = 1,
@@ -540,80 +561,77 @@ private fun KeyCap(
     }
 }
 
-private fun visualSpecFor(style: KeyStyle, dense: Boolean): KeyVisualSpec = when (style) {
-    KeyStyle.STANDARD -> KeyVisualSpec(
-        background = KeyStandardBg,
-        pressedBackground = KeyStandardPressedBg,
-        labelColor = KeyStandardLabel,
-        pressedLabelColor = KeyStandardLabel,
+@Composable
+private fun ReturnArrowIcon(color: Color, fontSize: TextUnit) {
+    val em = with(LocalDensity.current) { fontSize.toDp() }
+    Canvas(
+        modifier = Modifier
+            .size(width = em * ReturnArrowWidthEm, height = em * ReturnArrowHeightEm)
+            .semantics { contentDescription = "Enter" },
+    ) {
+        val strokeWidth = fontSize.toPx() * ReturnArrowStrokeEm
+        val left = strokeWidth / 2f
+        val top = strokeWidth / 2f
+        val right = size.width - left
+        val bottom = size.height - top
+        val head = (bottom - top) * ReturnArrowHeadRatio
+        val shaftY = bottom - head
+        val arrow = Path().apply {
+            moveTo(right, top)
+            lineTo(right, shaftY)
+            lineTo(left, shaftY)
+            moveTo(left + head, shaftY - head)
+            lineTo(left, shaftY)
+            lineTo(left + head, bottom)
+        }
+        drawPath(
+            path = arrow,
+            color = color,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+@Composable
+private fun visualSpecFor(key: KeySpec, dense: Boolean): KeyVisualSpec {
+    val colors = FarraTheme.colors
+    val typography = FarraTheme.typography
+    val legend = KeyVisualSpec(
+        tone = colors.keycap,
+        labelColor = colors.ink,
+        textStyle = if (key.isLetter) typography.keyLegend else typography.keyMono,
         fontSize = if (dense) 15.5.sp else 17.sp,
-        fontWeight = FontWeight.Medium,
-        shape = KeyRoundedShape,
+        shadowColor = colors.capShadow,
     )
-    KeyStyle.NUMBER -> KeyVisualSpec(
-        background = KeyNumberBg,
-        pressedBackground = KeyNumberPressedBg,
-        labelColor = KeyNumberLabel,
-        pressedLabelColor = KeyNumberLabel,
-        fontSize = if (dense) 14.5.sp else 16.sp,
-        fontWeight = FontWeight.Medium,
-        shape = KeyRoundedShape,
-    )
-    KeyStyle.MODIFIER -> KeyVisualSpec(
-        background = KeyModifierBg,
-        pressedBackground = KeyModifierPressedBg,
-        labelColor = KeyModifierLabel,
-        pressedLabelColor = Color.White,
-        fontSize = if (dense) 10.5.sp else 12.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        shape = KeyRoundedShape,
-    )
-    KeyStyle.NAV -> KeyVisualSpec(
-        background = KeyNavBg,
-        pressedBackground = KeyNavPressedBg,
-        labelColor = KeyNavLabel,
-        pressedLabelColor = Color.White,
-        fontSize = if (dense) 15.5.sp else 17.sp,
-        fontWeight = FontWeight.Bold,
-        shape = KeyRoundedShape,
-        borderColor = KeyNavBorder,
-    )
-    KeyStyle.PILL -> KeyVisualSpec(
-        background = KeyPillBg,
-        pressedBackground = KeyPillPressedBg,
-        labelColor = KeyPillLabel,
-        pressedLabelColor = KeyPillLabel,
-        fontSize = if (dense) 11.5.sp else 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        shape = CircleShape,
-    )
-    KeyStyle.ENTER -> KeyVisualSpec(
-        background = KeyEnterBg,
-        pressedBackground = KeyEnterPressedBg,
-        labelColor = KeyEnterLabel,
-        pressedLabelColor = KeyEnterLabel,
-        fontSize = if (dense) 15.5.sp else 17.sp,
-        fontWeight = FontWeight.Bold,
-        shape = CircleShape,
-    )
-    KeyStyle.SPACE -> KeyVisualSpec(
-        background = KeyStandardBg,
-        pressedBackground = KeyStandardPressedBg,
-        labelColor = KeySpaceLabel,
-        pressedLabelColor = KeySpaceLabel,
-        fontSize = if (dense) 11.sp else 12.sp,
-        fontWeight = FontWeight.Medium,
-        shape = KeyRoundedShape,
-    )
-    KeyStyle.SPACER -> KeyVisualSpec(
-        background = Color.Transparent,
-        pressedBackground = Color.Transparent,
-        labelColor = Color.Transparent,
-        pressedLabelColor = Color.Transparent,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Normal,
-        shape = KeyRoundedShape,
-    )
+    return when (key.style) {
+        KeyStyle.STANDARD, KeyStyle.NAV, KeyStyle.SPACER -> legend
+        KeyStyle.NUMBER -> legend.copy(fontSize = if (dense) 14.sp else 16.sp)
+        KeyStyle.MODIFIER -> legend.copy(
+            tone = colors.modCap,
+            labelColor = colors.inkMod,
+            fontSize = when {
+                key.label.length == 1 -> if (dense) 17.sp else 19.sp
+                dense -> 10.sp
+                else -> 12.sp
+            },
+        )
+        KeyStyle.PILL -> legend.copy(
+            tone = colors.modCap,
+            labelColor = colors.accent,
+            fontSize = if (dense) 11.sp else 13.sp,
+        )
+        KeyStyle.ENTER -> legend.copy(
+            tone = colors.accentCap,
+            labelColor = colors.onAccent,
+            fontSize = if (dense) 17.sp else 19.sp,
+            shadowColor = colors.accentCapShadow,
+        )
+        KeyStyle.SPACE -> legend.copy(
+            labelColor = colors.inkDim,
+            textStyle = typography.panelTitle,
+            fontSize = if (dense) 9.5.sp else 10.5.sp,
+        )
+    }
 }
 
 internal fun buildPlacedKeys(rows: List<KeyRow>): List<PlacedKey> = buildList {

@@ -1,48 +1,24 @@
 package com.thedonmoose.farra.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.shizuku.UhidUiState
 import com.thedonmoose.farra.uhid.HidDescriptors
+import com.thedonmoose.farra.ui.theme.FarraTheme
+import com.thedonmoose.farra.ui.theme.deckWell
 
 private const val MOVE_STEP = 80
 private const val SCROLL_STEP = 3
-private val ActiveBadgeColor = Color(0xFF4ADE80)
-private val InactiveBadgeColor = Color(0xFFFBBF24)
-private val ErrorBadgeColor = Color(0xFFF87171)
-private val ReleaseButtonColor = Color(0xFFDC2626)
-private val HeldButtonColor = Color(0xFFF59E0B)
-private val CompactButtonPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-
 data class UhidDebugCallbacks(
     val onEnsureUhid: () -> Unit,
     val onDestroyUhid: () -> Unit,
@@ -64,7 +40,7 @@ fun UhidDebugPanel(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         UhidDevicesSafetySection(uhid = uhid, callbacks = callbacks)
         VirtualMouseSection(uhid = uhid, callbacks = callbacks)
@@ -78,10 +54,11 @@ private fun UhidDevicesSafetySection(
     uhid: UhidUiState,
     callbacks: UhidDebugCallbacks,
 ) {
+    val colors = FarraTheme.colors
     val badgeColor = when {
-        uhid.uhidError != null -> ErrorBadgeColor
-        uhid.uhidReady -> ActiveBadgeColor
-        else -> InactiveBadgeColor
+        uhid.uhidError != null -> colors.danger
+        uhid.uhidReady -> colors.success
+        else -> colors.warning
     }
     val badgeText = when {
         uhid.uhidError != null -> uhid.uhidError
@@ -89,75 +66,50 @@ private fun UhidDevicesSafetySection(
         else -> "Inactive"
     }
 
-    SectionCard(title = "Virtual HID Devices & Safety") {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = badgeColor.copy(alpha = 0.14f),
-            modifier = Modifier.fillMaxWidth(),
+    DeckPanel(title = "Virtual HID Devices & Safety") {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .deckWell()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(badgeColor),
-                )
-                Text(
-                    text = badgeText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = badgeColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            StatusLed(color = badgeColor)
+            Text(
+                text = badgeText,
+                style = FarraTheme.typography.value,
+                color = badgeColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilledTonalButton(
-                onClick = callbacks.onEnsureUhid,
+            ActionButton(
+                label = "Create HID",
                 enabled = !uhid.uhidReady,
-                contentPadding = CompactButtonPadding,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp),
-            ) {
-                Text("Create HID", maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = callbacks.onDestroyUhid,
+                onClick = callbacks.onEnsureUhid,
+                modifier = Modifier.weight(1f),
+            )
+            ActionButton(
+                label = "Destroy HID",
                 enabled = uhid.uhidReady,
-                contentPadding = CompactButtonPadding,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp),
-            ) {
-                Text("Destroy HID", maxLines = 1)
-            }
-        }
-
-        Button(
-            onClick = callbacks.onReleaseAll,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = ReleaseButtonColor,
-                contentColor = Color.White,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 46.dp),
-        ) {
-            Text(
-                text = if (uhid.heldLeftButton) "Release All (Left Held)" else "Release All",
-                fontWeight = FontWeight.SemiBold,
+                onClick = callbacks.onDestroyUhid,
+                modifier = Modifier.weight(1f),
             )
         }
+
+        DeckButton(
+            label = if (uhid.heldLeftButton) "Release All (Left Held)" else "Release All",
+            onClick = callbacks.onReleaseAll,
+            style = DeckButtonStyle.DANGER,
+            minHeight = 46.dp,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -168,7 +120,7 @@ private fun VirtualMouseSection(
 ) {
     val enabled = uhid.uhidReady
 
-    SectionCard(title = "Virtual Mouse") {
+    DeckPanel(title = "Virtual Mouse") {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -193,16 +145,12 @@ private fun VirtualMouseSection(
                 onClick = { callbacks.onMoveCursor(-MOVE_STEP, 0) },
                 modifier = Modifier.weight(1f),
             )
-            FilledTonalButton(
-                onClick = callbacks.onSweepCursor,
+            ActionButton(
+                label = "Sweep",
                 enabled = enabled,
-                contentPadding = CompactButtonPadding,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp),
-            ) {
-                Text("Sweep", maxLines = 1)
-            }
+                onClick = callbacks.onSweepCursor,
+                modifier = Modifier.weight(1f),
+            )
             ActionButton(
                 label = "Right",
                 enabled = enabled,
@@ -249,32 +197,14 @@ private fun VirtualMouseSection(
             )
         }
 
-        if (uhid.heldLeftButton) {
-            Button(
-                onClick = { callbacks.onSetLeftButtonHeld(false) },
-                enabled = enabled,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = HeldButtonColor,
-                    contentColor = Color.Black,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp),
-            ) {
-                Text("Release Left (Held)", fontWeight = FontWeight.SemiBold)
-            }
-        } else {
-            OutlinedButton(
-                onClick = { callbacks.onSetLeftButtonHeld(true) },
-                enabled = enabled,
-                contentPadding = CompactButtonPadding,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp),
-            ) {
-                Text("Hold Left")
-            }
-        }
+        DeckButton(
+            label = if (uhid.heldLeftButton) "Release Left (Held)" else "Hold Left",
+            onClick = { callbacks.onSetLeftButtonHeld(!uhid.heldLeftButton) },
+            enabled = enabled,
+            style = if (uhid.heldLeftButton) DeckButtonStyle.PRIMARY else DeckButtonStyle.DEFAULT,
+            minHeight = 44.dp,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -319,7 +249,7 @@ private fun VirtualKeyboardSection(
     uhidReady: Boolean,
     callbacks: UhidDebugCallbacks,
 ) {
-    SectionCard(title = "Virtual Keyboard") {
+    DeckPanel(title = "Virtual Keyboard") {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -369,61 +299,27 @@ private fun LastActionSection(uhid: UhidUiState) {
     val isError = uhid.uhidError != null
     val text = uhid.uhidError ?: uhid.lastAction ?: "Idle"
 
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .deckWell()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = "Last Action:",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                color = if (isError) ErrorBadgeColor else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SectionCard(
-    title: String,
-    content: @Composable () -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            content()
-        }
+        Text(
+            text = "LAST ACTION",
+            style = FarraTheme.typography.note,
+            color = FarraTheme.colors.inkDim,
+        )
+        Text(
+            text = text,
+            style = FarraTheme.typography.value,
+            color = if (isError) FarraTheme.colors.danger else FarraTheme.colors.success,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -434,16 +330,11 @@ private fun ActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    OutlinedButton(
+    DeckButton(
+        label = label,
         onClick = onClick,
         enabled = enabled,
-        contentPadding = CompactButtonPadding,
-        modifier = modifier.heightIn(min = 44.dp),
-    ) {
-        Text(
-            text = label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+        minHeight = 44.dp,
+        modifier = modifier,
+    )
 }

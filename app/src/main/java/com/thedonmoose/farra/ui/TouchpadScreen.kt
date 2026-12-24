@@ -4,6 +4,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,22 +25,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,13 +43,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -69,8 +60,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -86,25 +75,15 @@ import com.thedonmoose.farra.touchpad.TouchpadAction
 import com.thedonmoose.farra.touchpad.TouchpadActionListener
 import com.thedonmoose.farra.touchpad.TouchpadSurfaceView
 import com.thedonmoose.farra.uhid.HidDescriptors
+import com.thedonmoose.farra.ui.theme.FarraTheme
+import com.thedonmoose.farra.ui.theme.deckBar
+import com.thedonmoose.farra.ui.theme.deckCap
+import com.thedonmoose.farra.ui.theme.toTouchpadPalette
 
 enum class InputMode {
     PAD,
     KEYS,
 }
-
-private val ScreenBackground = Color(0xFF101217)
-private val TopBarBackground = Color(0xFF161922)
-private val DividerColor = Color(0xFF272D3D)
-private val KeysDividerColor = Color(0xFF232836)
-private val SwitcherBackground = Color(0xFF0D0F14)
-private val SwitcherBorder = Color(0xFF252B39)
-private val SwitcherActiveBackground = Color(0xFF2563EB)
-private val SwitcherInactiveText = Color(0xFF8B95A7)
-private val ButtonIdleBackground = Color(0xFF171B24)
-private val ButtonPressedBackground = Color(0xFF23324D)
-private val ButtonPressedBorder = Color(0xFF38BDF8)
-private val ActiveDotGreen = Color(0xFF4ADE80)
-private val SheetBackground = Color(0xFF131720)
 
 private class TouchpadViewHolder(var view: TouchpadSurfaceView? = null)
 
@@ -134,6 +113,8 @@ fun TouchpadScreen(
     val currentOnTouchpadAction by rememberUpdatedState(onTouchpadAction)
     val lifecycleOwner = LocalLifecycleOwner.current
     val inputEnabled = connected.uhid.uhidReady && !showDebugSheet
+    val colors = FarraTheme.colors
+    val touchpadPalette = remember(colors) { colors.toTouchpadPalette() }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -150,7 +131,7 @@ fun TouchpadScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ScreenBackground),
+            .background(colors.chassis),
     ) {
         Column(
             modifier = Modifier
@@ -195,15 +176,13 @@ fun TouchpadScreen(
                 },
             )
 
-            HorizontalDivider(thickness = 1.dp, color = DividerColor)
-
             AndroidView(
                 modifier = Modifier
                     .weight(if (inputMode == InputMode.PAD) 1f else 0.42f)
                     .fillMaxWidth()
                     .clipToBounds(),
                 factory = { context ->
-                    TouchpadSurfaceView(context).also { view ->
+                    TouchpadSurfaceView(context, touchpadPalette).also { view ->
                         touchpadHolder.view = view
                         view.actionListener = TouchpadActionListener { action ->
                             currentOnTouchpadAction(action)
@@ -226,6 +205,7 @@ fun TouchpadScreen(
                 },
                 update = { view ->
                     touchpadHolder.view = view
+                    view.palette = touchpadPalette
                     view.updateSettings(
                         pointerBaseSensitivity = settings.pointerSensitivity,
                         scrollSpeed = settings.scrollSpeed,
@@ -257,16 +237,14 @@ fun TouchpadScreen(
 
             when (inputMode) {
                 InputMode.PAD -> {
-                    HorizontalDivider(thickness = 1.dp, color = DividerColor)
-
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(84.dp),
+                            .height(84.dp)
+                            .padding(horizontal = 3.dp),
                     ) {
                         RawMouseButtonPanel(
                             label = "Left",
-                            subtitle = "hold to drag",
                             buttonMask = HidDescriptors.BUTTON_LEFT,
                             heldButtonsMask = connected.uhid.heldButtonsMask,
                             enabled = inputEnabled,
@@ -276,10 +254,8 @@ fun TouchpadScreen(
                                 .weight(1f)
                                 .fillMaxHeight(),
                         )
-                        VerticalDivider(thickness = 1.dp, color = DividerColor)
                         RawMouseButtonPanel(
                             label = "Right",
-                            subtitle = null,
                             buttonMask = HidDescriptors.BUTTON_RIGHT,
                             heldButtonsMask = connected.uhid.heldButtonsMask,
                             enabled = inputEnabled,
@@ -295,8 +271,6 @@ fun TouchpadScreen(
                     val keyboardLayout = remember(settings.keyboardLayout) {
                         KeyboardLayouts.forId(settings.keyboardLayout)
                     }
-                    HorizontalDivider(thickness = 1.dp, color = KeysDividerColor)
-
                     PhysicalKeyboardView(
                         enabled = inputEnabled,
                         onKeyboardAction = onKeyboardAction,
@@ -343,14 +317,11 @@ private fun DebugSheetOverlay(
 ) {
     val scrimInteraction = remember { MutableInteractionSource() }
     val overlayFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        overlayFocusRequester.requestFocus()
-    }
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.6f))
+                .background(FarraTheme.colors.scrim)
                 .clickable(
                     interactionSource = scrimInteraction,
                     indication = null,
@@ -365,10 +336,14 @@ private fun DebugSheetOverlay(
                 .displayCutoutPadding(),
             contentAlignment = Alignment.BottomCenter,
         ) {
+            LaunchedEffect(Unit) {
+                overlayFocusRequester.requestFocus()
+            }
             Surface(
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                color = SheetBackground,
-                contentColor = MaterialTheme.colorScheme.onSurface,
+                shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp),
+                color = FarraTheme.colors.chassis,
+                contentColor = FarraTheme.colors.ink,
+                border = BorderStroke(1.dp, FarraTheme.colors.border),
                 modifier = Modifier
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
@@ -389,46 +364,31 @@ private fun DebugSheetOverlay(
                     },
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(36.dp)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF475569)),
-                        )
-                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                            .deckBar()
+                            .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "Debug Panel",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            text = "DEBUG PANEL",
+                            style = FarraTheme.typography.panelTitle,
+                            color = FarraTheme.colors.ink,
                         )
-                        TextButton(
+                        DeckButton(
+                            label = "Close",
                             onClick = onDismiss,
+                            minHeight = 36.dp,
                             modifier = Modifier.semantics { contentDescription = "Close debug panel" },
-                        ) {
-                            Text("Close")
-                        }
+                        )
                     }
-                    HorizontalDivider(thickness = 1.dp, color = DividerColor)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                            .padding(bottom = 12.dp),
+                            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         ConnectionMetadataCard(
@@ -460,44 +420,29 @@ private fun TouchpadTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(46.dp)
-            .background(TopBarBackground)
-            .padding(start = 14.dp, end = 6.dp),
+            .deckBar()
+            .padding(start = 14.dp, end = 4.dp),
         start = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(ActiveDotGreen),
-                )
-                Text(
-                    text = "Farra",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFF1F5F9),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            BrandCluster(ledColor = FarraTheme.colors.success)
         },
         center = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                MinimizeButton(onClick = onMinimize)
-                InputModeSwitcher(
-                    inputMode = inputMode,
-                    onSelectMode = onSelectMode,
-                )
-                QuitButton(onClick = onQuit)
-            }
+            DeckSegmentedControl(
+                options = InputMode.entries,
+                selected = inputMode,
+                label = { it.name },
+                onSelect = onSelectMode,
+                role = Role.Tab,
+                height = 36.dp,
+                segmentWidth = 62.dp,
+                showLed = true,
+            )
         },
         end = {
-            SettingsButton(onClick = onOpenSettings)
+            TopBarActions(
+                onMinimize = onMinimize,
+                onOpenSettings = onOpenSettings,
+                onQuit = onQuit,
+            )
         },
     )
 }
@@ -541,62 +486,8 @@ private fun TopBarLayout(
 }
 
 @Composable
-private fun InputModeSwitcher(
-    inputMode: InputMode,
-    onSelectMode: (InputMode) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(SwitcherBackground)
-            .border(1.dp, SwitcherBorder, CircleShape)
-            .padding(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        InputModeTab(
-            label = "Pad",
-            selected = inputMode == InputMode.PAD,
-            onClick = { onSelectMode(InputMode.PAD) },
-        )
-        InputModeTab(
-            label = "Keys",
-            selected = inputMode == InputMode.KEYS,
-            onClick = { onSelectMode(InputMode.KEYS) },
-        )
-    }
-}
-
-@Composable
-private fun InputModeTab(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(if (selected) SwitcherActiveBackground else Color.Transparent)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = if (selected) Color.White else SwitcherInactiveText,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
-
-@Composable
 private fun RawMouseButtonPanel(
     label: String,
-    subtitle: String?,
     buttonMask: Int,
     heldButtonsMask: Int,
     enabled: Boolean,
@@ -652,12 +543,10 @@ private fun RawMouseButtonPanel(
     }
 
     val isPressed = enabled && (localPressed || (heldButtonsMask and buttonMask) != 0)
-    val backgroundColor = if (isPressed) ButtonPressedBackground else ButtonIdleBackground
-    val titleColor = if (isPressed) Color(0xFF93C5FD) else Color(0xFFE2E8F0)
+    val colors = FarraTheme.colors
 
     Box(
         modifier = modifier
-            .background(backgroundColor)
             .semantics {
                 role = Role.Button
                 contentDescription = label
@@ -692,34 +581,29 @@ private fun RawMouseButtonPanel(
                     }
                 }
             },
-        contentAlignment = Alignment.Center,
     ) {
-        if (isPressed) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .background(ButtonPressedBorder),
-            )
-        }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 3.dp, end = 3.dp, bottom = 6.dp)
+                .deckCap(
+                    tone = colors.quietCap,
+                    pressed = isPressed,
+                    cornerRadius = 8.dp,
+                    depth = 4.dp,
+                    borderColor = if (isPressed) colors.accent.copy(alpha = 0.6f) else colors.border,
+                    bevelColor = colors.quietBevel,
+                )
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
-                color = titleColor,
+                text = label.uppercase(),
+                style = FarraTheme.typography.wordmark,
+                color = colors.inkDim,
             )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isPressed) Color(0xFFBAE6FD) else Color(0xFF64748B),
-                )
-            }
+            StatusLed(color = colors.accent, lit = isPressed)
         }
     }
 }
@@ -731,62 +615,26 @@ private fun ConnectionMetadataCard(
     loaded: Boolean,
     onSelectBackendMode: (BackendMode) -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+    DeckPanel(title = "Connection") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                MetadataCell(label = "Backend", value = connected.backend.displayName)
-                MetadataCell(label = "Mode", value = uiState.mode.label)
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                MetadataCell(label = "Identity", value = connected.identityDisplayName())
-                MetadataCell(label = "UID / PID", value = "${connected.uid} / ${connected.pid}")
-                MetadataCell(
-                    label = if (connected.shizukuVersion != null) "API" else "Transport",
-                    value = connected.shizukuVersion?.let { "v$it" } ?: "uinput",
-                )
-            }
-            BackendModeSelector(
-                selectedMode = uiState.mode,
-                onSelectMode = onSelectBackendMode,
-                enabled = loaded,
+            DeckMetaCell(
+                label = "Backend",
+                value = connected.backend.displayName,
+                modifier = Modifier.weight(2f),
             )
-            uiState.fallbackDiagnostic?.let { diagnostic ->
-                FallbackDiagnosticBanner(diagnostic = diagnostic)
-            }
+            DeckMetaCell(label = "Mode", value = uiState.mode.label, modifier = Modifier.weight(1f))
         }
-    }
-}
-
-@Composable
-private fun MetadataCell(label: String, value: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        ConnectionIdentityRow(connected = connected)
+        BackendModeSelector(
+            selectedMode = uiState.mode,
+            onSelectMode = onSelectBackendMode,
+            enabled = loaded,
         )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Medium,
-        )
+        uiState.fallbackDiagnostic?.let { diagnostic ->
+            FallbackDiagnosticBanner(diagnostic = diagnostic)
+        }
     }
 }
