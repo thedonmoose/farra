@@ -46,7 +46,7 @@ TouchpadScreen / StatusScreen (Compose)
 | `com.thedonmoose.farra.ui.theme` | `FarraTheme` provider, `FarraThemeTokens` (`FarraColors` + `FarraTypography`), `FieldDeckTheme`, cap/well/bar surface modifiers, `toTouchpadPalette()` | Compose, `res/font/` |
 | `com.thedonmoose.farra.touchpad` (engine) | `TouchpadConfig`, `TouchpadAction`, `TouchpadGestureEngine`, `ScopedPointerTracker`, `ScrollStripEngine`, `PointerAcceleration`, `SubPixelAccumulator` | None (pure Kotlin) |
 | `com.thedonmoose.farra.touchpad` (view) | `TouchpadSurfaceView` (`MotionEvent` history, touch crosshair, edge exclusions, long-press `Handler`), `TouchpadPalette` | View, Canvas, Handler, Haptics |
-| `com.thedonmoose.farra.keyboard` | `KeyboardModel`, `KeyboardLayouts` (`THUMB_FIRST_HYBRID`, `MECHANICAL_65`, `SPLIT_THUMB_HANDHELD`), `KeyboardEngine` | None (pure Kotlin) |
+| `com.thedonmoose.farra.keyboard` | `KeyboardModel`, `KeyboardLayouts` (`THUMB_FIRST_HYBRID`, `MECHANICAL_65`, `SPLIT_THUMB_HANDHELD`, `SPLIT_THUMB_CENTER_SPINE`), `CenterSpineGeometry`, `KeyboardEngine` | None (pure Kotlin) |
 | `com.thedonmoose.farra.uhid` (core) | `HidBackend`, `HidDescriptors`, `UhidProtocol`, `HidInputState`, `AsciiHidMapper`, `UhidManager` | None (pure Kotlin / `java.nio`) |
 | `com.thedonmoose.farra.uhid` (`UhidDevice`) | `UhidDevice` event draining and `AndroidUhidTransport` for `/dev/uhid` | `android.system.Os` |
 | `com.thedonmoose.farra.uinput` + `cpp/` | `HidToLinuxKeyMap`, `UinputManager`, `JniUinputTransport`, `uinput_jni.c` (`libfarra_uinput.so`) | JNI (`System.loadLibrary`), Linux `<linux/uinput.h>` |

@@ -80,7 +80,7 @@ In `VERTICAL_SPINE`, each control receives only its own pointers, so `LEFT` can 
 
 ## View 2 — Split Touchpad Strip + Keyboard (`InputMode.KEYS`)
 
-Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42%) → `PhysicalKeyboardView` (`weight(0.58f)`, 58%).
+Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42%) → `PhysicalKeyboardView` (`weight(0.58f)`, 58%). `Split-Thumb` with `Split-Thumb Pad` set to `Center` drops the strip; see [Center Spine](#center-spine-splitthumbpadpositioncenter).
 
 ### Input & Engine Mechanics
 
@@ -182,6 +182,25 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 | 2 | `Tab` \| `Del` \| `⌘` \| `` ` `` `~` \| `/` `?` | `[6 spacer]` | `;` `:` \| `'` `"` \| `,` `<` \| `.` `>` \| `⌫` |
 | 3 | `⇧` \| `!*` \| `@*` \| `_*` \| `+*` | `[2 spacer]` \| **`↑`** \| `[2 spacer]` | `{*` \| `}*` \| `(*` \| `)*` \| `?*` |
 | 4 | `ABC` `[3]` \| `Ctrl` \| `space` `[5]` | **`←`** \| **`↓`** \| **`→`** | `space` `[5]` \| `Alt` \| `↵` `[3]` |
+
+### Center Spine (`SplitThumbPadPosition.CENTER`)
+
+`SettingsScreen` > `Keyboard` > `Split-Thumb Pad` (shown while `Split-Thumb` is selected) sets `AppSettings.splitThumbPadPosition` (persisted as `split_thumb_pad_position`, default `TOP`). `CENTER` uses `KeyboardLayouts.SPLIT_THUMB_CENTER_SPINE` at full content height and places `CenterSpine` over the empty cells, positioned by `CenterSpineGeometry`:
+
+| Control | Cells (`26`-column grid) |
+|---|---|
+| `TouchpadSurfaceView` | rows 0–2, cols `10..16` |
+| `Left` / `Right` click (mouse icons, held until lift) | row 3, cols `10..12` / `14..16`, beside `↑` |
+
+`PRIMARY` is identical to `Split-Thumb Handheld`. In `SYMBOLS` only row 0 changes: `F1`–`F6` \| `[36 spacer]` \| `F7`–`F12` at span `10` of `156` columns, which keeps the F-keys clear of the pad.
+
+`PadTuning.CENTER_SPINE` applies to this pad only:
+
+| Constant | Value | Effect |
+|---|---|---|
+| `CENTER_SPINE_HORIZONTAL_MULTIPLIER` | `1.6f` | Scales horizontal cursor travel after acceleration; vertical is unchanged |
+| `CENTER_SPINE_TYPING_COOLDOWN_MS` | `150 ms` | After a non-modifier key goes down or up, new pad touches cannot click or drag, and motion is dropped until the cooldown ends. A key press also cancels a pending pad tap or long-press. A glide already in progress continues |
+| `CENTER_SPINE_EDGE_TAP_INSET_DP` | `6 dp` | One-finger touches starting this close to the left or right pad edge move the cursor but cannot click or drag |
 
 #### 0-Pixel Inverted-T Column-Grid Invariant
 

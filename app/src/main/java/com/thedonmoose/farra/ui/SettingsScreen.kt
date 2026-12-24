@@ -57,6 +57,7 @@ import com.thedonmoose.farra.settings.PadLayout
 import com.thedonmoose.farra.settings.PadSpineSide
 import com.thedonmoose.farra.settings.RestorePermissions
 import com.thedonmoose.farra.settings.RestoreTrigger
+import com.thedonmoose.farra.settings.SplitThumbPadPosition
 import com.thedonmoose.farra.settings.isPermissionGranted
 import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.ui.theme.FarraTheme
@@ -79,6 +80,7 @@ fun SettingsScreen(
     onKeepScreenOnChange: (Boolean) -> Unit,
     onBackendModeChange: (BackendMode) -> Unit,
     onKeyboardLayoutChange: (KeyboardLayoutId) -> Unit,
+    onSplitThumbPadPositionChange: (SplitThumbPadPosition) -> Unit,
     onModifierBehaviorChange: (ModifierBehavior) -> Unit,
     onLongPressDragEnabledChange: (Boolean) -> Unit,
     onLongPressDragTimeoutChange: (Int) -> Unit,
@@ -197,9 +199,11 @@ fun SettingsScreen(
                         val keyboardCard: @Composable () -> Unit = {
                             KeyboardSettingsCard(
                                 selectedLayout = settings.keyboardLayout,
+                                selectedSplitThumbPad = settings.splitThumbPadPosition,
                                 selectedModifier = settings.modifierBehavior,
                                 enabled = loaded,
                                 onSelectLayout = onKeyboardLayoutChange,
+                                onSelectSplitThumbPad = onSplitThumbPadPositionChange,
                                 onSelectModifier = onModifierBehaviorChange,
                             )
                         }
@@ -505,9 +509,11 @@ private fun TouchpadSettingsCard(
 @Composable
 private fun KeyboardSettingsCard(
     selectedLayout: KeyboardLayoutId,
+    selectedSplitThumbPad: SplitThumbPadPosition,
     selectedModifier: ModifierBehavior,
     enabled: Boolean,
     onSelectLayout: (KeyboardLayoutId) -> Unit,
+    onSelectSplitThumbPad: (SplitThumbPadPosition) -> Unit,
     onSelectModifier: (ModifierBehavior) -> Unit,
 ) {
     DeckPanel(title = "Keyboard", tag = "02") {
@@ -520,6 +526,17 @@ private fun KeyboardSettingsCard(
             enabled = enabled,
             onSelect = onSelectLayout,
         )
+        if (selectedLayout == KeyboardLayoutId.SPLIT_THUMB_HANDHELD) {
+            SettingsSelector(
+                title = "Split-Thumb Pad",
+                options = SplitThumbPadPosition.entries,
+                selected = selectedSplitThumbPad,
+                label = { it.label },
+                note = selectedSplitThumbPad.specNote,
+                enabled = enabled,
+                onSelect = onSelectSplitThumbPad,
+            )
+        }
         SettingsSelector(
             title = "Modifiers",
             options = ModifierBehavior.entries,
@@ -594,6 +611,18 @@ private val KeyboardLayoutId.specNote: String
         KeyboardLayoutId.THUMB_FIRST_HYBRID -> "10-key rows · symbols + arrows on !#1"
         KeyboardLayoutId.MECHANICAL_65 -> "13u deck · fixed arrows · F1–F12 on Sym"
         KeyboardLayoutId.SPLIT_THUMB_HANDHELD -> "Open center gap · F1–F12 on !#1"
+    }
+
+private val SplitThumbPadPosition.label: String
+    get() = when (this) {
+        SplitThumbPadPosition.TOP -> "Top"
+        SplitThumbPadPosition.CENTER -> "Center"
+    }
+
+private val SplitThumbPadPosition.specNote: String
+    get() = when (this) {
+        SplitThumbPadPosition.TOP -> "Pad strip above the keys"
+        SplitThumbPadPosition.CENTER -> "Pad + clicks in the center gap · taller keys"
     }
 
 private val ModifierBehavior.label: String

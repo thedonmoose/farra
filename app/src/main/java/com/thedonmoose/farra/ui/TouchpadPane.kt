@@ -10,13 +10,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.thedonmoose.farra.settings.AppSettings
+import com.thedonmoose.farra.touchpad.PadTuning
 import com.thedonmoose.farra.touchpad.PointerSample
 import com.thedonmoose.farra.touchpad.TouchpadAction
 import com.thedonmoose.farra.touchpad.TouchpadActionListener
@@ -37,14 +41,18 @@ internal fun TouchpadPane(
     onTouchpadAction: (TouchpadAction) -> Unit,
     modifier: Modifier = Modifier,
     input: TouchpadInput = TouchpadInput.VIEW,
+    tuning: PadTuning = PadTuning.DEFAULT,
+    plateInset: Dp = 6.dp,
+    backdrop: Color = FarraTheme.colors.chassis,
 ) {
     val currentOnTouchpadAction by rememberUpdatedState(onTouchpadAction)
     val colors = FarraTheme.colors
-    val palette = remember(colors) { colors.toTouchpadPalette() }
+    val palette = remember(colors, backdrop) { colors.copy(chassis = backdrop).toTouchpadPalette() }
 
     fun configure(view: TouchpadSurfaceView) {
         holder.view = view
         view.palette = palette
+        view.plateInsetDp = plateInset.value
         view.updateSettings(
             pointerBaseSensitivity = settings.pointerSensitivity,
             scrollSpeed = settings.scrollSpeed,
@@ -52,6 +60,7 @@ internal fun TouchpadPane(
             hapticsEnabled = settings.hapticsEnabled,
             longPressDragEnabled = settings.longPressDragEnabled,
             longPressTimeoutMs = settings.longPressDragTimeoutMs.toLong(),
+            tuning = tuning,
         )
         if (view.isEnabled != enabled) {
             view.isEnabled = enabled

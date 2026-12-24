@@ -14,6 +14,7 @@ import com.thedonmoose.farra.settings.PadLayout
 import com.thedonmoose.farra.settings.PadSpineSide
 import com.thedonmoose.farra.settings.RestoreTrigger
 import com.thedonmoose.farra.settings.SettingsRepository
+import com.thedonmoose.farra.settings.SplitThumbPadPosition
 import com.thedonmoose.farra.settings.createSettingsStore
 import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
@@ -95,6 +96,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setKeyboardLayout(keyboardLayout: KeyboardLayoutId) {
         updateSettings { it.copy(keyboardLayout = keyboardLayout) }
+    }
+
+    fun setSplitThumbPadPosition(splitThumbPadPosition: SplitThumbPadPosition) {
+        updateSettings { it.copy(splitThumbPadPosition = splitThumbPadPosition) }
     }
 
     fun setModifierBehavior(modifierBehavior: ModifierBehavior) {

@@ -37,6 +37,8 @@ class TouchpadGestureEngine(
             val downTimeMs: Long,
             var lastTimeMs: Long,
             var longPressPending: Boolean = true,
+            var typingGuarded: Boolean = false,
+            val nearEdge: Boolean = false,
         ) : State
 
         data class SingleMove(
@@ -66,6 +68,7 @@ class TouchpadGestureEngine(
             var last2Y: Float,
             val downTimeMs: Long,
             var lastTimeMs: Long,
+            var typingGuarded: Boolean,
         ) : State
 
         data class TwoFingerTapCompleting(
@@ -76,6 +79,7 @@ class TouchpadGestureEngine(
             var lastY: Float,
             val startTimeMs: Long,
             var lastTimeMs: Long,
+            var typingGuarded: Boolean,
         ) : State
 
         data class TwoFingerScroll(
@@ -95,12 +99,29 @@ class TouchpadGestureEngine(
     private val scrollAccumulator = SubPixelAccumulator()
     private var state: State = State.Idle
     private var longPressGeneration: Long = 0L
+    private var lastTypingMs: Long? = null
+
+    var surfaceWidthPx: Float = 0f
 
     val isDragging: Boolean
         get() = state is State.LongPressDragging
 
     fun updateConfig(config: TouchpadConfig) {
         this.config = config
+    }
+
+    fun onTyping(eventTimeMs: Long) {
+        if (config.typingCooldownMs <= 0L) return
+        lastTypingMs = eventTimeMs
+        when (val current = state) {
+            is State.SinglePending -> {
+                current.typingGuarded = true
+                cancelPendingLongPress(current)
+            }
+            is State.TwoFingerPending -> current.typingGuarded = true
+            is State.TwoFingerTapCompleting -> current.typingGuarded = true
+            else -> Unit
+        }
     }
 
     fun onFrame(
@@ -153,6 +174,9 @@ class TouchpadGestureEngine(
         val primary = findPointer(pointers, actionPointerId) ?: pointers.firstOrNull() ?: return
         moveAccumulator.reset()
         scrollAccumulator.reset()
+        val typingGuarded = isTypingCooldown(eventTimeMs)
+        val nearEdge = isNearEdge(primary.x)
+        val clickAllowed = !typingGuarded && !nearEdge
         state = State.SinglePending(
             pointerId = primary.id,
             downX = primary.x,
@@ -161,8 +185,11 @@ class TouchpadGestureEngine(
             lastY = primary.y,
             downTimeMs = eventTimeMs,
             lastTimeMs = eventTimeMs,
+            longPressPending = clickAllowed,
+            typingGuarded = typingGuarded,
+            nearEdge = nearEdge,
         )
-        scheduleLongPress()
+        if (clickAllowed) scheduleLongPress()
     }
 
     private fun handleIdle(
@@ -191,6 +218,17 @@ class TouchpadGestureEngine(
         when (action) {
             FrameAction.MOVE -> {
                 val p = findPointer(pointers, current.pointerId) ?: return
+                if (isTypingCooldown(eventTimeMs)) {
+                    state = current.copy(
+                        downX = p.x,
+                        downY = p.y,
+                        lastX = p.x,
+                        lastY = p.y,
+                        downTimeMs = eventTimeMs,
+                        lastTimeMs = eventTimeMs,
+                    )
+                    return
+                }
                 val dist = hypot(p.x - current.downX, p.y - current.downY)
                 if (dist > config.tapSlopPx) {
                     cancelPendingLongPress(current)
@@ -221,7 +259,7 @@ class TouchpadGestureEngine(
                     val p1 = findPointer(pointers, current.pointerId) ?: pointers[0]
                     val p2 = pointers.firstOrNull { it.id != p1.id } ?: pointers[1]
                     scrollAccumulator.reset()
-                    enterTwoFingerPending(p1, p2, eventTimeMs)
+                    enterTwoFingerPending(p1, p2, eventTimeMs, typingGuarded = current.typingGuarded)
                 } else if (pointers.size >= 3) {
                     state = State.IgnoredMultiTouch
                 }
@@ -251,8 +289,9 @@ class TouchpadGestureEngine(
                 val upY = p?.y ?: current.lastY
                 val dist = hypot(upX - current.downX, upY - current.downY)
                 val elapsed = eventTimeMs - current.downTimeMs
+                val clickAllowed = !current.typingGuarded && !current.nearEdge
                 resetToIdle()
-                if (dist <= config.tapSlopPx && elapsed <= config.tapTimeoutMs) {
+                if (clickAllowed && dist <= config.tapSlopPx && elapsed <= config.tapTimeoutMs) {
                     listener.onAction(TouchpadAction.TapClick(HidDescriptors.BUTTON_LEFT))
                 }
             }
@@ -375,6 +414,20 @@ class TouchpadGestureEngine(
             FrameAction.MOVE -> {
                 val p1 = findPointer(pointers, current.pointer1Id) ?: return
                 val p2 = findPointer(pointers, current.pointer2Id) ?: return
+                if (isTypingCooldown(eventTimeMs)) {
+                    state = current.copy(
+                        down1X = p1.x,
+                        down1Y = p1.y,
+                        last1X = p1.x,
+                        last1Y = p1.y,
+                        down2X = p2.x,
+                        down2Y = p2.y,
+                        last2X = p2.x,
+                        last2Y = p2.y,
+                        lastTimeMs = eventTimeMs,
+                    )
+                    return
+                }
                 val dist1 = hypot(p1.x - current.down1X, p1.y - current.down1Y)
                 val dist2 = hypot(p2.x - current.down2X, p2.y - current.down2Y)
                 if (dist1 > config.twoFingerSlopPx || dist2 > config.twoFingerSlopPx) {
@@ -422,6 +475,7 @@ class TouchpadGestureEngine(
                         lastY = remaining.y,
                         startTimeMs = current.downTimeMs,
                         lastTimeMs = eventTimeMs,
+                        typingGuarded = current.typingGuarded,
                     )
                 } else {
                     resetToIdle()
@@ -431,7 +485,7 @@ class TouchpadGestureEngine(
             FrameAction.UP -> {
                 val elapsed = eventTimeMs - current.downTimeMs
                 resetToIdle()
-                if (elapsed <= config.twoFingerTapTimeoutMs) {
+                if (!current.typingGuarded && elapsed <= config.twoFingerTapTimeoutMs) {
                     listener.onAction(TouchpadAction.TapClick(HidDescriptors.BUTTON_RIGHT))
                 }
             }
@@ -478,7 +532,7 @@ class TouchpadGestureEngine(
                 val dist = hypot(upX - current.downX, upY - current.downY)
                 val elapsed = eventTimeMs - current.startTimeMs
                 resetToIdle()
-                if (dist <= config.tapSlopPx && elapsed <= config.twoFingerTapTimeoutMs) {
+                if (!current.typingGuarded && dist <= config.tapSlopPx && elapsed <= config.twoFingerTapTimeoutMs) {
                     listener.onAction(TouchpadAction.TapClick(HidDescriptors.BUTTON_RIGHT))
                 }
             }
@@ -552,6 +606,7 @@ class TouchpadGestureEngine(
         p1: PointerSample,
         p2: PointerSample,
         eventTimeMs: Long,
+        typingGuarded: Boolean = false,
     ) {
         state = State.TwoFingerPending(
             pointer1Id = p1.id,
@@ -566,7 +621,18 @@ class TouchpadGestureEngine(
             last2Y = p2.y,
             downTimeMs = eventTimeMs,
             lastTimeMs = eventTimeMs,
+            typingGuarded = typingGuarded || isTypingCooldown(eventTimeMs),
         )
+    }
+
+    private fun isTypingCooldown(eventTimeMs: Long): Boolean {
+        val typedAtMs = lastTypingMs ?: return false
+        return eventTimeMs - typedAtMs < config.typingCooldownMs
+    }
+
+    private fun isNearEdge(x: Float): Boolean {
+        val inset = config.edgeTapInsetPx
+        return inset > 0f && surfaceWidthPx > 0f && (x < inset || x > surfaceWidthPx - inset)
     }
 
     private fun scheduleLongPress() {

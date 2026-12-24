@@ -96,6 +96,8 @@ fun TouchpadScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val inputEnabled = connected.uhid.uhidReady && !showDebugSheet
     val colors = FarraTheme.colors
+    val centerSpineActive = inputMode == InputMode.KEYS &&
+        KeyboardLayouts.usesCenterSpine(settings.keyboardLayout, settings.splitThumbPadPosition)
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -172,16 +174,18 @@ fun TouchpadScreen(
                 return@Column
             }
 
-            TouchpadPane(
-                settings = settings,
-                enabled = inputEnabled,
-                hiddenFromAccessibility = showDebugSheet,
-                holder = touchpadHolder,
-                onTouchpadAction = onTouchpadAction,
-                modifier = Modifier
-                    .weight(if (inputMode == InputMode.PAD) 1f else 0.42f)
-                    .fillMaxWidth(),
-            )
+            if (!centerSpineActive) {
+                TouchpadPane(
+                    settings = settings,
+                    enabled = inputEnabled,
+                    hiddenFromAccessibility = showDebugSheet,
+                    holder = touchpadHolder,
+                    onTouchpadAction = onTouchpadAction,
+                    modifier = Modifier
+                        .weight(if (inputMode == InputMode.PAD) 1f else 0.42f)
+                        .fillMaxWidth(),
+                )
+            }
 
             when (inputMode) {
                 InputMode.PAD -> {
@@ -216,21 +220,39 @@ fun TouchpadScreen(
                     }
                 }
                 InputMode.KEYS -> {
-                    val keyboardLayout = remember(settings.keyboardLayout) {
-                        KeyboardLayouts.forId(settings.keyboardLayout)
+                    val keyboardLayout = remember(settings.keyboardLayout, settings.splitThumbPadPosition) {
+                        KeyboardLayouts.forSettings(settings.keyboardLayout, settings.splitThumbPadPosition)
                     }
                     PhysicalKeyboardView(
                         enabled = inputEnabled,
                         onKeyboardAction = onKeyboardAction,
                         modifier = Modifier
-                            .weight(0.58f)
-                            .fillMaxWidth(),
+                            .weight(if (centerSpineActive) 1f else 0.58f)
+                            .fillMaxWidth()
+                            .padding(top = if (centerSpineActive) 6.dp else 0.dp),
                         keyboardLayout = keyboardLayout,
                         hapticsEnabled = settings.hapticsEnabled,
                         keypressPreviewEnabled = settings.keypressPreviewEnabled,
                         previewState = keypressPreviewState,
                         modifierBehavior = settings.modifierBehavior,
                         capsLockOn = capsLockOn,
+                        onTypingKey = { eventTimeMs -> touchpadHolder.view?.onTyping(eventTimeMs) },
+                        centerSpine = if (centerSpineActive) {
+                            { spineModifier ->
+                                CenterSpine(
+                                    settings = settings,
+                                    heldButtonsMask = connected.uhid.heldButtonsMask,
+                                    enabled = inputEnabled,
+                                    hiddenFromAccessibility = showDebugSheet,
+                                    holder = touchpadHolder,
+                                    onTouchpadAction = onTouchpadAction,
+                                    onButtonHeld = onButtonHeld,
+                                    modifier = spineModifier,
+                                )
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
             }

@@ -48,6 +48,10 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
         val keyboardLayoutName = store.getString(KEY_KEYBOARD_LAYOUT, null)
         val keyboardLayout = KeyboardLayoutId.entries.firstOrNull { it.name == keyboardLayoutName }
             ?: defaults.keyboardLayout
+        val splitThumbPadPositionName = store.getString(KEY_SPLIT_THUMB_PAD_POSITION, null)
+        val splitThumbPadPosition = SplitThumbPadPosition.entries
+            .firstOrNull { it.name == splitThumbPadPositionName }
+            ?: defaults.splitThumbPadPosition
         val modifierBehaviorName = store.getString(KEY_MODIFIER_BEHAVIOR, null)
         val modifierBehavior = ModifierBehavior.entries.firstOrNull { it.name == modifierBehaviorName }
             ?: defaults.modifierBehavior
@@ -67,6 +71,7 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             backendMode = backendMode,
             restoreTrigger = restoreTrigger,
             keyboardLayout = keyboardLayout,
+            splitThumbPadPosition = splitThumbPadPosition,
             modifierBehavior = modifierBehavior,
             longPressDragEnabled = store.getBoolean(KEY_LONG_PRESS_DRAG_ENABLED, defaults.longPressDragEnabled),
             longPressDragTimeoutMs = store.getInt(KEY_LONG_PRESS_DRAG_TIMEOUT_MS, defaults.longPressDragTimeoutMs),
@@ -87,6 +92,7 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             putString(KEY_BACKEND_MODE, sanitized.backendMode.name)
             putString(KEY_RESTORE_TRIGGER, sanitized.restoreTrigger.name)
             putString(KEY_KEYBOARD_LAYOUT, sanitized.keyboardLayout.name)
+            putString(KEY_SPLIT_THUMB_PAD_POSITION, sanitized.splitThumbPadPosition.name)
             putString(KEY_MODIFIER_BEHAVIOR, sanitized.modifierBehavior.name)
             putBoolean(KEY_LONG_PRESS_DRAG_ENABLED, sanitized.longPressDragEnabled)
             putInt(KEY_LONG_PRESS_DRAG_TIMEOUT_MS, sanitized.longPressDragTimeoutMs)
@@ -105,6 +111,7 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
         const val KEY_BACKEND_MODE = "backend_mode"
         const val KEY_RESTORE_TRIGGER = "restore_trigger"
         const val KEY_KEYBOARD_LAYOUT = "keyboard_layout"
+        const val KEY_SPLIT_THUMB_PAD_POSITION = "split_thumb_pad_position"
         const val KEY_MODIFIER_BEHAVIOR = "modifier_behavior"
         const val KEY_LONG_PRESS_DRAG_ENABLED = "long_press_drag_enabled"
         const val KEY_LONG_PRESS_DRAG_TIMEOUT_MS = "long_press_drag_timeout_ms"

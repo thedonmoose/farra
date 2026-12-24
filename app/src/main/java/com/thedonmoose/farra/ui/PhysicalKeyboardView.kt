@@ -96,6 +96,7 @@ private class LongPressJobHolder {
 
 private class PointerIdTracker {
     val active = HashMap<Long, Int>()
+    val typing = HashSet<Long>()
     var nextId = 0
 
     fun getOrAllocate(rawId: Long): Int =
@@ -129,6 +130,8 @@ fun PhysicalKeyboardView(
     previewState: KeypressPreviewState? = null,
     modifierBehavior: ModifierBehavior = ModifierBehavior.HOLD,
     capsLockOn: Boolean = false,
+    onTypingKey: (eventTimeMs: Long) -> Unit = {},
+    centerSpine: (@Composable (Modifier) -> Unit)? = null,
 ) {
     key(keyboardLayout.id) {
         PhysicalKeyboardContent(
@@ -141,6 +144,8 @@ fun PhysicalKeyboardView(
             previewState = previewState,
             modifierBehavior = modifierBehavior,
             capsLockOn = capsLockOn,
+            onTypingKey = onTypingKey,
+            centerSpine = centerSpine,
         )
     }
 }
@@ -156,10 +161,13 @@ private fun PhysicalKeyboardContent(
     previewState: KeypressPreviewState?,
     modifierBehavior: ModifierBehavior,
     capsLockOn: Boolean,
+    onTypingKey: (eventTimeMs: Long) -> Unit,
+    centerSpine: (@Composable (Modifier) -> Unit)?,
 ) {
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnAction by rememberUpdatedState(onKeyboardAction)
+    val latestOnTypingKey by rememberUpdatedState(onTypingKey)
     val currentHapticsEnabled by rememberUpdatedState(hapticsEnabled)
     val secondaryTypedHandler = remember { SecondaryTypedHandler() }
     val engine = remember {
@@ -270,6 +278,7 @@ private fun PhysicalKeyboardContent(
 
     fun resetKeyboard() {
         pointerTracker.active.clear()
+        pointerTracker.typing.clear()
         longPressJobHolder.job?.cancel()
         longPressJobHolder.job = null
         engine.reset()
@@ -387,6 +396,10 @@ private fun PhysicalKeyboardContent(
                                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                     }
                                                     changed = true
+                                                    if (!hitKey.isModifierKey) {
+                                                        pointerTracker.typing += rawId
+                                                        latestOnTypingKey(change.uptimeMillis)
+                                                    }
                                                     if (currentPreviewEnabled &&
                                                         previewTracker.press(
                                                             pointerId = enginePointerId,
@@ -413,6 +426,9 @@ private fun PhysicalKeyboardContent(
                                                 previewTracker.release(enginePointerId, SystemClock.uptimeMillis())
                                                 previewChanged = true
                                                 changed = true
+                                                if (pointerTracker.typing.remove(rawId)) {
+                                                    latestOnTypingKey(change.uptimeMillis)
+                                                }
                                                 change.consume()
                                             }
                                         }
@@ -469,6 +485,7 @@ private fun PhysicalKeyboardContent(
                 }
             }
         }
+        centerSpine?.invoke(Modifier.fillMaxSize())
     }
 }
 
