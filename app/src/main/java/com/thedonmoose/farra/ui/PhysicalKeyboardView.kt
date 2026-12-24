@@ -3,10 +3,12 @@ package com.thedonmoose.farra.ui
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.ViewTreeObserver
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -24,12 +26,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
@@ -67,6 +75,10 @@ import kotlinx.coroutines.launch
 
 private const val PreviewGapDp = 2
 private const val PreviewEdgeMarginDp = 4
+private const val ReturnArrowWidthEm = 0.82f
+private const val ReturnArrowHeightEm = 0.62f
+private const val ReturnArrowStrokeEm = 0.08f
+private const val ReturnArrowHeadRatio = 0.36f
 
 @Stable
 class KeypressPreviewState {
@@ -510,14 +522,18 @@ private fun KeyCap(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = if (key.style == KeyStyle.SPACE) resolved.label.uppercase() else resolved.label,
-            style = visual.textStyle,
-            color = if (ledLit && indicatorColor != null) indicatorColor else visual.labelColor,
-            fontSize = visual.fontSize,
-            maxLines = 1,
-            softWrap = false,
-        )
+        if (key.style == KeyStyle.ENTER) {
+            ReturnArrowIcon(color = visual.labelColor, fontSize = visual.fontSize)
+        } else {
+            Text(
+                text = if (key.style == KeyStyle.SPACE) resolved.label.uppercase() else resolved.label,
+                style = visual.textStyle,
+                color = if (ledLit && indicatorColor != null) indicatorColor else visual.labelColor,
+                fontSize = visual.fontSize,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
         if (key.isModifierKey) {
             StatusLed(
                 color = indicatorColor ?: colors.ledOff,
@@ -542,6 +558,37 @@ private fun KeyCap(
                     .padding(top = if (dense) 2.dp else 3.dp, end = if (dense) 3.dp else 5.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun ReturnArrowIcon(color: Color, fontSize: TextUnit) {
+    val em = with(LocalDensity.current) { fontSize.toDp() }
+    Canvas(
+        modifier = Modifier
+            .size(width = em * ReturnArrowWidthEm, height = em * ReturnArrowHeightEm)
+            .semantics { contentDescription = "Enter" },
+    ) {
+        val strokeWidth = fontSize.toPx() * ReturnArrowStrokeEm
+        val left = strokeWidth / 2f
+        val top = strokeWidth / 2f
+        val right = size.width - left
+        val bottom = size.height - top
+        val head = (bottom - top) * ReturnArrowHeadRatio
+        val shaftY = bottom - head
+        val arrow = Path().apply {
+            moveTo(right, top)
+            lineTo(right, shaftY)
+            lineTo(left, shaftY)
+            moveTo(left + head, shaftY - head)
+            lineTo(left, shaftY)
+            lineTo(left + head, bottom)
+        }
+        drawPath(
+            path = arrow,
+            color = color,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
     }
 }
 
@@ -576,7 +623,7 @@ private fun visualSpecFor(key: KeySpec, dense: Boolean): KeyVisualSpec {
         KeyStyle.ENTER -> legend.copy(
             tone = colors.accentCap,
             labelColor = colors.onAccent,
-            fontSize = if (dense) 20.sp else 22.sp,
+            fontSize = if (dense) 17.sp else 19.sp,
             shadowColor = colors.accentCapShadow,
         )
         KeyStyle.SPACE -> legend.copy(
