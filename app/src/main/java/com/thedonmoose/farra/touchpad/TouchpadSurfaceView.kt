@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.view.HapticFeedbackConstants
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import androidx.core.graphics.withClip
@@ -83,6 +84,8 @@ class TouchpadSurfaceView(
             actionListener?.onAction(action)
         },
     )
+
+    private val scopedPointers = ScopedPointerTracker(engine::onFrame)
 
     val isDragging: Boolean
         get() = engine.isDragging
@@ -166,7 +169,33 @@ class TouchpadSurfaceView(
         }
     }
 
+    fun onScopedDown(pointer: PointerSample, eventTimeMs: Long) {
+        if (!isEnabled) return
+        if (scopedPointers.pointers.isEmpty()) {
+            requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_POINTER)
+        }
+        scopedPointers.onDown(pointer, eventTimeMs)
+        updateScopedIndicators()
+    }
+
+    fun onScopedMove(moved: List<PointerSample>, eventTimeMs: Long) {
+        if (!isEnabled) return
+        scopedPointers.onMove(moved, eventTimeMs)
+        updateScopedIndicators()
+    }
+
+    fun onScopedUp(pointer: PointerSample, eventTimeMs: Long) {
+        if (!isEnabled) return
+        scopedPointers.onUp(pointer, eventTimeMs)
+        if (scopedPointers.pointers.isEmpty()) {
+            requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_NONE)
+        }
+        updateScopedIndicators()
+    }
+
     fun resetInput() {
+        requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_NONE)
+        scopedPointers.clear()
         engine.cancel()
         indicatorCount = 0
         invalidate()
@@ -360,6 +389,16 @@ class TouchpadSurfaceView(
                 ),
             )
         }
+    }
+
+    private fun updateScopedIndicators() {
+        val pointers = scopedPointers.pointers
+        indicatorCount = pointers.size.coerceAtMost(MAX_TRACKED_POINTERS)
+        for (i in 0 until indicatorCount) {
+            indicatorX[i] = pointers[i].x
+            indicatorY[i] = pointers[i].y
+        }
+        invalidate()
     }
 
     private fun updateIndicators(event: MotionEvent, excludedIndex: Int) {

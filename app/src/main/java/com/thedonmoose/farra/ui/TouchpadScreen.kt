@@ -1,17 +1,11 @@
 package com.thedonmoose.farra.ui
 
-import android.view.HapticFeedbackConstants
-import android.view.View
-import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,23 +31,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.dialog
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.onClick
@@ -61,7 +50,6 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -72,20 +60,14 @@ import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
 import com.thedonmoose.farra.shizuku.ConnectionState
 import com.thedonmoose.farra.touchpad.TouchpadAction
-import com.thedonmoose.farra.touchpad.TouchpadActionListener
-import com.thedonmoose.farra.touchpad.TouchpadSurfaceView
 import com.thedonmoose.farra.uhid.HidDescriptors
 import com.thedonmoose.farra.ui.theme.FarraTheme
 import com.thedonmoose.farra.ui.theme.deckBar
-import com.thedonmoose.farra.ui.theme.deckCap
-import com.thedonmoose.farra.ui.theme.toTouchpadPalette
 
 enum class InputMode {
     PAD,
     KEYS,
 }
-
-private class TouchpadViewHolder(var view: TouchpadSurfaceView? = null)
 
 @Composable
 fun TouchpadScreen(
@@ -110,11 +92,9 @@ fun TouchpadScreen(
 ) {
     val touchpadHolder = remember { TouchpadViewHolder() }
     val keypressPreviewState = remember { KeypressPreviewState() }
-    val currentOnTouchpadAction by rememberUpdatedState(onTouchpadAction)
     val lifecycleOwner = LocalLifecycleOwner.current
     val inputEnabled = connected.uhid.uhidReady && !showDebugSheet
     val colors = FarraTheme.colors
-    val touchpadPalette = remember(colors) { colors.toTouchpadPalette() }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -176,63 +156,15 @@ fun TouchpadScreen(
                 },
             )
 
-            AndroidView(
+            TouchpadPane(
+                settings = settings,
+                enabled = inputEnabled,
+                hiddenFromAccessibility = showDebugSheet,
+                holder = touchpadHolder,
+                onTouchpadAction = onTouchpadAction,
                 modifier = Modifier
                     .weight(if (inputMode == InputMode.PAD) 1f else 0.42f)
-                    .fillMaxWidth()
-                    .clipToBounds(),
-                factory = { context ->
-                    TouchpadSurfaceView(context, touchpadPalette).also { view ->
-                        touchpadHolder.view = view
-                        view.actionListener = TouchpadActionListener { action ->
-                            currentOnTouchpadAction(action)
-                        }
-                        view.updateSettings(
-                            pointerBaseSensitivity = settings.pointerSensitivity,
-                            scrollSpeed = settings.scrollSpeed,
-                            naturalScroll = settings.naturalScroll,
-                            hapticsEnabled = settings.hapticsEnabled,
-                            longPressDragEnabled = settings.longPressDragEnabled,
-                            longPressTimeoutMs = settings.longPressDragTimeoutMs.toLong(),
-                        )
-                        view.isEnabled = inputEnabled
-                        view.importantForAccessibility = if (showDebugSheet) {
-                            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                        } else {
-                            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-                        }
-                    }
-                },
-                update = { view ->
-                    touchpadHolder.view = view
-                    view.palette = touchpadPalette
-                    view.updateSettings(
-                        pointerBaseSensitivity = settings.pointerSensitivity,
-                        scrollSpeed = settings.scrollSpeed,
-                        naturalScroll = settings.naturalScroll,
-                        hapticsEnabled = settings.hapticsEnabled,
-                        longPressDragEnabled = settings.longPressDragEnabled,
-                        longPressTimeoutMs = settings.longPressDragTimeoutMs.toLong(),
-                    )
-                    if (view.isEnabled != inputEnabled) {
-                        view.isEnabled = inputEnabled
-                    }
-                    val targetAccessibility = if (showDebugSheet) {
-                        View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                    } else {
-                        View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-                    }
-                    if (view.importantForAccessibility != targetAccessibility) {
-                        view.importantForAccessibility = targetAccessibility
-                    }
-                },
-                onRelease = { view ->
-                    view.resetInput()
-                    view.actionListener = null
-                    if (touchpadHolder.view === view) {
-                        touchpadHolder.view = null
-                    }
-                },
+                    .fillMaxWidth(),
             )
 
             when (inputMode) {
@@ -481,129 +413,6 @@ private fun TopBarLayout(
                 constraints.maxWidth - endPlaceable.width,
                 (height - endPlaceable.height) / 2,
             )
-        }
-    }
-}
-
-@Composable
-private fun RawMouseButtonPanel(
-    label: String,
-    buttonMask: Int,
-    heldButtonsMask: Int,
-    enabled: Boolean,
-    hapticsEnabled: Boolean,
-    onButtonChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val view = LocalView.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var localPressed by remember { mutableStateOf(false) }
-    val currentOnButtonChanged by rememberUpdatedState(onButtonChanged)
-    val currentEnabled by rememberUpdatedState(enabled)
-    val currentHapticsEnabled by rememberUpdatedState(hapticsEnabled)
-
-    fun releaseLocalPress() {
-        if (localPressed) {
-            localPressed = false
-            currentOnButtonChanged(false)
-        }
-    }
-
-    DisposableEffect(buttonMask, enabled) {
-        if (!enabled) {
-            releaseLocalPress()
-        }
-        onDispose {
-            releaseLocalPress()
-        }
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                releaseLocalPress()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
-
-    DisposableEffect(view) {
-        val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
-            if (!hasFocus) {
-                releaseLocalPress()
-            }
-        }
-        view.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
-        onDispose {
-            view.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
-        }
-    }
-
-    val isPressed = enabled && (localPressed || (heldButtonsMask and buttonMask) != 0)
-    val colors = FarraTheme.colors
-
-    Box(
-        modifier = modifier
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-                if (!enabled) {
-                    disabled()
-                } else {
-                    onClick(label = label) {
-                        if (!currentEnabled) return@onClick false
-                        if (currentHapticsEnabled) {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        }
-                        currentOnButtonChanged(true)
-                        currentOnButtonChanged(false)
-                        true
-                    }
-                }
-            }
-            .pointerInput(buttonMask, enabled) {
-                if (!enabled) return@pointerInput
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    if (!currentEnabled) return@awaitEachGesture
-                    localPressed = true
-                    if (currentHapticsEnabled) {
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    }
-                    currentOnButtonChanged(true)
-                    try {
-                        waitForUpOrCancellation()
-                    } finally {
-                        releaseLocalPress()
-                    }
-                }
-            },
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 3.dp, end = 3.dp, bottom = 6.dp)
-                .deckCap(
-                    tone = colors.quietCap,
-                    pressed = isPressed,
-                    cornerRadius = 8.dp,
-                    depth = 4.dp,
-                    borderColor = if (isPressed) colors.accent.copy(alpha = 0.6f) else colors.border,
-                    bevelColor = colors.quietBevel,
-                )
-                .padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = label.uppercase(),
-                style = FarraTheme.typography.wordmark,
-                color = colors.inkDim,
-            )
-            StatusLed(color = colors.accent, lit = isPressed)
         }
     }
 }
