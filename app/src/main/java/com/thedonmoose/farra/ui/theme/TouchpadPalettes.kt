@@ -5,8 +5,8 @@ import com.thedonmoose.farra.touchpad.TouchpadPalette
 
 fun FarraColors.toTouchpadPalette(): TouchpadPalette = TouchpadPalette(
     chassis = chassis.toArgb(),
-    well = well.toArgb(),
-    wellBorder = border.toArgb(),
+    plate = plate.toArgb(),
+    plateRim = plateRim.toArgb(),
     touch = ink.copy(alpha = 0.6f).toArgb(),
     touchFill = ink.copy(alpha = 0.1f).toArgb(),
     drag = accent.toArgb(),

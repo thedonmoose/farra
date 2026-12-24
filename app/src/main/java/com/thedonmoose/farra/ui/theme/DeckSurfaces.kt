@@ -24,8 +24,9 @@ internal fun Modifier.deckCap(
     depth: Dp = 2.dp,
     borderColor: Color = FarraTheme.colors.border,
     shadowColor: Color = FarraTheme.colors.capShadow,
+    bevelColor: Color = FarraTheme.colors.bevel,
 ): Modifier {
-    val bevelColor = if (pressed) Color.Black.copy(alpha = 0.45f) else FarraTheme.colors.bevel
+    val edgeColor = if (pressed) Color.Black.copy(alpha = 0.45f) else bevelColor
     val travel = if (pressed) depth * PRESSED_TRAVEL else 0.dp
     return drawWithCache {
         val line = 1.dp.toPx()
@@ -34,7 +35,7 @@ internal fun Modifier.deckCap(
         val body = Size(size.width, (size.height - depth.toPx()).coerceAtLeast(0f))
         val bodyBrush = Brush.verticalGradient(listOf(tone.top, tone.bottom), startY = top, endY = top + body.height)
         val bevelBrush = Brush.verticalGradient(
-            listOf(bevelColor, Color.Transparent),
+            listOf(edgeColor, Color.Transparent),
             startY = top + line,
             endY = top + line + cornerRadius.toPx(),
         )

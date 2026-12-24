@@ -587,11 +587,12 @@ private fun RawMouseButtonPanel(
                 .fillMaxSize()
                 .padding(start = 3.dp, end = 3.dp, bottom = 6.dp)
                 .deckCap(
-                    tone = colors.keycap,
+                    tone = colors.quietCap,
                     pressed = isPressed,
                     cornerRadius = 8.dp,
                     depth = 4.dp,
                     borderColor = if (isPressed) colors.accent.copy(alpha = 0.6f) else colors.border,
+                    bevelColor = colors.quietBevel,
                 )
                 .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,

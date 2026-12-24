@@ -53,7 +53,12 @@ private fun TopBarIconButton(
         Box(
             modifier = Modifier
                 .size(CapSize)
-                .deckCap(FarraTheme.colors.keycap, pressed = pressed, borderColor = borderColor),
+                .deckCap(
+                    tone = FarraTheme.colors.quietCap,
+                    pressed = pressed,
+                    borderColor = borderColor,
+                    bevelColor = FarraTheme.colors.quietBevel,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

@@ -96,10 +96,10 @@ class TouchpadSurfaceView(
     private val rightExclusionRect = Rect()
     private val exclusionRects = listOf(leftExclusionRect, rightExclusionRect)
 
-    private val wellRect = RectF()
-    private val wellRadiusPx = WELL_RADIUS_DP * density
+    private val plateRect = RectF()
+    private val plateRadiusPx = PLATE_RADIUS_DP * density
 
-    private val wellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val platePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
 
@@ -213,9 +213,9 @@ class TouchpadSurfaceView(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        val inset = WELL_INSET_DP * density
-        wellRect.set(inset, inset, w - inset, h - inset)
-        if (wellRect.isEmpty) wellRect.setEmpty()
+        val inset = PLATE_INSET_DP * density
+        plateRect.set(inset, inset, w - inset, h - inset)
+        if (plateRect.isEmpty) plateRect.setEmpty()
     }
 
     override fun performClick(): Boolean = super.performClick()
@@ -299,12 +299,12 @@ class TouchpadSurfaceView(
         val dragging = engine.isDragging
         canvas.withClip(0f, 0f, w, h) {
             drawColor(palette.chassis)
-            wellPaint.color = palette.well
-            drawRoundRect(wellRect, wellRadiusPx, wellRadiusPx, wellPaint)
+            platePaint.color = palette.plate
+            drawRoundRect(plateRect, plateRadiusPx, plateRadiusPx, platePaint)
 
-            borderPaint.color = if (dragging) palette.drag else palette.wellBorder
+            borderPaint.color = if (dragging) palette.drag else palette.plateRim
             borderPaint.strokeWidth = (if (dragging) 1.5f else 1f) * density
-            drawRoundRect(wellRect, wellRadiusPx, wellRadiusPx, borderPaint)
+            drawRoundRect(plateRect, plateRadiusPx, plateRadiusPx, borderPaint)
 
             if (indicatorCount > 0 && isEnabled) {
                 drawCrosshairs(this, dragging)
@@ -378,7 +378,7 @@ class TouchpadSurfaceView(
         const val MAX_TRACKED_POINTERS = 10
         const val EDGE_EXCLUSION_WIDTH_DP = 24f
         const val MAX_EDGE_EXCLUSION_HEIGHT_DP = 200f
-        const val WELL_INSET_DP = 6f
-        const val WELL_RADIUS_DP = 9f
+        const val PLATE_INSET_DP = 6f
+        const val PLATE_RADIUS_DP = 9f
     }
 }
