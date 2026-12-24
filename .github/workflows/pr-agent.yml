@@ -71,6 +71,7 @@ jobs:
 
       - id: pragent
         if: steps.target.outputs.sha
+        continue-on-error: true
         working-directory: _pr-agent
         env:
           LITELLM_LOCAL_MODEL_COST_MAP: "True"
@@ -78,13 +79,53 @@ jobs:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          DEEPSEEK.KEY: ${{ secrets.DEEPSEEK_KEY }}
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_KEY }}
           CONFIG.MODEL: ${{ steps.target.outputs.model }}
-          CONFIG.FALLBACK_MODELS: '["deepseek/deepseek-flash"]'
+          CONFIG.FALLBACK_MODELS: "[]"
           CONFIG.AI_TIMEOUT: "300"
           # The app token cannot call GET /user, so name the login PR-Agent posts as. Without it, PR-Agent cannot
           # recognise its own review comments: pushes run full reviews and each review posts a new comment.
+          GITHUB.AGENT_LOGIN: pr-agent-thedonmoose[bot]
+          CONFIG.OUTPUT_RUN_DETAILS: "true"
+          PR_REVIEWER.NUM_MAX_FINDINGS: "10"
+          PR_REVIEWER.INLINE_KEY_ISSUES: "true"
+          github_action_config.auto_review: "true"
+          github_action_config.auto_describe: "false"
+          github_action_config.auto_improve: "false"
+          github_action_config.pr_actions: '["opened", "reopened", "ready_for_review"]'
+          github_action_config.handle_push_trigger: "true"
+          github_action_config.push_commands: '["/review -i"]'
+          github_action_config.enable_output: "true"
+        run: |
+          uv sync --frozen --no-install-project --no-dev --extra github
+          uv run --no-sync python -m pr_agent.servers.github_action_runner
+
+      - id: pragent_fallback
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.target.outputs.sha &&
+            (
+              steps.pragent.outcome == 'failure' ||
+              (
+                github.event.action != 'synchronize' &&
+                (steps.pragent.outputs.review == '' || steps.pragent.outputs.review == '{}')
+              )
+            )
+          }}
+        working-directory: _pr-agent
+        env:
+          LITELLM_LOCAL_MODEL_COST_MAP: "True"
+          PYTHONPATH: .
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          DEEPSEEK.KEY: ${{ secrets.DEEPSEEK_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_KEY }}
+          CONFIG.MODEL: deepseek/deepseek-flash
+          CONFIG.FALLBACK_MODELS: "[]"
+          CONFIG.AI_TIMEOUT: "300"
+          CONFIG.CUSTOM_MODEL_MAX_TOKENS: "262144"
+          CONFIG.MAX_MODEL_TOKENS: "262144"
+          CONFIG.MAX_OUTPUT_TOKENS: "131072"
+          CONFIG.REASONING_EFFORT: "low"
           GITHUB.AGENT_LOGIN: pr-agent-thedonmoose[bot]
           CONFIG.OUTPUT_RUN_DETAILS: "true"
           PR_REVIEWER.NUM_MAX_FINDINGS: "10"
@@ -104,10 +145,19 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           SHA: ${{ steps.target.outputs.sha }}
-          REVIEW: ${{ steps.pragent.outputs.review }}
-          OUTCOME: ${{ steps.pragent.outcome }}
+          PRIMARY_REVIEW: ${{ steps.pragent.outputs.review }}
+          PRIMARY_OUTCOME: ${{ steps.pragent.outcome }}
+          FALLBACK_REVIEW: ${{ steps.pragent_fallback.outputs.review }}
+          FALLBACK_OUTCOME: ${{ steps.pragent_fallback.outcome }}
           EVENT_ACTION: ${{ github.event.action }}
         run: |
+          if [ -n "$FALLBACK_OUTCOME" ] && [ "$FALLBACK_OUTCOME" != skipped ]; then
+            REVIEW="$FALLBACK_REVIEW"
+            OUTCOME="$FALLBACK_OUTCOME"
+          else
+            REVIEW="$PRIMARY_REVIEW"
+            OUTCOME="$PRIMARY_OUTCOME"
+          fi
           if [ "$EVENT_ACTION" = synchronize ] && [ "$OUTCOME" = success ] && { [ -z "$REVIEW" ] || [ "$REVIEW" = "{}" ]; }; then
             # An incremental review with no files changed since the last review produces no output.
             state=success
