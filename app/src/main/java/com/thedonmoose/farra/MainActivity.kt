@@ -156,7 +156,6 @@ class MainActivity : ComponentActivity() {
                             onScrollSpeedChange = viewModel::setScrollSpeed,
                             onNaturalScrollChange = viewModel::setNaturalScroll,
                             onPadLayoutChange = viewModel::setPadLayout,
-                            onPadSpineSideChange = viewModel::setPadSpineSide,
                             onHapticsEnabledChange = viewModel::setHapticsEnabled,
                             onKeypressPreviewEnabledChange = viewModel::setKeypressPreviewEnabled,
                             onKeepScreenOnChange = viewModel::setKeepScreenOn,

@@ -36,14 +36,14 @@ Selecting a trigger without its permission requests it (notification runtime pro
 
 ## View 1 — Full Touchpad (`InputMode.PAD`)
 
-`SettingsScreen` > `Touchpad` > `Pad Layout` selects `AppSettings.padLayout` (persisted as `pad_layout`). The pad is a flat surface with a crosshair per active touch; it shows no text.
+`SettingsScreen` > `Touchpad` > `Pad Buttons` selects `AppSettings.padLayout` (persisted as `pad_layout`). The pad is a flat surface with a crosshair per active touch; it shows no text.
 
 | `PadLayout` | Layout below `TouchpadTopBar` (`46dp`) |
 |---|---|
 | `BOTTOM` (default) | `TouchpadSurfaceView` (`weight(1f)`) → `RawMouseButtonPanel` bar (`84dp`, split `LEFT` \| `RIGHT`, each with a held-state LED) |
-| `VERTICAL_SPINE` | `84dp` column (`LEFT`, `ScrollStrip`, `RIGHT` at `168:112:118`) beside a full-height `TouchpadSurfaceView`. `Spine Side` (`AppSettings.padSpineSide`, persisted as `pad_spine_side`, default `LEFT`) picks the edge |
+| `SPINE_LEFT` (`Spine L`) / `SPINE_RIGHT` (`Spine R`) | `84dp` column (`LEFT`, `ScrollStrip`, `RIGHT` at `168:112:118`) on that edge, beside a full-height `TouchpadSurfaceView` |
 
-In `VERTICAL_SPINE`, each control receives only its own pointers, so `LEFT` can be held or the strip scrolled while another finger glides on the pad. `LEFT` / `RIGHT` stay held until the finger lifts, even if it slides off the button.
+In both spine layouts, each control receives only its own pointers, so `LEFT` can be held or the strip scrolled while another finger glides on the pad. `LEFT` / `RIGHT` stay held until the finger lifts, even if it slides off the button.
 
 ### Gesture Behavior
 

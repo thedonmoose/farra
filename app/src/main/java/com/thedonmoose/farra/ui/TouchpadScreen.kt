@@ -158,7 +158,7 @@ fun TouchpadScreen(
                     onOpenSettings()
                 },
             )
-            if (inputMode == InputMode.PAD && settings.padLayout == PadLayout.VERTICAL_SPINE) {
+            if (inputMode == InputMode.PAD && settings.padLayout != PadLayout.BOTTOM) {
                 VerticalSpinePad(
                     settings = settings,
                     heldButtonsMask = connected.uhid.heldButtonsMask,

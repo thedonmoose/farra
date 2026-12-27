@@ -39,7 +39,7 @@ TouchpadScreen / StatusScreen (Compose)
 | Package | Responsibility | Android Dependency |
 |---|---|---|
 | `com.thedonmoose.farra` | `LaunchActivity` + `DisplaySelector`, `MainActivity` host, `FLAG_KEEP_SCREEN_ON` / `FLAG_NOT_FOCUSABLE`, lifecycle/focus hooks, `MainViewModel` routing | Activity, DisplayManager, Lifecycle, Compose, WindowManager |
-| `com.thedonmoose.farra.settings` (core) | `AppSettings`, `PadLayout`, `PadSpineSide`, `KeyboardLayoutId`, `ModifierBehavior`, `RestoreTrigger` (+ permission resolution), `SettingsStore`, `KeyValueSettingsStore`, `SettingsRepository` | None (pure Kotlin) |
+| `com.thedonmoose.farra.settings` (core) | `AppSettings`, `PadLayout`, `KeyboardLayoutId`, `ModifierBehavior`, `RestoreTrigger` (+ permission resolution), `SettingsStore`, `KeyValueSettingsStore`, `SettingsRepository` | None (pure Kotlin) |
 | `com.thedonmoose.farra.restore` | `RestoreCoordinator`, `RestoreNotifier`, `FarraActionReceiver`, `RestoreSession`, `FloatingPillController`, `PullTabWindow`, `PullTabView` (Android); `PullTabEngine`, `FloatingPillGeometry` (pure Kotlin) | NotificationManager, WindowManager, DisplayManager |
 | `com.thedonmoose.farra.settings` (prefs) | `SharedPreferencesKeyValueStore`, `createSettingsStore` (`farra_settings`) | `android.content.Context`, `SharedPreferences` |
 | `com.thedonmoose.farra.ui` | `StatusScreen`, `TouchpadScreen`, `SettingsScreen`, `PhysicalKeyboardView`, `BackendModeCard`, `UhidDebugPanel`, shared `Deck*` controls (`DeckComponents.kt`) | Compose, View, Haptics, Lifecycle |

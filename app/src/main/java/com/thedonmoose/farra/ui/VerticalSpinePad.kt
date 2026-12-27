@@ -38,7 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.settings.AppSettings
-import com.thedonmoose.farra.settings.PadSpineSide
+import com.thedonmoose.farra.settings.PadLayout
 import com.thedonmoose.farra.touchpad.ScrollStripEngine
 import com.thedonmoose.farra.touchpad.TouchpadAction
 import com.thedonmoose.farra.touchpad.TouchpadActionListener
@@ -90,7 +90,7 @@ internal fun VerticalSpinePad(
                     .fillMaxHeight(),
             )
         }
-        if (settings.padSpineSide == PadSpineSide.LEFT) {
+        if (settings.padLayout == PadLayout.SPINE_LEFT) {
             Spacer(modifier = Modifier.width(ScreenEdgeGap))
             rail()
         }
@@ -105,7 +105,7 @@ internal fun VerticalSpinePad(
                 .fillMaxHeight(),
             input = TouchpadInput.SCOPED,
         )
-        if (settings.padSpineSide == PadSpineSide.RIGHT) {
+        if (settings.padLayout == PadLayout.SPINE_RIGHT) {
             rail()
             Spacer(modifier = Modifier.width(ScreenEdgeGap))
         }
