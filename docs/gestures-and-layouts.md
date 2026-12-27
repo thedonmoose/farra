@@ -1,6 +1,6 @@
 # Gestures & Layouts
 
-When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` exposes two input views switched via the `PAD | KEYS` rocker in the `46dp` `TouchpadTopBar`, with minimize, gear (`Settings`), and quit grouped on the right (`40 × 46dp` touch targets, `34dp` caps). `Debug Panel`, `Release All Inputs`, and `Disconnect` live in the `SettingsScreen` `Session` card, enabled only while `uhidReady`.
+When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` exposes two input views switched via the `PAD | KEYS` rocker in the `46dp` `TouchpadTopBar`, with minimize, gear (`Settings`), and quit grouped on the right (`40 × 46dp` touch targets, `34dp` caps). `Debug Panel`, `Release All Inputs`, and `Disconnect` live in the `SettingsScreen` `Session` panel, enabled only while `uhidReady`.
 
 `TouchpadTopBar` uses a non-overlapping three-slot layout so controls never collide on ~`400dp` widths; the rocker stays centered when space allows and otherwise shifts between the start and end slots:
 
@@ -17,13 +17,13 @@ When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` expose
 
 ### Minimize & Restore (`RestoreTrigger`)
 
-`SettingsScreen` > `Minimize & Restore` selects `AppSettings.restoreTrigger` (persisted as `restore_trigger`, default `NONE`):
+`SettingsScreen` > `General` > `Minimize & Restore` selects `AppSettings.restoreTrigger` (persisted as `restore_trigger`, default `NONE`):
 
 | Trigger | Restore path | Permission |
 |---|---|---|
 | `None` | Recents or launcher icon | — |
 | `Notification` | Silent `IMPORTANCE_LOW` notification; tap and `Restore` start `LaunchActivity`, `Quit` hits non-exported `FarraActionReceiver` | `POST_NOTIFICATIONS` |
-| `Floating Pill` | Pull Tab: a `12×64dp` `TYPE_APPLICATION_OVERLAY` tab docked to the left or right edge of the display Farra ran on | `SYSTEM_ALERT_WINDOW` (`Settings.canDrawOverlays`) |
+| `Pull Tab` (`FLOATING_PILL`) | A `12×64dp` `TYPE_APPLICATION_OVERLAY` tab docked to the left or right edge of the display Farra ran on | `SYSTEM_ALERT_WINDOW` (`Settings.canDrawOverlays`) |
 
 Selecting a trigger without its permission requests it (notification runtime prompt, or the overlay-permission settings screen with the selection applied on `MainActivity.onResume()` if granted). A saved trigger that lost its permission shows an inline hint with `Grant` / `Open Settings`, and Minimize falls back to `None`.
 

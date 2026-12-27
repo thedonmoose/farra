@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +38,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +66,9 @@ import com.thedonmoose.farra.ui.theme.FarraTheme
 import com.thedonmoose.farra.ui.theme.deckBar
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private val PanelSpacing = 8.dp
+private val FaderRowHeight = 36.dp
 
 @Composable
 fun SettingsScreen(
@@ -93,6 +100,7 @@ fun SettingsScreen(
     BackHandler(onBack = onBack)
 
     var showResetDialog by remember { mutableStateOf(false) }
+    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     var pointerSensitivityDraft by remember { mutableFloatStateOf(settings.pointerSensitivity) }
     var scrollSpeedDraft by remember { mutableFloatStateOf(settings.scrollSpeed) }
     var longPressTimeoutDraft by remember { mutableFloatStateOf(settings.longPressDragTimeoutMs.toFloat()) }
@@ -152,13 +160,13 @@ fun SettingsScreen(
                         .fillMaxWidth(),
                 ) {
                     val useTwoColumns = maxWidth >= 600.dp
-                    val sectionSpacing = 10.dp
+                    val sectionSpacing = 8.dp
 
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(12.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(sectionSpacing),
                     ) {
                         val touchpadCard: @Composable () -> Unit = {
@@ -166,12 +174,9 @@ fun SettingsScreen(
                                 padLayout = settings.padLayout,
                                 pointerSensitivity = pointerSensitivityDraft,
                                 scrollSpeed = scrollSpeedDraft,
-                                longPressTimeoutMs = longPressTimeoutDraft,
                                 pointerSensitivityInteractionSource = pointerSensitivityInteraction,
                                 scrollSpeedInteractionSource = scrollSpeedInteraction,
-                                longPressTimeoutInteractionSource = longPressTimeoutInteraction,
                                 naturalScroll = settings.naturalScroll,
-                                longPressDragEnabled = settings.longPressDragEnabled,
                                 enabled = loaded,
                                 onPointerSensitivityDraftChange = { pointerSensitivityDraft = it },
                                 onPointerSensitivityCommit = {
@@ -181,13 +186,8 @@ fun SettingsScreen(
                                 onScrollSpeedCommit = {
                                     onScrollSpeedChange(scrollSpeedDraft)
                                 },
-                                onLongPressTimeoutDraftChange = { longPressTimeoutDraft = it },
-                                onLongPressTimeoutCommit = {
-                                    onLongPressDragTimeoutChange(longPressTimeoutDraft.roundToInt())
-                                },
                                 onSelectPadLayout = onPadLayoutChange,
                                 onNaturalScrollChange = onNaturalScrollChange,
-                                onLongPressDragEnabledChange = onLongPressDragEnabledChange,
                             )
                         }
                         val keyboardCard: @Composable () -> Unit = {
@@ -199,30 +199,34 @@ fun SettingsScreen(
                                 onSelectModifier = onModifierBehaviorChange,
                             )
                         }
-                        val feedbackCard: @Composable () -> Unit = {
-                            FeedbackAndScreenCard(
-                                settings = settings,
-                                enabled = loaded,
-                                onHapticsEnabledChange = onHapticsEnabledChange,
-                                onKeypressPreviewEnabledChange = onKeypressPreviewEnabledChange,
-                                onKeepScreenOnChange = onKeepScreenOnChange,
-                            )
-                        }
-                        val restoreCard: @Composable () -> Unit = {
-                            RestoreSettingsCard(
-                                selected = settings.restoreTrigger,
+                        val generalCard: @Composable () -> Unit = {
+                            GeneralSettingsCard(
+                                hapticsEnabled = settings.hapticsEnabled,
+                                restoreTrigger = settings.restoreTrigger,
                                 permissions = restorePermissions,
                                 notificationsBlocked = notificationsBlocked,
                                 enabled = loaded,
-                                onSelect = onSelectRestoreTrigger,
+                                onHapticsEnabledChange = onHapticsEnabledChange,
+                                onSelectRestoreTrigger = onSelectRestoreTrigger,
                                 onOpenNotificationSettings = onOpenNotificationSettings,
                             )
                         }
-                        val connectionCard: @Composable () -> Unit = {
-                            ConnectionSettingsCard(
-                                selectedMode = settings.backendMode,
+                        val advancedCard: @Composable () -> Unit = {
+                            AdvancedSettingsCard(
+                                expanded = advancedExpanded,
+                                settings = settings,
+                                longPressTimeoutMs = longPressTimeoutDraft,
+                                longPressTimeoutInteractionSource = longPressTimeoutInteraction,
                                 enabled = loaded,
-                                onSelectMode = onBackendModeChange,
+                                onExpandedChange = { advancedExpanded = it },
+                                onSelectBackendMode = onBackendModeChange,
+                                onLongPressDragEnabledChange = onLongPressDragEnabledChange,
+                                onLongPressTimeoutDraftChange = { longPressTimeoutDraft = it },
+                                onLongPressTimeoutCommit = {
+                                    onLongPressDragTimeoutChange(longPressTimeoutDraft.roundToInt())
+                                },
+                                onKeepScreenOnChange = onKeepScreenOnChange,
+                                onKeypressPreviewEnabledChange = onKeypressPreviewEnabledChange,
                             )
                         }
                         val sessionCard: @Composable () -> Unit = {
@@ -245,23 +249,21 @@ fun SettingsScreen(
                                 ) {
                                     touchpadCard()
                                     keyboardCard()
-                                    connectionCard()
                                 }
                                 Column(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(sectionSpacing),
                                 ) {
-                                    feedbackCard()
-                                    restoreCard()
+                                    generalCard()
+                                    advancedCard()
                                     sessionCard()
                                 }
                             }
                         } else {
                             touchpadCard()
                             keyboardCard()
-                            feedbackCard()
-                            restoreCard()
-                            connectionCard()
+                            generalCard()
+                            advancedCard()
                             sessionCard()
                         }
                     }
@@ -345,7 +347,7 @@ private fun ResetConfirmationOverlay(
                         color = FarraTheme.colors.ink,
                     )
                     Text(
-                        text = "Restore touchpad, keyboard, feedback, screen, minimize & restore, and backend preferences to their defaults.",
+                        text = "Restore all touchpad, keyboard, general, and advanced settings to their defaults.",
                         style = FarraTheme.typography.body,
                         color = FarraTheme.colors.inkMod,
                     )
@@ -405,30 +407,23 @@ private fun TouchpadSettingsCard(
     padLayout: PadLayout,
     pointerSensitivity: Float,
     scrollSpeed: Float,
-    longPressTimeoutMs: Float,
     pointerSensitivityInteractionSource: MutableInteractionSource,
     scrollSpeedInteractionSource: MutableInteractionSource,
-    longPressTimeoutInteractionSource: MutableInteractionSource,
     naturalScroll: Boolean,
-    longPressDragEnabled: Boolean,
     enabled: Boolean,
     onPointerSensitivityDraftChange: (Float) -> Unit,
     onPointerSensitivityCommit: () -> Unit,
     onScrollSpeedDraftChange: (Float) -> Unit,
     onScrollSpeedCommit: () -> Unit,
-    onLongPressTimeoutDraftChange: (Float) -> Unit,
-    onLongPressTimeoutCommit: () -> Unit,
     onSelectPadLayout: (PadLayout) -> Unit,
     onNaturalScrollChange: (Boolean) -> Unit,
-    onLongPressDragEnabledChange: (Boolean) -> Unit,
 ) {
-    DeckPanel(title = "Touchpad", tag = "01") {
+    DeckPanel(title = "Touchpad", tag = "01", spacing = PanelSpacing) {
         SettingsSelector(
             title = "Pad Buttons",
             options = PadLayout.entries,
             selected = padLayout,
             label = { it.label },
-            note = padLayout.specNote,
             enabled = enabled,
             onSelect = onSelectPadLayout,
         )
@@ -461,27 +456,6 @@ private fun TouchpadSettingsCard(
             onCheckedChange = onNaturalScrollChange,
             enabled = enabled,
         )
-        DeckDivider()
-        SettingsSwitchRow(
-            title = "Long-Press to Drag",
-            subtitle = "Hold one finger, then move to drag with the left button",
-            checked = longPressDragEnabled,
-            onCheckedChange = onLongPressDragEnabledChange,
-            enabled = enabled,
-        )
-        SettingsSliderRow(
-            label = "Long-Press Delay",
-            value = longPressTimeoutMs,
-            valueRange = AppSettings.MIN_LONG_PRESS_DRAG_TIMEOUT_MS.toFloat()..
-                AppSettings.MAX_LONG_PRESS_DRAG_TIMEOUT_MS.toFloat(),
-            valueLabel = "${longPressTimeoutMs.roundToInt()} ms",
-            steps = (AppSettings.MAX_LONG_PRESS_DRAG_TIMEOUT_MS - AppSettings.MIN_LONG_PRESS_DRAG_TIMEOUT_MS) /
-                AppSettings.LONG_PRESS_DRAG_TIMEOUT_STEP_MS - 1,
-            onValueChange = onLongPressTimeoutDraftChange,
-            onValueChangeFinished = onLongPressTimeoutCommit,
-            interactionSource = longPressTimeoutInteractionSource,
-            enabled = enabled && longPressDragEnabled,
-        )
     }
 }
 
@@ -493,13 +467,12 @@ private fun KeyboardSettingsCard(
     onSelectLayout: (KeyboardLayoutId) -> Unit,
     onSelectModifier: (ModifierBehavior) -> Unit,
 ) {
-    DeckPanel(title = "Keyboard", tag = "02") {
+    DeckPanel(title = "Keyboard", tag = "02", spacing = PanelSpacing) {
         SettingsSelector(
             title = "Layout",
             options = KeyboardLayoutId.entries,
             selected = selectedLayout,
             label = { it.label },
-            note = selectedLayout.specNote,
             enabled = enabled,
             onSelect = onSelectLayout,
         )
@@ -508,7 +481,6 @@ private fun KeyboardSettingsCard(
             options = ModifierBehavior.entries,
             selected = selectedModifier,
             label = { it.label },
-            note = selectedModifier.specNote,
             enabled = enabled,
             onSelect = onSelectModifier,
         )
@@ -517,18 +489,15 @@ private fun KeyboardSettingsCard(
 
 @Composable
 private fun <T> SettingsSelector(
+    title: String,
     options: List<T>,
     selected: T,
     label: (T) -> String,
-    note: String,
     enabled: Boolean,
     onSelect: (T) -> Unit,
-    title: String? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (title != null) {
-            Text(text = title, style = FarraTheme.typography.label)
-        }
+        Text(text = title, style = FarraTheme.typography.label)
         DeckSegmentedControl(
             options = options,
             selected = selected,
@@ -537,7 +506,6 @@ private fun <T> SettingsSelector(
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
         )
-        SpecNote(text = note)
     }
 }
 
@@ -548,13 +516,6 @@ private val PadLayout.label: String
         PadLayout.SPINE_RIGHT -> "Spine R"
     }
 
-private val PadLayout.specNote: String
-    get() = when (this) {
-        PadLayout.BOTTOM -> "Left + Right across the bottom"
-        PadLayout.SPINE_LEFT -> "Buttons left · point with right thumb"
-        PadLayout.SPINE_RIGHT -> "Buttons right · point with left thumb"
-    }
-
 private val KeyboardLayoutId.label: String
     get() = when (this) {
         KeyboardLayoutId.THUMB_FIRST_HYBRID -> "Thumb-First"
@@ -562,23 +523,10 @@ private val KeyboardLayoutId.label: String
         KeyboardLayoutId.SPLIT_THUMB_HANDHELD -> "Split-Thumb"
     }
 
-private val KeyboardLayoutId.specNote: String
-    get() = when (this) {
-        KeyboardLayoutId.THUMB_FIRST_HYBRID -> "10-key rows · symbols + arrows on !#1"
-        KeyboardLayoutId.MECHANICAL_65 -> "13u deck · fixed arrows · F1–F12 on Sym"
-        KeyboardLayoutId.SPLIT_THUMB_HANDHELD -> "Pad + clicks in the center gap · F1–F12 on !#1"
-    }
-
 private val ModifierBehavior.label: String
     get() = when (this) {
         ModifierBehavior.HOLD -> "Hold"
         ModifierBehavior.STICKY -> "Sticky"
-    }
-
-private val ModifierBehavior.specNote: String
-    get() = when (this) {
-        ModifierBehavior.HOLD -> "Active only while held"
-        ModifierBehavior.STICKY -> "Tap latches for next key · hold to chord"
     }
 
 @Composable
@@ -588,7 +536,7 @@ private fun SessionActionsCard(
     onReleaseAllInputs: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
-    DeckPanel(title = "Session", tag = "06") {
+    DeckPanel(title = "Session", tag = "05", spacing = PanelSpacing) {
         Text(
             text = if (enabled) {
                 "Tools for the active connection."
@@ -621,61 +569,36 @@ private fun SessionActionsCard(
 }
 
 @Composable
-private fun FeedbackAndScreenCard(
-    settings: AppSettings,
+private fun GeneralSettingsCard(
+    hapticsEnabled: Boolean,
+    restoreTrigger: RestoreTrigger,
+    permissions: RestorePermissions,
+    notificationsBlocked: Boolean,
     enabled: Boolean,
     onHapticsEnabledChange: (Boolean) -> Unit,
-    onKeypressPreviewEnabledChange: (Boolean) -> Unit,
-    onKeepScreenOnChange: (Boolean) -> Unit,
+    onSelectRestoreTrigger: (RestoreTrigger) -> Unit,
+    onOpenNotificationSettings: () -> Unit,
 ) {
-    DeckPanel(title = "Feedback & Screen", tag = "03") {
+    val missingPermission = !restoreTrigger.isPermissionGranted(permissions)
+    DeckPanel(title = "General", tag = "03", spacing = PanelSpacing) {
         SettingsSwitchRow(
             title = "Haptic Feedback",
             subtitle = "Touchpad taps, clicks, and key presses",
-            checked = settings.hapticsEnabled,
+            checked = hapticsEnabled,
             onCheckedChange = onHapticsEnabledChange,
             enabled = enabled,
         )
         DeckDivider()
-        SettingsSwitchRow(
-            title = "Keypress Preview",
-            subtitle = "Show a bubble above each key while typing",
-            checked = settings.keypressPreviewEnabled,
-            onCheckedChange = onKeypressPreviewEnabledChange,
-            enabled = enabled,
-        )
-        DeckDivider()
-        SettingsSwitchRow(
-            title = "Keep Screen On",
-            subtitle = "Prevent display sleep while Farra is open",
-            checked = settings.keepScreenOn,
-            onCheckedChange = onKeepScreenOnChange,
-            enabled = enabled,
-        )
-    }
-}
-
-@Composable
-private fun RestoreSettingsCard(
-    selected: RestoreTrigger,
-    permissions: RestorePermissions,
-    notificationsBlocked: Boolean,
-    enabled: Boolean,
-    onSelect: (RestoreTrigger) -> Unit,
-    onOpenNotificationSettings: () -> Unit,
-) {
-    val missingPermission = !selected.isPermissionGranted(permissions)
-    DeckPanel(title = "Minimize & Restore", tag = "04") {
         SettingsSelector(
+            title = "Minimize & Restore",
             options = RestoreTrigger.entries,
-            selected = selected,
+            selected = restoreTrigger,
             label = { it.label },
-            note = selected.specNote,
             enabled = enabled,
-            onSelect = onSelect,
+            onSelect = onSelectRestoreTrigger,
         )
         val hint = when {
-            missingPermission && selected == RestoreTrigger.NOTIFICATION ->
+            missingPermission && restoreTrigger == RestoreTrigger.NOTIFICATION ->
                 "Notification permission is off. Minimize falls back to None."
             missingPermission -> "Overlay permission is off. Minimize falls back to None."
             notificationsBlocked -> "Notifications are blocked for Farra."
@@ -694,12 +617,12 @@ private fun RestoreSettingsCard(
                 if (missingPermission) {
                     DeckButton(
                         label = "Grant",
-                        onClick = { onSelect(selected) },
+                        onClick = { onSelectRestoreTrigger(restoreTrigger) },
                         enabled = enabled,
                         minHeight = 36.dp,
                     )
                 }
-                if (notificationsBlocked || (selected == RestoreTrigger.NOTIFICATION && missingPermission)) {
+                if (notificationsBlocked || (restoreTrigger == RestoreTrigger.NOTIFICATION && missingPermission)) {
                     DeckButton(
                         label = "Open Settings",
                         onClick = onOpenNotificationSettings,
@@ -711,23 +634,76 @@ private fun RestoreSettingsCard(
     }
 }
 
-private val RestoreTrigger.specNote: String
-    get() = when (this) {
-        RestoreTrigger.NONE -> "Reopen from Recents or launcher icon"
-        RestoreTrigger.NOTIFICATION -> "Silent shade alert with Restore + Quit"
-        RestoreTrigger.FLOATING_PILL -> "Draggable button on bottom screen"
-    }
-
 @Composable
-private fun ConnectionSettingsCard(
-    selectedMode: BackendMode,
+private fun AdvancedSettingsCard(
+    expanded: Boolean,
+    settings: AppSettings,
+    longPressTimeoutMs: Float,
+    longPressTimeoutInteractionSource: MutableInteractionSource,
     enabled: Boolean,
-    onSelectMode: (BackendMode) -> Unit,
+    onExpandedChange: (Boolean) -> Unit,
+    onSelectBackendMode: (BackendMode) -> Unit,
+    onLongPressDragEnabledChange: (Boolean) -> Unit,
+    onLongPressTimeoutDraftChange: (Float) -> Unit,
+    onLongPressTimeoutCommit: () -> Unit,
+    onKeepScreenOnChange: (Boolean) -> Unit,
+    onKeypressPreviewEnabledChange: (Boolean) -> Unit,
 ) {
-    DeckPanel(title = "Connection", tag = "05") {
-        BackendModeSelector(
-            selectedMode = selectedMode,
-            onSelectMode = onSelectMode,
+    val bringIntoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(expanded) {
+        if (expanded) bringIntoView.bringIntoView()
+    }
+    DeckCollapsiblePanel(
+        title = "Advanced",
+        tag = "04",
+        expanded = expanded,
+        onExpandedChange = onExpandedChange,
+        modifier = Modifier.bringIntoViewRequester(bringIntoView),
+        spacing = PanelSpacing,
+    ) {
+        SettingsSelector(
+            title = "Backend Mode",
+            options = BackendMode.entries,
+            selected = settings.backendMode,
+            label = { it.label },
+            enabled = enabled,
+            onSelect = onSelectBackendMode,
+        )
+        DeckDivider()
+        SettingsSwitchRow(
+            title = "Long-Press to Drag",
+            subtitle = "Hold one finger, then move to drag with the left button",
+            checked = settings.longPressDragEnabled,
+            onCheckedChange = onLongPressDragEnabledChange,
+            enabled = enabled,
+        )
+        SettingsSliderRow(
+            label = "Long-Press Delay",
+            value = longPressTimeoutMs,
+            valueRange = AppSettings.MIN_LONG_PRESS_DRAG_TIMEOUT_MS.toFloat()..
+                AppSettings.MAX_LONG_PRESS_DRAG_TIMEOUT_MS.toFloat(),
+            valueLabel = "${longPressTimeoutMs.roundToInt()} ms",
+            steps = (AppSettings.MAX_LONG_PRESS_DRAG_TIMEOUT_MS - AppSettings.MIN_LONG_PRESS_DRAG_TIMEOUT_MS) /
+                AppSettings.LONG_PRESS_DRAG_TIMEOUT_STEP_MS - 1,
+            onValueChange = onLongPressTimeoutDraftChange,
+            onValueChangeFinished = onLongPressTimeoutCommit,
+            interactionSource = longPressTimeoutInteractionSource,
+            enabled = enabled && settings.longPressDragEnabled,
+        )
+        DeckDivider()
+        SettingsSwitchRow(
+            title = "Keep Screen On",
+            subtitle = "Prevent display sleep while Farra is open",
+            checked = settings.keepScreenOn,
+            onCheckedChange = onKeepScreenOnChange,
+            enabled = enabled,
+        )
+        DeckDivider()
+        SettingsSwitchRow(
+            title = "Keypress Preview",
+            subtitle = "Show a bubble above each key while typing",
+            checked = settings.keypressPreviewEnabled,
+            onCheckedChange = onKeypressPreviewEnabledChange,
             enabled = enabled,
         )
     }
@@ -745,7 +721,7 @@ private fun SettingsSliderRow(
     enabled: Boolean,
     steps: Int = 0,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -766,6 +742,9 @@ private fun SettingsSliderRow(
             steps = steps,
             enabled = enabled,
             interactionSource = interactionSource,
+            modifier = Modifier
+                .height(FaderRowHeight)
+                .wrapContentHeight(unbounded = true),
         )
     }
 }

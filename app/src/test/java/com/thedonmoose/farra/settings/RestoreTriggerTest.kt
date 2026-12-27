@@ -9,7 +9,7 @@ class RestoreTriggerTest {
 
     @Test
     fun labelsMatchSpec() {
-        assertEquals(listOf("None", "Notification", "Floating Pill"), RestoreTrigger.entries.map { it.label })
+        assertEquals(listOf("None", "Notification", "Pull Tab"), RestoreTrigger.entries.map { it.label })
     }
 
     @Test

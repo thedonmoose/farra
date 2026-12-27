@@ -1,5 +1,7 @@
 package com.thedonmoose.farra.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,9 +37,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -48,6 +55,8 @@ import com.thedonmoose.farra.ui.theme.deckCap
 import com.thedonmoose.farra.ui.theme.deckWell
 
 private const val DISABLED_ALPHA = 0.42f
+private val PanelShape = RoundedCornerShape(8.dp)
+private val PanelHorizontalPadding = 12.dp
 
 internal enum class DeckButtonStyle { DEFAULT, PRIMARY, DANGER }
 
@@ -116,43 +125,108 @@ internal fun DeckPanel(
     modifier: Modifier = Modifier,
     tag: String? = null,
     tagColor: Color = FarraTheme.colors.accent,
+    spacing: Dp = 10.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = FarraTheme.colors
-    val shape = RoundedCornerShape(8.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(colors.panel, shape)
-            .border(1.dp, colors.border, shape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .deckPanelSurface()
+            .padding(horizontal = PanelHorizontalPadding, vertical = spacing),
+        verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = title.uppercase(),
-                style = FarraTheme.typography.panelTitle,
-                color = colors.accent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (tag != null) {
-                Text(
-                    text = tag,
-                    style = FarraTheme.typography.note,
-                    color = tagColor,
-                    maxLines = 1,
-                )
-            }
-        }
+        DeckPanelHeader(title = title, tag = tag, tagColor = tagColor)
         DeckDivider()
         content()
     }
 }
+
+@Composable
+internal fun DeckCollapsiblePanel(
+    title: String,
+    tag: String,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    spacing: Dp = 10.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = FarraTheme.colors
+    val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "panelChevron")
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .deckPanelSurface()
+            .clip(PanelShape),
+    ) {
+        DeckPanelHeader(
+            title = title,
+            tag = tag,
+            modifier = Modifier
+                .clickable(role = Role.Button) { onExpandedChange(!expanded) }
+                .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+                .heightIn(min = 44.dp)
+                .padding(horizontal = PanelHorizontalPadding),
+            trailing = {
+                Canvas(modifier = Modifier.size(width = 12.dp, height = 7.dp).rotate(chevronRotation)) {
+                    val stroke = 2.dp.toPx()
+                    val tip = Offset(size.width / 2f, size.height - stroke / 2f)
+                    drawLine(colors.accent, Offset(stroke / 2f, stroke / 2f), tip, stroke, StrokeCap.Round)
+                    drawLine(colors.accent, Offset(size.width - stroke / 2f, stroke / 2f), tip, stroke, StrokeCap.Round)
+                }
+            },
+        )
+        if (expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PanelHorizontalPadding)
+                    .padding(bottom = spacing),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                DeckDivider()
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeckPanelHeader(
+    title: String,
+    tag: String?,
+    modifier: Modifier = Modifier,
+    tagColor: Color = FarraTheme.colors.accent,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title.uppercase(),
+            style = FarraTheme.typography.panelTitle,
+            color = FarraTheme.colors.accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        trailing?.invoke()
+        if (tag != null) {
+            Text(
+                text = tag,
+                style = FarraTheme.typography.note,
+                color = tagColor,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Modifier.deckPanelSurface(): Modifier =
+    background(FarraTheme.colors.panel, PanelShape).border(1.dp, FarraTheme.colors.border, PanelShape)
 
 @Composable
 internal fun DeckButton(

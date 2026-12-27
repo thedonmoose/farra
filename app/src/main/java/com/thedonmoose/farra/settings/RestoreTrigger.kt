@@ -3,7 +3,7 @@ package com.thedonmoose.farra.settings
 enum class RestoreTrigger(val label: String) {
     NONE("None"),
     NOTIFICATION("Notification"),
-    FLOATING_PILL("Floating Pill"),
+    FLOATING_PILL("Pull Tab"),
 }
 
 data class RestorePermissions(
