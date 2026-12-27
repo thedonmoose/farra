@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.thedonmoose.farra.keyboard.KeyboardAction
 import com.thedonmoose.farra.keyboard.KeyboardLayouts
 import com.thedonmoose.farra.settings.AppSettings
+import com.thedonmoose.farra.settings.KeyboardLayoutId
 import com.thedonmoose.farra.settings.PadLayout
 import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
@@ -97,7 +98,7 @@ fun TouchpadScreen(
     val inputEnabled = connected.uhid.uhidReady && !showDebugSheet
     val colors = FarraTheme.colors
     val centerSpineActive = inputMode == InputMode.KEYS &&
-        KeyboardLayouts.usesCenterSpine(settings.keyboardLayout, settings.splitThumbPadPosition)
+        settings.keyboardLayout == KeyboardLayoutId.SPLIT_THUMB_HANDHELD
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -220,8 +221,8 @@ fun TouchpadScreen(
                     }
                 }
                 InputMode.KEYS -> {
-                    val keyboardLayout = remember(settings.keyboardLayout, settings.splitThumbPadPosition) {
-                        KeyboardLayouts.forSettings(settings.keyboardLayout, settings.splitThumbPadPosition)
+                    val keyboardLayout = remember(settings.keyboardLayout) {
+                        KeyboardLayouts.forId(settings.keyboardLayout)
                     }
                     PhysicalKeyboardView(
                         enabled = inputEnabled,

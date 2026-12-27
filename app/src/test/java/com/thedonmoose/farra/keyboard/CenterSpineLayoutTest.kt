@@ -1,25 +1,22 @@
 package com.thedonmoose.farra.keyboard
 
 import com.thedonmoose.farra.settings.KeyboardLayoutId
-import com.thedonmoose.farra.settings.SplitThumbPadPosition
 import com.thedonmoose.farra.ui.buildPlacedKeys
 import com.thedonmoose.farra.ui.hitTestKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Test
 
 class CenterSpineLayoutTest {
 
-    private val split = KeyboardLayouts.SPLIT_THUMB_HANDHELD
-    private val spine = KeyboardLayouts.SPLIT_THUMB_CENTER_SPINE
+    private val splitThumb = KeyboardLayouts.forId(KeyboardLayoutId.SPLIT_THUMB_HANDHELD)
 
     private fun PreviewRect.overlaps(other: PreviewRect): Boolean =
         left < other.right && other.left < right && top < other.bottom && other.top < bottom
 
     private fun placedBounds(layer: KeyboardLayer, widthPx: Int, heightPx: Int): Map<KeySpec, PreviewRect> {
-        val rows = spine.layers.getValue(layer)
+        val rows = splitThumb.layers.getValue(layer)
         return buildPlacedKeys(rows).associate { placed ->
             placed.key to KeyGridGeometry.cellBounds(
                 rowIndex = placed.rowIndex,
@@ -31,36 +28,6 @@ class CenterSpineLayoutTest {
                 heightPx = heightPx,
             )
         }
-    }
-
-    @Test
-    fun centerSpineAppliesOnlyToSplitThumb() {
-        for (position in SplitThumbPadPosition.entries) {
-            assertSame(
-                KeyboardLayouts.THUMB_FIRST_HYBRID,
-                KeyboardLayouts.forSettings(KeyboardLayoutId.THUMB_FIRST_HYBRID, position),
-            )
-            assertSame(
-                KeyboardLayouts.MECHANICAL_65,
-                KeyboardLayouts.forSettings(KeyboardLayoutId.MECHANICAL_65, position),
-            )
-        }
-        val id = KeyboardLayoutId.SPLIT_THUMB_HANDHELD
-        assertSame(split, KeyboardLayouts.forSettings(id, SplitThumbPadPosition.TOP))
-        assertSame(spine, KeyboardLayouts.forSettings(id, SplitThumbPadPosition.CENTER))
-    }
-
-    @Test
-    fun onlyTheFunctionRowDiffersFromSplitThumb() {
-        assertEquals(split.layers[KeyboardLayer.PRIMARY], spine.layers[KeyboardLayer.PRIMARY])
-
-        val splitSymbols = split.layers.getValue(KeyboardLayer.SYMBOLS)
-        val spineSymbols = spine.layers.getValue(KeyboardLayer.SYMBOLS)
-        assertEquals(splitSymbols.drop(1), spineSymbols.drop(1))
-        assertEquals(
-            splitSymbols.first().keys.map { it.id to it.behavior },
-            spineSymbols.first().keys.map { it.id to it.behavior },
-        )
     }
 
     @Test
@@ -113,7 +80,7 @@ class CenterSpineLayoutTest {
             for (control in listOf(bounds.pad, bounds.leftButton, bounds.rightButton)) {
                 for (x in listOf(control.left + 1f, control.right - 1f)) {
                     for (y in listOf(control.top + 1f, control.bottom - 1f)) {
-                        assertNull(hitTestKey(x, y, 1195f, 927f, spine.layers.getValue(layer)))
+                        assertNull(hitTestKey(x, y, 1195f, 927f, splitThumb.layers.getValue(layer)))
                     }
                 }
             }

@@ -80,7 +80,7 @@ In both spine layouts, each control receives only its own pointers, so `LEFT` ca
 
 ## View 2 — Split Touchpad Strip + Keyboard (`InputMode.KEYS`)
 
-Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42%) → `PhysicalKeyboardView` (`weight(0.58f)`, 58%). `Split-Thumb` with `Split-Thumb Pad` set to `Center` drops the strip; see [Center Spine](#center-spine-splitthumbpadpositioncenter).
+Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42%) → `PhysicalKeyboardView` (`weight(0.58f)`, 58%). `Split-Thumb` has no strip; see [Center Spine](#center-spine-split-thumb).
 
 ### Input & Engine Mechanics
 
@@ -161,7 +161,7 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 | 3 | `⇧` `[4]` \| `<*` \| `>*` \| `?*` \| `Home` `[3]` \| `End` `[3]` \| `PgU` `[3]` \| `PgD` `[3]` \| **`↑`** \| `⌫` |
 | 4 | `ABC` `[3]` \| `Alt` `[3]` \| `⌘` \| `space` `[12]` \| **`←`** \| **`↓`** \| **`→`** |
 
-### `Split-Thumb Handheld` Keymap (`5 rows × 26 columns`; `SYMBOLS` R0 is `30 columns`)
+### `Split-Thumb Handheld` Keymap (`5 rows × 26 columns`; `SYMBOLS` R0 is `156 columns`)
 
 #### `KeyboardLayer.PRIMARY`
 
@@ -175,24 +175,22 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 
 #### `KeyboardLayer.SYMBOLS`
 
-| Row | Left (`10`; R0 is `12`) | Center (`6`) | Right (`10`; R0 is `12`) |
+| Row | Left (`10`; R0 is `60`) | Center (`6`; R0 is `36`) | Right (`10`; R0 is `60`) |
 |---|---|---|---|
-| 0 (`30` cols) | `F1` \| `F2` \| `F3` \| `F4` \| `F5` \| `F6` | `[6 spacer]` | `F7` \| `F8` \| `F9` \| `F10` \| `F11` \| `F12` |
+| 0 (`156` cols) | `F1`–`F6` `[10]` each | `[36 spacer]` | `F7`–`F12` `[10]` each |
 | 1 | `Esc` \| `Home` \| `End` \| `PgU` \| `PgD` | `[6 spacer]` | `-` `_` \| `=` `+` \| `[` `{` \| `]` `}` \| `\` `\|` |
 | 2 | `Tab` \| `Del` \| `⌘` \| `` ` `` `~` \| `/` `?` | `[6 spacer]` | `;` `:` \| `'` `"` \| `,` `<` \| `.` `>` \| `⌫` |
 | 3 | `⇧` \| `!*` \| `@*` \| `_*` \| `+*` | `[2 spacer]` \| **`↑`** \| `[2 spacer]` | `{*` \| `}*` \| `(*` \| `)*` \| `?*` |
 | 4 | `ABC` `[3]` \| `Ctrl` \| `space` `[5]` | **`←`** \| **`↓`** \| **`→`** | `space` `[5]` \| `Alt` \| `↵` `[3]` |
 
-### Center Spine (`SplitThumbPadPosition.CENTER`)
+### Center Spine (`Split-Thumb`)
 
-`SettingsScreen` > `Keyboard` > `Split-Thumb Pad` (shown while `Split-Thumb` is selected) sets `AppSettings.splitThumbPadPosition` (persisted as `split_thumb_pad_position`, default `TOP`). `CENTER` uses `KeyboardLayouts.SPLIT_THUMB_CENTER_SPINE` at full content height and places `CenterSpine` over the empty cells, positioned by `CenterSpineGeometry`:
+`Split-Thumb` renders at full content height with `CenterSpine` over its empty center cells, positioned by `CenterSpineGeometry`:
 
 | Control | Cells (`26`-column grid) |
 |---|---|
 | `TouchpadSurfaceView` | rows 0–2, cols `10..16` |
 | `Left` / `Right` click (mouse icons, held until lift) | row 3, cols `10..12` / `14..16`, beside `↑` |
-
-`PRIMARY` is identical to `Split-Thumb Handheld`. In `SYMBOLS` only row 0 changes: `F1`–`F6` \| `[36 spacer]` \| `F7`–`F12` at span `10` of `156` columns, which keeps the F-keys clear of the pad.
 
 `PadTuning.CENTER_SPINE` applies to this pad only:
 
@@ -210,4 +208,4 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 |---|---|---|---|
 | `Thumb-First Hybrid` (`SYMBOLS`) | `20` | `13..15` | `11..13` / `15..17` |
 | `65% Mechanical Deck` (both layers) | `26` | `22..24` | `20..22` / `24..26` |
-| `Split-Thumb Handheld` (both layers) | `26` (`SYMBOLS` R0: `30`) | `12..14` | `10..12` / `14..16` |
+| `Split-Thumb Handheld` (both layers) | `26` (`SYMBOLS` R0: `156`) | `12..14` | `10..12` / `14..16` |

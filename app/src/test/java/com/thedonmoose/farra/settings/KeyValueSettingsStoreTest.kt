@@ -73,7 +73,6 @@ class KeyValueSettingsStoreTest {
             backendMode = BackendMode.SHIZUKU,
             restoreTrigger = RestoreTrigger.FLOATING_PILL,
             keyboardLayout = KeyboardLayoutId.SPLIT_THUMB_HANDHELD,
-            splitThumbPadPosition = SplitThumbPadPosition.CENTER,
             modifierBehavior = ModifierBehavior.STICKY,
             longPressDragEnabled = false,
             longPressDragTimeoutMs = 750,
@@ -83,7 +82,6 @@ class KeyValueSettingsStoreTest {
         assertEquals("SPINE_RIGHT", kv.values["pad_layout"])
         assertEquals("FLOATING_PILL", kv.values["restore_trigger"])
         assertEquals("SPLIT_THUMB_HANDHELD", kv.values["keyboard_layout"])
-        assertEquals("CENTER", kv.values["split_thumb_pad_position"])
         assertEquals(false, kv.values["keypress_preview_enabled"])
         assertEquals("STICKY", kv.values["modifier_behavior"])
         assertEquals(false, kv.values["long_press_drag_enabled"])
@@ -183,10 +181,16 @@ class KeyValueSettingsStoreTest {
     }
 
     @Test
-    fun loadFallsBackToTopOnUnknownSplitThumbPadPosition() {
-        val kv = FakeKeyValueStore()
-        kv.values["split_thumb_pad_position"] = "SIDEWAYS"
+    fun loadIgnoresLegacySplitThumbPadPosition() {
+        for (position in listOf("TOP", "CENTER")) {
+            val kv = FakeKeyValueStore()
+            kv.values["keyboard_layout"] = "SPLIT_THUMB_HANDHELD"
+            kv.values["split_thumb_pad_position"] = position
 
-        assertEquals(SplitThumbPadPosition.TOP, KeyValueSettingsStore(kv).load().splitThumbPadPosition)
+            assertEquals(
+                AppSettings(keyboardLayout = KeyboardLayoutId.SPLIT_THUMB_HANDHELD),
+                KeyValueSettingsStore(kv).load(),
+            )
+        }
     }
 }

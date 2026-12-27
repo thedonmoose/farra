@@ -1,18 +1,16 @@
 package com.thedonmoose.farra.keyboard
 
 import com.thedonmoose.farra.settings.KeyboardLayoutId
-import com.thedonmoose.farra.settings.SplitThumbPadPosition
 import com.thedonmoose.farra.uhid.HidDescriptors
 import java.util.Locale
 
 object KeyboardLayouts {
     private const val HYBRID_COLS = 20
     private const val WIDE_COLS = 26
-    private const val SPLIT_F_ROW_COLS = 30
     private const val SPLIT_GAP_COLS = 6
-    private const val SPINE_F_KEY_COLS = 10
-    private const val SPINE_F_ROW_GAP_COLS = 36
-    private const val SPINE_F_ROW_COLS = 156
+    private const val SPLIT_F_ROW_COLS = 156
+    private const val SPLIT_F_KEY_COLS = 10
+    private const val SPLIT_F_GAP_COLS = 36
 
     val THUMB_FIRST_HYBRID: KeyboardLayout = KeyboardLayout(
         id = "thumb_first_hybrid",
@@ -398,19 +396,19 @@ object KeyboardLayouts {
             KeyboardLayer.SYMBOLS to listOf(
                 row(
                     SPLIT_F_ROW_COLS,
-                    hidKey("split_sym_f1", "F1", HidDescriptors.KEY_F1, style = KeyStyle.MODIFIER),
-                    hidKey("split_sym_f2", "F2", HidDescriptors.KEY_F2, style = KeyStyle.MODIFIER),
-                    hidKey("split_sym_f3", "F3", HidDescriptors.KEY_F3, style = KeyStyle.MODIFIER),
-                    hidKey("split_sym_f4", "F4", HidDescriptors.KEY_F4, style = KeyStyle.MODIFIER),
-                    hidKey("split_sym_f5", "F5", HidDescriptors.KEY_F5, style = KeyStyle.MODIFIER),
-                    hidKey("split_sym_f6", "F6", HidDescriptors.KEY_F6, style = KeyStyle.MODIFIER),
-                    spacer("split_sym_gap_1", SPLIT_GAP_COLS),
-                    hidKey("split_sym_f7", "F7", HidDescriptors.KEY_F7, style = KeyStyle.MODIFIER),
-                    hidKey("split_sym_f8", "F8", HidDescriptors.KEY_F8, style = KeyStyle.MODIFIER),
-                    hidKey("split_sym_f9", "F9", HidDescriptors.KEY_F9, style = KeyStyle.MODIFIER),
-                    hidKey("split_sym_f10", "F10", HidDescriptors.KEY_F10, style = KeyStyle.MODIFIER),
-                    hidKey("split_sym_f11", "F11", HidDescriptors.KEY_F11, style = KeyStyle.MODIFIER),
-                    hidKey("split_sym_f12", "F12", HidDescriptors.KEY_F12, style = KeyStyle.MODIFIER),
+                    hidKey("split_sym_f1", "F1", HidDescriptors.KEY_F1, colSpan = SPLIT_F_KEY_COLS, style = KeyStyle.MODIFIER),
+                    hidKey("split_sym_f2", "F2", HidDescriptors.KEY_F2, colSpan = SPLIT_F_KEY_COLS, style = KeyStyle.MODIFIER),
+                    hidKey("split_sym_f3", "F3", HidDescriptors.KEY_F3, colSpan = SPLIT_F_KEY_COLS, style = KeyStyle.MODIFIER),
+                    hidKey("split_sym_f4", "F4", HidDescriptors.KEY_F4, colSpan = SPLIT_F_KEY_COLS, style = KeyStyle.MODIFIER),
+                    hidKey("split_sym_f5", "F5", HidDescriptors.KEY_F5, colSpan = SPLIT_F_KEY_COLS, style = KeyStyle.MODIFIER),
+                    hidKey("split_sym_f6", "F6", HidDescriptors.KEY_F6, colSpan = SPLIT_F_KEY_COLS, style = KeyStyle.MODIFIER),
+                    spacer("split_sym_gap_1", SPLIT_F_GAP_COLS),
+                    hidKey("split_sym_f7", "F7", HidDescriptors.KEY_F7, colSpan = SPLIT_F_KEY_COLS, style = KeyStyle.MODIFIER),
+                    hidKey("split_sym_f8", "F8", HidDescriptors.KEY_F8, colSpan = SPLIT_F_KEY_COLS, style = KeyStyle.MODIFIER),
+                    hidKey("split_sym_f9", "F9", HidDescriptors.KEY_F9, colSpan = SPLIT_F_KEY_COLS, style = KeyStyle.MODIFIER),
+                    hidKey("split_sym_f10", "F10", HidDescriptors.KEY_F10, colSpan = SPLIT_F_KEY_COLS, style = KeyStyle.MODIFIER),
+                    hidKey("split_sym_f11", "F11", HidDescriptors.KEY_F11, colSpan = SPLIT_F_KEY_COLS, style = KeyStyle.MODIFIER),
+                    hidKey("split_sym_f12", "F12", HidDescriptors.KEY_F12, colSpan = SPLIT_F_KEY_COLS, style = KeyStyle.MODIFIER),
                 ),
                 row(
                     WIDE_COLS,
@@ -478,34 +476,11 @@ object KeyboardLayouts {
         ),
     )
 
-    val SPLIT_THUMB_CENTER_SPINE: KeyboardLayout = SPLIT_THUMB_HANDHELD.let { base ->
-        val symbols = base.layers.getValue(KeyboardLayer.SYMBOLS)
-        base.copy(
-            id = "split_thumb_center_spine",
-            layers = base.layers + (
-                KeyboardLayer.SYMBOLS to listOf(spineFunctionRow(symbols.first())) + symbols.drop(1)
-                ),
-        )
-    }
-
-    fun forSettings(id: KeyboardLayoutId, splitThumbPadPosition: SplitThumbPadPosition): KeyboardLayout =
-        if (usesCenterSpine(id, splitThumbPadPosition)) SPLIT_THUMB_CENTER_SPINE else forId(id)
-
-    fun usesCenterSpine(id: KeyboardLayoutId, splitThumbPadPosition: SplitThumbPadPosition): Boolean =
-        id == KeyboardLayoutId.SPLIT_THUMB_HANDHELD && splitThumbPadPosition == SplitThumbPadPosition.CENTER
-
     fun forId(id: KeyboardLayoutId): KeyboardLayout = when (id) {
         KeyboardLayoutId.THUMB_FIRST_HYBRID -> THUMB_FIRST_HYBRID
         KeyboardLayoutId.MECHANICAL_65 -> MECHANICAL_65
         KeyboardLayoutId.SPLIT_THUMB_HANDHELD -> SPLIT_THUMB_HANDHELD
     }
-
-    private fun spineFunctionRow(row: KeyRow): KeyRow = KeyRow(
-        totalCols = SPINE_F_ROW_COLS,
-        keys = row.keys.map { key ->
-            key.copy(colSpan = if (key.style == KeyStyle.SPACER) SPINE_F_ROW_GAP_COLS else SPINE_F_KEY_COLS)
-        },
-    )
 
     private fun row(vararg keys: KeySpec): KeyRow = row(HYBRID_COLS, *keys)
 

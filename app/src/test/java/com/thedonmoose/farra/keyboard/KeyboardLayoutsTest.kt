@@ -311,12 +311,12 @@ class KeyboardLayoutsTest {
         assertInvertedT(primaryRows, expectedUpSpan = 12 until 14)
 
         val symRows = layout.layers.getValue(KeyboardLayer.SYMBOLS)
-        assertEquals(30, symRows[0].totalCols)
+        assertEquals(156, symRows[0].totalCols)
         val fRowPlaced = placeRow(symRows[0])
         val fGap = fRowPlaced.single { it.key.behavior is KeyBehavior.Spacer }
-        assertEquals(12 until 18, fGap.spanRange)
-        assertEquals((1..6).map { "F$it" }, fRowPlaced.filter { it.endColExclusive <= 12 }.map { it.key.label })
-        assertEquals((7..12).map { "F$it" }, fRowPlaced.filter { it.startCol >= 18 }.map { it.key.label })
+        assertEquals(60 until 96, fGap.spanRange)
+        assertEquals((1..6).map { "F$it" }, fRowPlaced.filter { it.endColExclusive <= 60 }.map { it.key.label })
+        assertEquals((7..12).map { "F$it" }, fRowPlaced.filter { it.startCol >= 96 }.map { it.key.label })
         assertTrue(fRowPlaced.filter { it.key.behavior !is KeyBehavior.Spacer }.all { it.key.style == KeyStyle.MODIFIER })
 
         for (rowIndex in 1..2) {

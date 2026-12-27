@@ -161,7 +161,6 @@ class MainActivity : ComponentActivity() {
                             onKeepScreenOnChange = viewModel::setKeepScreenOn,
                             onBackendModeChange = viewModel::setBackendMode,
                             onKeyboardLayoutChange = viewModel::setKeyboardLayout,
-                            onSplitThumbPadPositionChange = viewModel::setSplitThumbPadPosition,
                             onModifierBehaviorChange = viewModel::setModifierBehavior,
                             onLongPressDragEnabledChange = viewModel::setLongPressDragEnabled,
                             onLongPressDragTimeoutChange = viewModel::setLongPressDragTimeoutMs,

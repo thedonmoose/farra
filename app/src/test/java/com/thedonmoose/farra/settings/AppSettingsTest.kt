@@ -23,7 +23,6 @@ class AppSettingsTest {
         assertEquals(BackendMode.AUTO, defaults.backendMode)
         assertEquals(RestoreTrigger.NONE, defaults.restoreTrigger)
         assertEquals(KeyboardLayoutId.THUMB_FIRST_HYBRID, defaults.keyboardLayout)
-        assertEquals(SplitThumbPadPosition.TOP, defaults.splitThumbPadPosition)
         assertEquals(ModifierBehavior.HOLD, defaults.modifierBehavior)
         assertTrue(defaults.longPressDragEnabled)
         assertEquals(500, defaults.longPressDragTimeoutMs)
