@@ -227,13 +227,8 @@ fun SettingsScreen(
                                 },
                                 onKeepScreenOnChange = onKeepScreenOnChange,
                                 onKeypressPreviewEnabledChange = onKeypressPreviewEnabledChange,
-                                debugPanelEnabled = sessionActionsEnabled,
+                                sessionActionsEnabled = sessionActionsEnabled,
                                 onOpenDebugPanel = onOpenDebugPanel,
-                            )
-                        }
-                        val sessionCard: @Composable () -> Unit = {
-                            SessionActionsCard(
-                                enabled = sessionActionsEnabled,
                                 onReleaseAllInputs = onReleaseAllInputs,
                                 onDisconnect = onDisconnect,
                             )
@@ -257,7 +252,6 @@ fun SettingsScreen(
                                 ) {
                                     generalCard()
                                     advancedCard()
-                                    sessionCard()
                                 }
                             }
                         } else {
@@ -265,7 +259,6 @@ fun SettingsScreen(
                             keyboardCard()
                             generalCard()
                             advancedCard()
-                            sessionCard()
                         }
                     }
                 }
@@ -533,38 +526,6 @@ private val ModifierBehavior.label: String
     }
 
 @Composable
-private fun SessionActionsCard(
-    enabled: Boolean,
-    onReleaseAllInputs: () -> Unit,
-    onDisconnect: () -> Unit,
-) {
-    DeckPanel(title = "Session", tag = "05", spacing = PanelSpacing) {
-        Text(
-            text = if (enabled) {
-                "Tools for the active connection."
-            } else {
-                "Available while connected."
-            },
-            style = FarraTheme.typography.body,
-            color = FarraTheme.colors.inkDim,
-        )
-        DeckButton(
-            label = "Release All Inputs",
-            onClick = onReleaseAllInputs,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        DeckButton(
-            label = "Disconnect",
-            onClick = onDisconnect,
-            enabled = enabled,
-            style = DeckButtonStyle.DANGER,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
 private fun GeneralSettingsCard(
     hapticsEnabled: Boolean,
     restoreTrigger: RestoreTrigger,
@@ -644,8 +605,10 @@ private fun AdvancedSettingsCard(
     onLongPressTimeoutCommit: () -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
     onKeypressPreviewEnabledChange: (Boolean) -> Unit,
-    debugPanelEnabled: Boolean,
+    sessionActionsEnabled: Boolean,
     onOpenDebugPanel: () -> Unit,
+    onReleaseAllInputs: () -> Unit,
+    onDisconnect: () -> Unit,
 ) {
     val bringIntoView = remember { BringIntoViewRequester() }
     LaunchedEffect(expanded) {
@@ -705,10 +668,30 @@ private fun AdvancedSettingsCard(
             enabled = enabled,
         )
         DeckDivider()
+        if (!sessionActionsEnabled) {
+            Text(
+                text = "Available while connected.",
+                style = FarraTheme.typography.body,
+                color = FarraTheme.colors.inkDim,
+            )
+        }
         DeckButton(
             label = "Debug Panel",
             onClick = onOpenDebugPanel,
-            enabled = debugPanelEnabled,
+            enabled = sessionActionsEnabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        DeckButton(
+            label = "Release All Inputs",
+            onClick = onReleaseAllInputs,
+            enabled = sessionActionsEnabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        DeckButton(
+            label = "Disconnect",
+            onClick = onDisconnect,
+            enabled = sessionActionsEnabled,
+            style = DeckButtonStyle.DANGER,
             modifier = Modifier.fillMaxWidth(),
         )
     }

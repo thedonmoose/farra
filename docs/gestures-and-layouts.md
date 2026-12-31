@@ -1,6 +1,6 @@
 # Gestures & Layouts
 
-When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` exposes two input views switched via the `PAD | KEYS` rocker in the `46dp` `TouchpadTopBar`, with minimize, gear (`Settings`), and quit grouped on the right (`40 × 46dp` touch targets, `34dp` caps). `Release All Inputs` and `Disconnect` live in the `SettingsScreen` `Session` panel and `Debug Panel` in the collapsed `Advanced` panel, all enabled only while `uhidReady`.
+When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` exposes two input views switched via the `PAD | KEYS` rocker in the `46dp` `TouchpadTopBar`, with minimize, gear (`Settings`), and quit grouped on the right (`40 × 46dp` touch targets, `34dp` caps). `Debug Panel`, `Release All Inputs`, and `Disconnect` live in the collapsed `SettingsScreen` `Advanced` panel, all enabled only while `uhidReady`.
 
 `TouchpadTopBar` uses a non-overlapping three-slot layout so controls never collide on ~`400dp` widths; the rocker stays centered when space allows and otherwise shifts between the start and end slots:
 

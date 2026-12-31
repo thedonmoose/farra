@@ -73,8 +73,8 @@ class SettingsScreenTest {
                     onLongPressDragTimeoutChange = {},
                     sessionActionsEnabled = connected,
                     onOpenDebugPanel = { opened += DEBUG_PANEL },
-                    onReleaseAllInputs = {},
-                    onDisconnect = {},
+                    onReleaseAllInputs = { opened += RELEASE_ALL },
+                    onDisconnect = { opened += DISCONNECT },
                     restorePermissions = RestorePermissions(notificationsGranted = true, overlayGranted = true),
                     notificationsBlocked = false,
                     onSelectRestoreTrigger = {},
@@ -97,25 +97,28 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun debugPanelOpensFromAdvancedAboveSession() {
+    fun sessionActionsSitAtTheBottomOfAdvancedWithNoSessionPanel() {
         toggleAdvanced()
-        assertTrue(topOf("ADVANCED") < topOf(DEBUG_PANEL))
-        assertTrue(topOf(DEBUG_PANEL) < topOf("SESSION"))
-        assertTrue(topOf("SESSION") < topOf("Release All Inputs"))
+        compose.onNodeWithText("SESSION").assertDoesNotExist()
+        compose.onNodeWithText("05").assertDoesNotExist()
+        assertTrue(topOf("Keypress Preview") < topOf(DEBUG_PANEL))
+        assertTrue(topOf(DEBUG_PANEL) < topOf(RELEASE_ALL))
+        assertTrue(topOf(RELEASE_ALL) < topOf(DISCONNECT))
 
-        compose.onNodeWithText(DEBUG_PANEL).performScrollTo().performClick()
-        assertEquals(listOf(DEBUG_PANEL), opened)
+        for (label in SESSION_ACTIONS) compose.onNodeWithText(label).performScrollTo().performClick()
+        assertEquals(SESSION_ACTIONS, opened)
     }
 
     @Test
-    fun debugPanelAndSessionActionsRequireConnection() {
+    fun sessionActionsRequireConnection() {
         toggleAdvanced()
-        val actions = listOf(DEBUG_PANEL, "Release All Inputs", "Disconnect")
-        for (label in actions) compose.onNodeWithText(label).assertIsEnabled()
+        for (label in SESSION_ACTIONS) compose.onNodeWithText(label).assertIsEnabled()
+        compose.onNodeWithText(DISCONNECTED_HINT).assertDoesNotExist()
 
         connected = false
         compose.waitForIdle()
-        for (label in actions) compose.onNodeWithText(label).assertIsNotEnabled()
+        for (label in SESSION_ACTIONS) compose.onNodeWithText(label).assertIsNotEnabled()
+        compose.onNodeWithText(DISCONNECTED_HINT).assertExists()
     }
 
     @Test
@@ -162,6 +165,10 @@ class SettingsScreenTest {
 
     private companion object {
         const val DEBUG_PANEL = "Debug Panel"
+        const val RELEASE_ALL = "Release All Inputs"
+        const val DISCONNECT = "Disconnect"
+        const val DISCONNECTED_HINT = "Available while connected."
+        val SESSION_ACTIONS = listOf(DEBUG_PANEL, RELEASE_ALL, DISCONNECT)
         val LAYOUT_LABELS = mapOf(
             KeyboardLayoutId.THUMB_FIRST_HYBRID to "Thumb-First",
             KeyboardLayoutId.MECHANICAL_65 to "65% Mech",
@@ -174,6 +181,8 @@ class SettingsScreenTest {
             "Keep Screen On",
             "Keypress Preview",
             DEBUG_PANEL,
+            RELEASE_ALL,
+            DISCONNECT,
         )
     }
 }
