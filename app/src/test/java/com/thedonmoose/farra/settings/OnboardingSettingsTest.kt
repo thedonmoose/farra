@@ -31,15 +31,14 @@ class OnboardingSettingsTest {
         installed(firstInstallMs = 100, lastUpdateMs = 100)
 
         assertFalse(createSettingsStore(context).load().onboardingCompleted)
+        assertTrue(prefs.all.isEmpty())
     }
 
     @Test
-    fun freshInstallStillNeedsOnboardingAfterAnUpdateThatFollowsTheFirstLaunch() {
-        installed(firstInstallMs = 100, lastUpdateMs = 100)
-        createSettingsStore(context).load()
-
+    fun clearedStorageOnAnUpdatedApkNeedsOnboarding() {
         installed(firstInstallMs = 100, lastUpdateMs = 200)
 
+        assertFalse(createSettingsStore(context).load().onboardingCompleted)
         assertFalse(createSettingsStore(context).load().onboardingCompleted)
     }
 
@@ -53,13 +52,6 @@ class OnboardingSettingsTest {
     }
 
     @Test
-    fun upgradeWithoutAnySavedPreferenceSkipsOnboarding() {
-        installed(firstInstallMs = 100, lastUpdateMs = 200)
-
-        assertTrue(createSettingsStore(context).load().onboardingCompleted)
-    }
-
-    @Test
     fun savedPreferencesFromBeforeOnboardingSkipIt() {
         installed(firstInstallMs = 100, lastUpdateMs = 100)
         prefs.edit().putString("backend_mode", "AUTO").putString("pad_layout", "SPINE_RIGHT").commit()
@@ -68,6 +60,7 @@ class OnboardingSettingsTest {
 
         assertTrue(settings.onboardingCompleted)
         assertEquals(PadLayout.SPINE_RIGHT, settings.padLayout)
+        assertTrue(prefs.getBoolean("onboarding_completed", false))
     }
 
     @Test

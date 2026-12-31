@@ -1,6 +1,7 @@
 package com.thedonmoose.farra
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.view.Display
 import com.thedonmoose.farra.onboarding.OnboardingActivity
@@ -45,6 +46,37 @@ class LaunchActivityTest {
 
         assertEquals(OnboardingActivity::class.java.name, started.component?.className)
         assertEquals(Display.DEFAULT_DISPLAY, options?.getInt("android.activity.launchDisplayId", -1))
+    }
+
+    private val prefs get() = app.getSharedPreferences("farra_settings", Context.MODE_PRIVATE)
+
+    private fun updatedSinceInstall() {
+        val info = shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName)
+        info.firstInstallTime = 100
+        info.lastUpdateTime = 200
+    }
+
+    @Test
+    fun clearedStorageOnAnUpdatedApkOpensSetup() {
+        updatedSinceInstall()
+        prefs.edit().putBoolean("onboarding_completed", true).commit()
+        prefs.edit().clear().commit()
+
+        assertEquals(OnboardingActivity::class.java.name, launchedClass())
+    }
+
+    @Test
+    fun savedSettingsWithoutTheOnboardingKeySkipSetup() {
+        prefs.edit().putString("backend_mode", "AUTO").commit()
+
+        assertEquals(MainActivity::class.java.name, launchedClass())
+    }
+
+    @Test
+    fun aCompletedFlagAloneSkipsSetup() {
+        prefs.edit().putBoolean("onboarding_completed", true).commit()
+
+        assertEquals(MainActivity::class.java.name, launchedClass())
     }
 
     @Test

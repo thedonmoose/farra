@@ -34,7 +34,6 @@ interface SettingsStore {
 
 class KeyValueSettingsStore(
     private val store: KeyValueStore,
-    private val upgradedInstall: () -> Boolean = { false },
 ) : SettingsStore {
     override fun load(): AppSettings {
         val defaults = AppSettings()
@@ -94,9 +93,9 @@ class KeyValueSettingsStore(
 
     private fun loadOnboardingCompleted(): Boolean {
         if (store.contains(KEY_ONBOARDING_COMPLETED)) return store.getBoolean(KEY_ONBOARDING_COMPLETED, false)
-        val existingInstall = store.contains(KEY_BACKEND_MODE) || upgradedInstall()
-        store.edit { putBoolean(KEY_ONBOARDING_COMPLETED, existingInstall) }
-        return existingInstall
+        val hasSavedSettings = store.contains(KEY_BACKEND_MODE)
+        if (hasSavedSettings) store.edit { putBoolean(KEY_ONBOARDING_COMPLETED, true) }
+        return hasSavedSettings
     }
 
     private fun loadPadLayout(): PadLayout? {
