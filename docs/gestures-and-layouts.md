@@ -1,6 +1,6 @@
 # Gestures & Layouts
 
-When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` exposes two input views switched via the `PAD | KEYS` rocker in the `46dp` `TouchpadTopBar`, with minimize, gear (`Settings`), and quit grouped on the right (`40 × 46dp` touch targets, `34dp` caps). `Debug Panel`, `Release All Inputs`, and `Disconnect` live in the `SettingsScreen` `Session` card, enabled only while `uhidReady`.
+When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` exposes two input views switched via the `PAD | KEYS` rocker in the `46dp` `TouchpadTopBar`, with minimize, gear (`Settings`), and quit grouped on the right (`40 × 46dp` touch targets, `34dp` caps). `Debug Panel`, `Release All Inputs`, and `Disconnect` live in the collapsed `SettingsScreen` `Advanced` panel, all enabled only while `uhidReady`.
 
 `TouchpadTopBar` uses a non-overlapping three-slot layout so controls never collide on ~`400dp` widths; the rocker stays centered when space allows and otherwise shifts between the start and end slots:
 
@@ -17,13 +17,13 @@ When `ConnectionState.Connected` has `uhidReady = true`, `TouchpadScreen` expose
 
 ### Minimize & Restore (`RestoreTrigger`)
 
-`SettingsScreen` > `Minimize & Restore` selects `AppSettings.restoreTrigger` (persisted as `restore_trigger`, default `NONE`):
+`SettingsScreen` > `General` > `Minimize & Restore` selects `AppSettings.restoreTrigger` (persisted as `restore_trigger`, default `NONE`):
 
 | Trigger | Restore path | Permission |
 |---|---|---|
 | `None` | Recents or launcher icon | — |
 | `Notification` | Silent `IMPORTANCE_LOW` notification; tap and `Restore` start `LaunchActivity`, `Quit` hits non-exported `FarraActionReceiver` | `POST_NOTIFICATIONS` |
-| `Floating Pill` | Pull Tab: a `12×64dp` `TYPE_APPLICATION_OVERLAY` tab docked to the left or right edge of the display Farra ran on | `SYSTEM_ALERT_WINDOW` (`Settings.canDrawOverlays`) |
+| `Pull Tab` (`FLOATING_PILL`) | A `12×64dp` `TYPE_APPLICATION_OVERLAY` tab docked to the left or right edge of the display Farra ran on | `SYSTEM_ALERT_WINDOW` (`Settings.canDrawOverlays`) |
 
 Selecting a trigger without its permission requests it (notification runtime prompt, or the overlay-permission settings screen with the selection applied on `MainActivity.onResume()` if granted). A saved trigger that lost its permission shows an inline hint with `Grant` / `Open Settings`, and Minimize falls back to `None`.
 
@@ -36,20 +36,28 @@ Selecting a trigger without its permission requests it (notification runtime pro
 
 ## View 1 — Full Touchpad (`InputMode.PAD`)
 
-Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(1f)`) → `RawMouseButtonPanel` bar (`84dp`, split `LEFT` | `RIGHT`, each with a held-state LED). The pad is a flat surface with a crosshair per active touch; it shows no text.
+`SettingsScreen` > `Touchpad` > `Pad Buttons` selects `AppSettings.padLayout` (persisted as `pad_layout`). The pad is a flat surface with a crosshair per active touch; it shows no text.
+
+| `PadLayout` | Layout below `TouchpadTopBar` (`46dp`) |
+|---|---|
+| `BOTTOM` (default) | `TouchpadSurfaceView` (`weight(1f)`) → `RawMouseButtonPanel` bar (`84dp`, split `LEFT` \| `RIGHT`, each with a held-state LED) |
+| `SPINE_LEFT` (`Spine L`) / `SPINE_RIGHT` (`Spine R`) | `84dp` column (`LEFT`, `ScrollStrip`, `RIGHT` at `168:112:118`) on that edge, beside a full-height `TouchpadSurfaceView` |
+
+In every `PadLayout`, `Center Spine`, and the `KEYS` strip, each control receives only its own pointers, so a button or key can be held (or the scroll strip scrolled) while another finger glides on the pad. `LEFT` / `RIGHT` stay held until the finger lifts, even if it slides off the button.
 
 ### Gesture Behavior
 
 | Input | Behavior | Implementation Notes |
 |---|---|---|
-| 1-finger move | Relative cursor motion (`TouchpadAction.Move`) | Enters `SingleMove` once distance `> tapSlop`; scales deltas with smoothstep velocity curve (`3t² - 2t³`) and `SubPixelAccumulator`. `TouchpadSurfaceView` replays `MotionEvent` history (`0 until historySize`) before current samples. |
-| 1-finger tap | Zero-delay left click (`TapClick(BUTTON_LEFT)`) | Release within `tapSlop` and `tapTimeoutMs` (`220 ms`). No double-tap-drag wait is imposed, so single taps fire immediately on `UP`. |
+| 1-finger move | Relative cursor motion (`TouchpadAction.Move`) | Enters `SingleMove` once distance `> tapSlop`; scales deltas with smoothstep velocity curve (`3t² - 2t³`) and `SubPixelAccumulator`. `TouchpadPane` replays each pointer's historical samples before current ones. |
+| 1-finger tap | Zero-delay left click (`TapClick(BUTTON_LEFT)`) | Release within `tapSlop` and `tapTimeoutMs` (`220 ms`). No double-tap-drag wait is imposed, so single taps fire immediately on `UP`. Ignored while `LEFT` is already held, so a held drag is not dropped. |
 | Long-press & drag | Left-button drag (`DragStart` → `DragEnd`) | When `AppSettings.longPressDragEnabled` (default `true`), holding 1 finger within `longPressSlop` for `longPressTimeoutMs` (`AppSettings.longPressDragTimeoutMs`, default `500 ms`, `250..1000 ms`) triggers `LONG_PRESS` haptic, orange crosshair and well border, and `LEFT_SOURCE_DRAG` hold until pointer release. Moving past `longPressSlop` cancels long-press without emitting motion until `tapSlop` is exceeded. |
 | 2-finger scroll | Natural vertical & horizontal scroll (`Scroll`) | Triggered when either finger exceeds `twoFingerSlop`; averages both deltas, divides by `scrollStep`, and accumulates via `SubPixelAccumulator`. With `naturalScroll = true`, dragging down (`+dy`) emits `+vertical` and dragging right (`+dx`) emits `-horizontal`. |
-| 2-finger tap | Right click (`TapClick(BUTTON_RIGHT)`) | Both pointers lift within `twoFingerTapTimeoutMs` (`260 ms`), supporting staggered release (`TwoFingerTapCompleting`) within `tapSlop`. |
+| 1-finger drag on `ScrollStrip` | Vertical scroll (`Scroll`) | `ScrollStripEngine` tracks the first pointer only, with the same `scrollStep` and `naturalScroll` direction as 2-finger scroll. A drag keeps scrolling past the strip edges; a tap does nothing. |
+| 2-finger tap | Right click (`TapClick(BUTTON_RIGHT)`) | Both pointers lift within `twoFingerTapTimeoutMs` (`260 ms`), supporting staggered release (`TwoFingerTapCompleting`) within `tapSlop`. Ignored while `RIGHT` is already held. |
 | 3+ fingers | Ignored (`IgnoredMultiTouch`) | Cancels active scroll/tap tracking until all pointers lift. |
-| Raw `Left` / `Right` panels | Hold-to-drag mouse buttons | `awaitFirstDown` presses immediately with `CLOCK_TICK` haptic; `waitForUpOrCancellation` `finally` releases. `UhidCommandBridge` refcounts `LEFT_SOURCE_BUTTON` independently from `LEFT_SOURCE_DRAG`. |
-| Edge gesture exclusion | Vertical edge swipe protection | `TouchpadSurfaceView.onLayout` sets `systemGestureExclusionRects` on left/right edges (`24dp` wide, centered up to `200dp` tall — Android's per-edge limit). |
+| Raw `Left` / `Right` panels | Hold-to-drag mouse buttons | `awaitFirstDown` presses immediately with `CLOCK_TICK` haptic; the press is held until that finger lifts or the touch is cancelled, then `finally` releases. `UhidCommandBridge` refcounts `LEFT_SOURCE_BUTTON` independently from `LEFT_SOURCE_DRAG`. |
+| Edge gesture exclusion | Vertical edge swipe protection | `TouchpadSurfaceView.onLayout` sets `systemGestureExclusionRects` on left/right edges (`24dp` wide, centered up to `200dp` tall — Android's per-edge limit). The Vertical Spine `LEFT`, `ScrollStrip`, and `RIGHT` controls also set `systemGestureExclusion()`, subject to the same limit. |
 
 ### Touchpad Configuration (`TouchpadConfig` & `AppSettings`)
 
@@ -72,11 +80,11 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(1f)`) → `
 
 ## View 2 — Split Touchpad Strip + Keyboard (`InputMode.KEYS`)
 
-Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42%) → `PhysicalKeyboardView` (`weight(0.58f)`, 58%).
+Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42%) → `PhysicalKeyboardView` (`weight(0.58f)`, 58%). `Split-Thumb` has no strip; see [Center Spine](#center-spine-split-thumb).
 
 ### Input & Engine Mechanics
 
-- **Strip drag capture:** `TouchpadSurfaceView` calls `parent?.requestDisallowInterceptTouchEvent(true)` on `ACTION_DOWN`, so drags starting in the 42% strip continue smoothly across the keyboard area without triggering key presses.
+- **Strip drag capture:** A drag that starts in the 42% strip stays with the strip when it crosses the keyboard area, without triggering key presses.
 - **Keyboard layout (`AppSettings.keyboardLayout`, persisted as `keyboard_layout`):** Selected in `SettingsScreen` > `Keyboard` > `Layout` (default `THUMB_FIRST_HYBRID`): `Thumb-First`, `65% Mech`, or `Split-Thumb`. Changing layouts cleanly resets active pointers, releases held keys, and returns to `KeyboardLayer.PRIMARY`.
 - **Modifier behavior (`AppSettings.modifierBehavior`, persisted as `modifier_behavior`):** `HOLD` (default) emits `KeyDown` on press and `KeyUp` on release for modifiers (`⇧`, `Ctrl`, `Alt`, `⌘`) without latching. `STICKY` latches a modifier released without a non-modifier key pressed during the hold; the latch is released after the next non-modifier key's `KeyUp`, by tapping the latched modifier again, by switching back to `HOLD`, or by `reset()`. Holding a modifier while pressing another key is a chord and never latches. Held and latched modifiers render pressed with an orange LED (`KeyboardUiSnapshot.latchedUsages`).
 - **Double-tap `⇧` = Caps Lock:** A press of the same `⇧` key within `SHIFT_DOUBLE_TAP_WINDOW_MS` (`300 ms`) of its previous tap release emits `KEY_CAPS_LOCK` (`0x39`) `KeyDown`/`KeyUp` instead of `KEY_LEFT_SHIFT`; the host toggles. A `⇧` hold during which another key was pressed does not count as a tap, and any non-`⇧` key press between taps cancels the double-tap. In `STICKY` mode the first tap latches `⇧`; the Caps Lock tap releases that latch. While host `capsLockOn` is `true`, a single bare tap of `⇧` releases `KEY_LEFT_SHIFT` without latching, clears the double-tap detector, and emits `KEY_CAPS_LOCK` `KeyDown`/`KeyUp` to disengage Caps Lock; chording `⇧` with another key does not toggle Caps Lock. Switching layers (`!#1` / `ABC`) while `capsLockOn` is `true` also clears the double-tap detector and emits `KEY_CAPS_LOCK` `KeyDown`/`KeyUp` so returning to `PRIMARY` leaves Caps Lock off. `reset()` clears the detector and releases a held Caps Lock usage.
@@ -153,7 +161,7 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 | 3 | `⇧` `[4]` \| `<*` \| `>*` \| `?*` \| `Home` `[3]` \| `End` `[3]` \| `PgU` `[3]` \| `PgD` `[3]` \| **`↑`** \| `⌫` |
 | 4 | `ABC` `[3]` \| `Alt` `[3]` \| `⌘` \| `space` `[12]` \| **`←`** \| **`↓`** \| **`→`** |
 
-### `Split-Thumb Handheld` Keymap (`5 rows × 26 columns`; `SYMBOLS` R0 is `30 columns`)
+### `Split-Thumb Handheld` Keymap (`5 rows × 26 columns`; `SYMBOLS` R0 is `156 columns`)
 
 #### `KeyboardLayer.PRIMARY`
 
@@ -167,13 +175,30 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 
 #### `KeyboardLayer.SYMBOLS`
 
-| Row | Left (`10`; R0 is `12`) | Center (`6`) | Right (`10`; R0 is `12`) |
+| Row | Left (`10`; R0 is `60`) | Center (`6`; R0 is `36`) | Right (`10`; R0 is `60`) |
 |---|---|---|---|
-| 0 (`30` cols) | `F1` \| `F2` \| `F3` \| `F4` \| `F5` \| `F6` | `[6 spacer]` | `F7` \| `F8` \| `F9` \| `F10` \| `F11` \| `F12` |
+| 0 (`156` cols) | `F1`–`F6` `[10]` each | `[36 spacer]` | `F7`–`F12` `[10]` each |
 | 1 | `Esc` \| `Home` \| `End` \| `PgU` \| `PgD` | `[6 spacer]` | `-` `_` \| `=` `+` \| `[` `{` \| `]` `}` \| `\` `\|` |
 | 2 | `Tab` \| `Del` \| `⌘` \| `` ` `` `~` \| `/` `?` | `[6 spacer]` | `;` `:` \| `'` `"` \| `,` `<` \| `.` `>` \| `⌫` |
 | 3 | `⇧` \| `!*` \| `@*` \| `_*` \| `+*` | `[2 spacer]` \| **`↑`** \| `[2 spacer]` | `{*` \| `}*` \| `(*` \| `)*` \| `?*` |
 | 4 | `ABC` `[3]` \| `Ctrl` \| `space` `[5]` | **`←`** \| **`↓`** \| **`→`** | `space` `[5]` \| `Alt` \| `↵` `[3]` |
+
+### Center Spine (`Split-Thumb`)
+
+`Split-Thumb` renders at full content height with `CenterSpine` over its empty center cells, positioned by `CenterSpineGeometry`:
+
+| Control | Cells (`26`-column grid) |
+|---|---|
+| `TouchpadSurfaceView` | rows 0–2, cols `10..16` |
+| `Left` / `Right` click (mouse icons, held until lift) | row 3, cols `10..12` / `14..16`, beside `↑` |
+
+`PadTuning.CENTER_SPINE` applies to this pad only:
+
+| Constant | Value | Effect |
+|---|---|---|
+| `CENTER_SPINE_HORIZONTAL_MULTIPLIER` | `1.6f` | Scales horizontal cursor travel after acceleration; vertical is unchanged |
+| `CENTER_SPINE_TYPING_COOLDOWN_MS` | `150 ms` | After a non-modifier key goes down or up, new pad touches cannot click or drag, and motion is dropped until the cooldown ends. A key press also cancels a pending pad tap or long-press. A glide already in progress continues |
+| `CENTER_SPINE_EDGE_TAP_INSET_DP` | `6 dp` | One-finger touches starting this close to the left or right pad edge move the cursor but cannot click or drag |
 
 #### 0-Pixel Inverted-T Column-Grid Invariant
 
@@ -183,4 +208,4 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 |---|---|---|---|
 | `Thumb-First Hybrid` (`SYMBOLS`) | `20` | `13..15` | `11..13` / `15..17` |
 | `65% Mechanical Deck` (both layers) | `26` | `22..24` | `20..22` / `24..26` |
-| `Split-Thumb Handheld` (both layers) | `26` (`SYMBOLS` R0: `30`) | `12..14` | `10..12` / `14..16` |
+| `Split-Thumb Handheld` (both layers) | `26` (`SYMBOLS` R0: `156`) | `12..14` | `10..12` / `14..16` |

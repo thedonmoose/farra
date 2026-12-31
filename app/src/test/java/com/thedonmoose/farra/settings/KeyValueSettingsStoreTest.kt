@@ -66,6 +66,7 @@ class KeyValueSettingsStoreTest {
             pointerSensitivity = 1.85f,
             scrollSpeed = 0.75f,
             naturalScroll = false,
+            padLayout = PadLayout.SPINE_RIGHT,
             hapticsEnabled = false,
             keypressPreviewEnabled = false,
             keepScreenOn = true,
@@ -78,6 +79,7 @@ class KeyValueSettingsStoreTest {
         )
 
         store.save(custom)
+        assertEquals("SPINE_RIGHT", kv.values["pad_layout"])
         assertEquals("FLOATING_PILL", kv.values["restore_trigger"])
         assertEquals("SPLIT_THUMB_HANDHELD", kv.values["keyboard_layout"])
         assertEquals(false, kv.values["keypress_preview_enabled"])
@@ -110,6 +112,56 @@ class KeyValueSettingsStoreTest {
     }
 
     @Test
+    fun everyPadLayoutRoundTrips() {
+        for (padLayout in PadLayout.entries) {
+            val store = KeyValueSettingsStore(FakeKeyValueStore())
+            store.save(AppSettings(padLayout = padLayout))
+
+            assertEquals(padLayout, store.load().padLayout)
+        }
+    }
+
+    @Test
+    fun loadFallsBackToBottomOnUnknownPadLayout() {
+        val kv = FakeKeyValueStore()
+        kv.values["pad_layout"] = "DIAGONAL"
+        kv.values["pad_spine_side"] = "RIGHT"
+
+        assertEquals(PadLayout.BOTTOM, KeyValueSettingsStore(kv).load().padLayout)
+    }
+
+    @Test
+    fun loadMigratesLegacyVerticalSpineAndSide() {
+        val cases = listOf(
+            "LEFT" to PadLayout.SPINE_LEFT,
+            "RIGHT" to PadLayout.SPINE_RIGHT,
+            "TOP" to PadLayout.SPINE_LEFT,
+            null to PadLayout.SPINE_LEFT,
+        )
+        for ((side, expected) in cases) {
+            val kv = FakeKeyValueStore()
+            kv.values["pad_layout"] = "VERTICAL_SPINE"
+            side?.let { kv.values["pad_spine_side"] = it }
+
+            assertEquals("side=$side", expected, KeyValueSettingsStore(kv).load().padLayout)
+        }
+    }
+
+    @Test
+    fun legacySpineSideIsIgnoredOnceLayoutIsResaved() {
+        val kv = FakeKeyValueStore()
+        kv.values["pad_layout"] = "VERTICAL_SPINE"
+        kv.values["pad_spine_side"] = "RIGHT"
+        val store = KeyValueSettingsStore(kv)
+
+        store.save(store.load().copy(padLayout = PadLayout.SPINE_LEFT))
+        assertEquals(PadLayout.SPINE_LEFT, store.load().padLayout)
+
+        store.save(store.load().copy(padLayout = PadLayout.BOTTOM))
+        assertEquals(PadLayout.BOTTOM, store.load().padLayout)
+    }
+
+    @Test
     fun saveSanitizesOutOfBoundsValuesBeforePersisting() {
         val kv = FakeKeyValueStore()
         val store = KeyValueSettingsStore(kv)
@@ -126,5 +178,19 @@ class KeyValueSettingsStoreTest {
         assertEquals(AppSettings.MIN_POINTER_SENSITIVITY, loaded.pointerSensitivity, 1e-6f)
         assertEquals(AppSettings.DEFAULT_SCROLL_SPEED, loaded.scrollSpeed, 1e-6f)
         assertEquals(BackendMode.DIRECT_UINPUT, loaded.backendMode)
+    }
+
+    @Test
+    fun loadIgnoresLegacySplitThumbPadPosition() {
+        for (position in listOf("TOP", "CENTER")) {
+            val kv = FakeKeyValueStore()
+            kv.values["keyboard_layout"] = "SPLIT_THUMB_HANDHELD"
+            kv.values["split_thumb_pad_position"] = position
+
+            assertEquals(
+                AppSettings(keyboardLayout = KeyboardLayoutId.SPLIT_THUMB_HANDHELD),
+                KeyValueSettingsStore(kv).load(),
+            )
+        }
     }
 }

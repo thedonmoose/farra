@@ -46,6 +46,10 @@ data class FarraColors(
     val dangerInk: Color,
     val ledOff: Color,
     val scrim: Color,
+    val schematicPadRim: Color,
+    val schematicPadSelected: Color,
+    val schematicModifier: Color,
+    val schematicModifierSelected: Color,
 )
 
 val FieldDeckColors = FarraColors(
@@ -79,4 +83,8 @@ val FieldDeckColors = FarraColors(
     dangerInk = Color(0xFFFCA5A5),
     ledOff = Color(0xFF3A3E46),
     scrim = Color(0xC70A0B0D),
+    schematicPadRim = Color(0xFF4A4F58),
+    schematicPadSelected = Color(0xFF46271A),
+    schematicModifier = Color(0xFF2C2F35),
+    schematicModifierSelected = Color(0xFF676C76),
 )

@@ -19,6 +19,9 @@ data class TouchpadConfig(
     val longPressDragEnabled: Boolean = true,
     val minVelocityDtMs: Long = 4L,
     val maxVelocityDtMs: Long = 100L,
+    val horizontalMultiplier: Float = 1f,
+    val typingCooldownMs: Long = 0L,
+    val edgeTapInsetPx: Float = 0f,
 ) {
     companion object {
         private const val ACCEL_LOW_VELOCITY_DP_PER_SEC = 80f
@@ -35,6 +38,7 @@ data class TouchpadConfig(
             scrollSpeed: Float = AppSettings.DEFAULT_SCROLL_SPEED,
             longPressDragEnabled: Boolean = true,
             longPressTimeoutMs: Long = AppSettings.DEFAULT_LONG_PRESS_DRAG_TIMEOUT_MS.toLong(),
+            tuning: PadTuning = PadTuning.DEFAULT,
         ): TouchpadConfig {
             val safeDensity = if (density.isFinite() && density > 0f) density else 1f
             val safeScrollSpeed = if (scrollSpeed.isFinite() && scrollSpeed > 0f) scrollSpeed else 1f
@@ -49,6 +53,9 @@ data class TouchpadConfig(
                 twoFingerSlopPx = TWO_FINGER_SLOP_DP * safeDensity,
                 longPressDragEnabled = longPressDragEnabled,
                 longPressTimeoutMs = longPressTimeoutMs,
+                horizontalMultiplier = tuning.horizontalMultiplier,
+                typingCooldownMs = tuning.typingCooldownMs,
+                edgeTapInsetPx = tuning.edgeTapInsetDp * safeDensity,
             )
         }
     }

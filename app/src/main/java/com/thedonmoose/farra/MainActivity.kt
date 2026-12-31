@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
                             onPointerSensitivityChange = viewModel::setPointerSensitivity,
                             onScrollSpeedChange = viewModel::setScrollSpeed,
                             onNaturalScrollChange = viewModel::setNaturalScroll,
+                            onPadLayoutChange = viewModel::setPadLayout,
                             onHapticsEnabledChange = viewModel::setHapticsEnabled,
                             onKeypressPreviewEnabledChange = viewModel::setKeypressPreviewEnabled,
                             onKeepScreenOnChange = viewModel::setKeepScreenOn,

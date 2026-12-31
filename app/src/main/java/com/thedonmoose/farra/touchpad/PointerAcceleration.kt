@@ -33,7 +33,7 @@ object PointerAcceleration {
         val multiplier = config.pointerBaseSensitivity * accel
 
         return FloatDelta(
-            dx = safeDx * multiplier,
+            dx = safeDx * multiplier * config.horizontalMultiplier,
             dy = safeDy * multiplier,
         )
     }

@@ -6,6 +6,7 @@ data class AppSettings(
     val pointerSensitivity: Float = DEFAULT_POINTER_SENSITIVITY,
     val scrollSpeed: Float = DEFAULT_SCROLL_SPEED,
     val naturalScroll: Boolean = true,
+    val padLayout: PadLayout = PadLayout.BOTTOM,
     val hapticsEnabled: Boolean = true,
     val keypressPreviewEnabled: Boolean = true,
     val keepScreenOn: Boolean = false,

@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.view.HapticFeedbackConstants
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import androidx.core.graphics.withClip
@@ -28,12 +29,21 @@ class TouchpadSurfaceView(
             invalidate()
         }
 
+    var plateInsetDp: Float = PLATE_INSET_DP
+        set(value) {
+            if (field == value) return
+            field = value
+            updatePlateRect(width, height)
+            invalidate()
+        }
+
     var actionListener: TouchpadActionListener? = null
     var hapticsEnabled: Boolean = true
 
     private var appliedPointerBaseSensitivity: Float = Float.NaN
     private var appliedScrollSpeed: Float = Float.NaN
     private var appliedNaturalScroll: Boolean = true
+    private var appliedTuning: PadTuning = PadTuning.DEFAULT
     private var appliedLongPressDragEnabled: Boolean = true
     private var appliedLongPressTimeoutMs: Long = AppSettings.DEFAULT_LONG_PRESS_DRAG_TIMEOUT_MS.toLong()
 
@@ -83,6 +93,8 @@ class TouchpadSurfaceView(
             actionListener?.onAction(action)
         },
     )
+
+    private val scopedPointers = ScopedPointerTracker(engine::onFrame)
 
     val isDragging: Boolean
         get() = engine.isDragging
@@ -139,6 +151,7 @@ class TouchpadSurfaceView(
         hapticsEnabled: Boolean = true,
         longPressDragEnabled: Boolean = true,
         longPressTimeoutMs: Long = AppSettings.DEFAULT_LONG_PRESS_DRAG_TIMEOUT_MS.toLong(),
+        tuning: PadTuning = PadTuning.DEFAULT,
     ) {
         this.hapticsEnabled = hapticsEnabled
         if (
@@ -146,11 +159,13 @@ class TouchpadSurfaceView(
             longPressTimeoutMs != appliedLongPressTimeoutMs ||
             pointerBaseSensitivity != appliedPointerBaseSensitivity ||
             scrollSpeed != appliedScrollSpeed ||
-            naturalScroll != appliedNaturalScroll
+            naturalScroll != appliedNaturalScroll ||
+            tuning != appliedTuning
         ) {
             appliedPointerBaseSensitivity = pointerBaseSensitivity
             appliedScrollSpeed = scrollSpeed
             appliedNaturalScroll = naturalScroll
+            appliedTuning = tuning
             appliedLongPressDragEnabled = longPressDragEnabled
             appliedLongPressTimeoutMs = longPressTimeoutMs
             engine.updateConfig(
@@ -161,12 +176,41 @@ class TouchpadSurfaceView(
                     scrollSpeed = scrollSpeed,
                     longPressDragEnabled = longPressDragEnabled,
                     longPressTimeoutMs = longPressTimeoutMs,
+                    tuning = tuning,
                 ),
             )
         }
     }
 
+    fun onTyping(eventTimeMs: Long) = engine.onTyping(eventTimeMs)
+
+    fun onScopedDown(pointer: PointerSample, eventTimeMs: Long) {
+        if (!isEnabled) return
+        if (scopedPointers.pointers.isEmpty()) {
+            requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_POINTER)
+        }
+        scopedPointers.onDown(pointer, eventTimeMs)
+        updateScopedIndicators()
+    }
+
+    fun onScopedMove(moved: List<PointerSample>, eventTimeMs: Long) {
+        if (!isEnabled) return
+        scopedPointers.onMove(moved, eventTimeMs)
+        updateScopedIndicators()
+    }
+
+    fun onScopedUp(pointer: PointerSample, eventTimeMs: Long) {
+        if (!isEnabled) return
+        scopedPointers.onUp(pointer, eventTimeMs)
+        if (scopedPointers.pointers.isEmpty()) {
+            requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_NONE)
+        }
+        updateScopedIndicators()
+    }
+
     fun resetInput() {
+        requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_NONE)
+        scopedPointers.clear()
         engine.cancel()
         indicatorCount = 0
         invalidate()
@@ -213,7 +257,12 @@ class TouchpadSurfaceView(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        val inset = PLATE_INSET_DP * density
+        engine.surfaceWidthPx = w.toFloat()
+        updatePlateRect(w, h)
+    }
+
+    private fun updatePlateRect(w: Int, h: Int) {
+        val inset = plateInsetDp * density
         plateRect.set(inset, inset, w - inset, h - inset)
         if (plateRect.isEmpty) plateRect.setEmpty()
     }
@@ -360,6 +409,16 @@ class TouchpadSurfaceView(
                 ),
             )
         }
+    }
+
+    private fun updateScopedIndicators() {
+        val pointers = scopedPointers.pointers
+        indicatorCount = pointers.size.coerceAtMost(MAX_TRACKED_POINTERS)
+        for (i in 0 until indicatorCount) {
+            indicatorX[i] = pointers[i].x
+            indicatorY[i] = pointers[i].y
+        }
+        invalidate()
     }
 
     private fun updateIndicators(event: MotionEvent, excludedIndex: Int) {
