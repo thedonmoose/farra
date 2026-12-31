@@ -70,7 +70,6 @@ internal fun rememberDemoPhase(): State<Float> = produceState(DEMO_REST_PHASE) {
     }
 }
 
-private val WindowTitleBar = Color(0xFF1C1E22)
 private val HotHover = Color(0xFF2F333A)
 private val WindowHeight = 278.dp
 private val TileHeight = 98.dp
@@ -94,7 +93,7 @@ internal fun FauxWindow(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(26.dp)
-                .background(WindowTitleBar, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)),
+                .background(colors.well, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)),
         ) {
             Box(
                 modifier = Modifier
@@ -185,8 +184,8 @@ private fun PointerGlyph(modifier: Modifier = Modifier) {
     }
 }
 
-private val NotificationSurface = Color(0xFF2A2C31)
-private val NotificationInk = Color(0xFFE8E8EA)
+internal val SystemSurface = Color(0xFF2A2C31)
+internal val SystemInk = Color(0xFFE8E8EA)
 private val NotificationDim = Color(0xFFA9ABB2)
 private val NotificationLink = Color(0xFFA8C7FA)
 
@@ -199,7 +198,7 @@ internal fun NotificationPreview(onRestore: () -> Unit, modifier: Modifier = Mod
         modifier = modifier
             .widthIn(max = 460.dp)
             .fillMaxWidth()
-            .background(NotificationSurface, RoundedCornerShape(18.dp))
+            .background(SystemSurface, RoundedCornerShape(18.dp))
             .border(1.dp, FarraTheme.colors.border, RoundedCornerShape(18.dp))
             .semantics { contentDescription = "Farra notification preview" },
     ) {
@@ -227,10 +226,10 @@ internal fun NotificationPreview(onRestore: () -> Unit, modifier: Modifier = Mod
                 }
                 Column {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SystemText("Farra is running", NotificationInk, weight = FontWeight.SemiBold)
+                        SystemText("Farra is running", SystemInk, weight = FontWeight.SemiBold)
                         SystemText("Farra · now", NotificationDim, small = true)
                     }
-                    SystemText("Tap to restore the touchpad", NotificationInk)
+                    SystemText("Tap to restore the touchpad", SystemInk)
                 }
             }
             Box(

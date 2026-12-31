@@ -147,10 +147,6 @@ internal fun RestorePanel(selected: RestoreTrigger, loaded: Boolean, onSelect: (
 }
 
 private val ArtBackdrop = Color(0xFF1B2431)
-private val ArtPadRim = Color(0xFF4A4F58)
-private val ArtAppSquare = Color(0xFF2C2F35)
-private val ArtAppSquareSelected = Color(0xFF676C76)
-private val ArtPadSelected = Color(0xFF46271A)
 
 @Composable
 private fun RestoreArt(trigger: RestoreTrigger, selected: Boolean, width: Dp) {
@@ -167,11 +163,11 @@ private fun RestoreArt(trigger: RestoreTrigger, selected: Boolean, width: Dp) {
             if (rim != null) drawRoundRect(rim, topLeft, extent, corner, style = Stroke(line))
         }
 
-        val plate = if (selected) ArtPadSelected else colors.plate
-        val plateRim = if (selected) colors.accent else ArtPadRim
+        val plate = if (selected) colors.schematicPadSelected else colors.plate
+        val plateRim = if (selected) colors.accent else colors.schematicPadRim
         block(0f, 0f, 300f, 132f, 10f, ArtBackdrop)
         for (i in 0 until 4) {
-            block(48f + i * 54f, 58f, 36f, 36f, 9f, if (selected) ArtAppSquareSelected else ArtAppSquare)
+            block(48f + i * 54f, 58f, 36f, 36f, 9f, if (selected) colors.schematicModifierSelected else colors.schematicModifier)
         }
         when (trigger) {
             RestoreTrigger.NONE -> {
@@ -197,9 +193,13 @@ internal fun FarraIcon(size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.22f))
-            .background(LauncherBackground),
+            .clip(RoundedCornerShape(size * 0.22f)),
     ) {
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_background),
+            contentDescription = null,
+            modifier = Modifier.size(size),
+        )
         Image(
             painter = painterResource(R.drawable.ic_launcher_foreground),
             contentDescription = null,
@@ -208,10 +208,6 @@ internal fun FarraIcon(size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-private val LauncherBackground = Color(0xFF111827)
-
-private val SystemSurface = Color(0xFF2A2C31)
-private val SystemInk = Color(0xFFE8E8EA)
 private val SystemDim = Color(0xFFB4B6BD)
 
 private data class RationaleCopy(val prompt: String, val how: String, val why: String, val limit: String)
