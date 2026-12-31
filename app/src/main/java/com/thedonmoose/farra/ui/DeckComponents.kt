@@ -54,7 +54,7 @@ import com.thedonmoose.farra.ui.theme.FarraTheme
 import com.thedonmoose.farra.ui.theme.deckCap
 import com.thedonmoose.farra.ui.theme.deckWell
 
-private const val DISABLED_ALPHA = 0.42f
+internal const val DISABLED_ALPHA = 0.42f
 private val PanelShape = RoundedCornerShape(8.dp)
 private val PanelHorizontalPadding = 12.dp
 

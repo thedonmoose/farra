@@ -469,14 +469,16 @@ private fun KeyboardSettingsCard(
     onSelectModifier: (ModifierBehavior) -> Unit,
 ) {
     DeckPanel(title = "Keyboard", tag = "02", spacing = PanelSpacing) {
-        SettingsSelector(
-            title = "Layout",
-            options = KeyboardLayoutId.entries,
-            selected = selectedLayout,
-            label = { it.label },
-            enabled = enabled,
-            onSelect = onSelectLayout,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(text = "Layout", style = FarraTheme.typography.label)
+            KeyboardLayoutSelector(
+                selected = selectedLayout,
+                label = { it.label },
+                enabled = enabled,
+                onSelect = onSelectLayout,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         SettingsSelector(
             title = "Modifiers",
             options = ModifierBehavior.entries,

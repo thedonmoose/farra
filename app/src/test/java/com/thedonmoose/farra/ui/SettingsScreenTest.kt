@@ -4,13 +4,24 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.settings.AppSettings
+import com.thedonmoose.farra.settings.KeyboardLayoutId
 import com.thedonmoose.farra.settings.RestorePermissions
 import com.thedonmoose.farra.ui.theme.FarraTheme
 import org.junit.Assert.assertEquals
@@ -34,13 +45,15 @@ class SettingsScreenTest {
 
     private val opened = mutableListOf<String>()
     private var connected by mutableStateOf(true)
+    private var keyboardLayout by mutableStateOf(AppSettings().keyboardLayout)
+    private val chosenLayouts = mutableListOf<KeyboardLayoutId>()
 
     @Before
     fun showSettings() {
         compose.setContent {
             FarraTheme {
                 SettingsScreen(
-                    settings = AppSettings(),
+                    settings = AppSettings(keyboardLayout = keyboardLayout),
                     loaded = true,
                     onBack = {},
                     onPointerSensitivityChange = {},
@@ -51,7 +64,10 @@ class SettingsScreenTest {
                     onKeypressPreviewEnabledChange = {},
                     onKeepScreenOnChange = {},
                     onBackendModeChange = {},
-                    onKeyboardLayoutChange = {},
+                    onKeyboardLayoutChange = {
+                        chosenLayouts += it
+                        keyboardLayout = it
+                    },
                     onModifierBehaviorChange = {},
                     onLongPressDragEnabledChange = {},
                     onLongPressDragTimeoutChange = {},
@@ -102,6 +118,40 @@ class SettingsScreenTest {
         for (label in actions) compose.onNodeWithText(label).assertIsNotEnabled()
     }
 
+    @Test
+    fun layoutTilesRenderAsRadioButtonsWithOneSelected() {
+        for ((layout, label) in LAYOUT_LABELS) {
+            compose.onNodeWithTag(layout.tileTag)
+                .assertExists()
+                .assertTextEquals(label)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assertHeightIsEqualTo(80.dp)
+        }
+        assertOnlySelected(keyboardLayout)
+    }
+
+    @Test
+    fun tappingALayoutTileDispatchesItAndMovesSelection() {
+        val order = listOf(
+            KeyboardLayoutId.MECHANICAL_65,
+            KeyboardLayoutId.SPLIT_THUMB_HANDHELD,
+            KeyboardLayoutId.THUMB_FIRST_HYBRID,
+        )
+        for (layout in order) {
+            compose.onNodeWithTag(layout.tileTag).performScrollTo().performClick()
+            compose.waitForIdle()
+            assertOnlySelected(layout)
+        }
+        assertEquals(order, chosenLayouts)
+    }
+
+    private fun assertOnlySelected(selected: KeyboardLayoutId) {
+        for (layout in KeyboardLayoutId.entries) {
+            val node = compose.onNodeWithTag(layout.tileTag)
+            if (layout == selected) node.assertIsSelected() else node.assertIsNotSelected()
+        }
+    }
+
     private fun toggleAdvanced() {
         compose.onNodeWithText("ADVANCED").performScrollTo().performClick()
         compose.waitForIdle()
@@ -112,6 +162,11 @@ class SettingsScreenTest {
 
     private companion object {
         const val DEBUG_PANEL = "Debug Panel"
+        val LAYOUT_LABELS = mapOf(
+            KeyboardLayoutId.THUMB_FIRST_HYBRID to "Thumb-First",
+            KeyboardLayoutId.MECHANICAL_65 to "65% Mech",
+            KeyboardLayoutId.SPLIT_THUMB_HANDHELD to "Split-Thumb",
+        )
         val ADVANCED_LABELS = listOf(
             "Backend Mode",
             "Long-Press to Drag",
