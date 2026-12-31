@@ -64,7 +64,7 @@ TouchpadScreen / StatusScreen (Compose)
 - **Independent left-button source refcounting:** `UhidCommandBridge` tracks `LEFT_SOURCE_BUTTON` (`RawMouseButtonPanel`), `LEFT_SOURCE_DRAG` (`TouchpadGestureEngine` long-press drag), and `LEFT_SOURCE_DEBUG` (`UhidDebugPanel`) separately; releasing one source preserves any other active hold, and `performMomentaryClick` re-presses still-held bits after releasing a tap click.
 - **Cancellation & pending-motion drop:** `releaseAll()`, `destroyUhidDevices()`, `detach()`, and `release()` increment `cancelGeneration` (aborting `sweepCursor` / `typeText` loops), call `clearPendingMotion()` without draining (`drainMotion = false`), and reset local hold state.
 
-- **Per-control touch scoping:** `AndroidView` interop forwards the whole `MotionEvent`, including pointers that landed on sibling composables. `TouchpadPane` with `TouchpadInput.SCOPED` instead feeds `TouchpadSurfaceView` through `ScopedPointerTracker` from Compose per-node pointer changes. `PadLayout.BOTTOM` and the `KEYS` strip use `TouchpadInput.VIEW`.
+- **Per-control touch scoping:** `AndroidView` interop forwards the whole `MotionEvent`, including pointers that landed on sibling composables. `TouchpadPane` with `TouchpadInput.SCOPED` instead feeds `TouchpadSurfaceView` through `ScopedPointerTracker` from Compose per-node pointer changes. Every `PadLayout` and `CenterSpine` use it; the `KEYS` strip uses `TouchpadInput.VIEW`.
 
 ## Stuck-Input & Lifecycle Safety Invariants
 

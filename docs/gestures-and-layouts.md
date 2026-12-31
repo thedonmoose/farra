@@ -43,7 +43,7 @@ Selecting a trigger without its permission requests it (notification runtime pro
 | `BOTTOM` (default) | `TouchpadSurfaceView` (`weight(1f)`) → `RawMouseButtonPanel` bar (`84dp`, split `LEFT` \| `RIGHT`, each with a held-state LED) |
 | `SPINE_LEFT` (`Spine L`) / `SPINE_RIGHT` (`Spine R`) | `84dp` column (`LEFT`, `ScrollStrip`, `RIGHT` at `168:112:118`) on that edge, beside a full-height `TouchpadSurfaceView` |
 
-In both spine layouts, each control receives only its own pointers, so `LEFT` can be held or the strip scrolled while another finger glides on the pad. `LEFT` / `RIGHT` stay held until the finger lifts, even if it slides off the button.
+In every `PadLayout`, each control receives only its own pointers, so `LEFT` / `RIGHT` can be held (or the strip scrolled) while another finger glides on the pad. In the spine layouts the buttons stay held until the finger lifts, even if it slides off; in `BOTTOM`, sliding off releases them.
 
 ### Gesture Behavior
 
