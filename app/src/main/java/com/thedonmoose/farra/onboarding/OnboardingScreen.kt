@@ -76,8 +76,6 @@ internal data class OnboardingCallbacks(
 internal const val NO_SECOND_SCREEN_NOTE =
     "No second screen is on. The bottom-screen preview appears there on dual-screen devices."
 
-internal const val DEVICE_NOTE = "Tested on AYN Thor · expected on Retroid Pocket Duo"
-
 private val BarHeight = 46.dp
 private val FooterHeight = 68.dp
 private val StackedBelow = 600.dp
@@ -241,9 +239,6 @@ private fun Heading(ui: OnboardingUi) {
             style = FarraTheme.typography.label.copy(fontSize = 16.sp, lineHeight = 23.sp),
             color = colors.inkMod,
         )
-        if (ui.state.step == OnboardingStep.WELCOME) {
-            Text(text = DEVICE_NOTE, style = FarraTheme.typography.note, color = colors.inkDim)
-        }
         if (!ui.hasSecondaryDisplay) {
             Text(text = NO_SECOND_SCREEN_NOTE, style = FarraTheme.typography.body, color = colors.warning)
         }

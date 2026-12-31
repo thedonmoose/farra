@@ -157,7 +157,6 @@ class OnboardingActivityTest {
     fun walksWelcomeConnectControlsAndSavesPicks() {
         launch()
         compose.onNodeWithText("The bottom screen becomes a mouse and keyboard").assertExists()
-        compose.onNodeWithText(DEVICE_NOTE).assertExists()
         compose.onNodeWithContentDescription("Step 1 of 5").assertExists()
 
         openControls()
