@@ -177,7 +177,6 @@ private fun SpineMouseButton(
         hapticsEnabled = hapticsEnabled,
         onButtonChanged = { down -> onButtonHeld(buttonMask, down) },
         modifier = modifier,
-        holdUntilLift = true,
     ) { pressed ->
         Column(
             modifier = Modifier

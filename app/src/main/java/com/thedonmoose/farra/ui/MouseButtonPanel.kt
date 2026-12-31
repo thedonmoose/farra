@@ -4,7 +4,6 @@ import android.view.HapticFeedbackConstants
 import android.view.ViewTreeObserver
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -92,7 +91,6 @@ internal fun MouseButtonSurface(
     hapticsEnabled: Boolean,
     onButtonChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    holdUntilLift: Boolean = false,
     content: @Composable (pressed: Boolean) -> Unit,
 ) {
     val view = LocalView.current
@@ -174,11 +172,7 @@ internal fun MouseButtonSurface(
                     }
                     currentOnButtonChanged(true)
                     try {
-                        if (holdUntilLift) {
-                            waitForLift(down.id)
-                        } else {
-                            waitForUpOrCancellation()
-                        }
+                        waitForLift(down.id)
                     } finally {
                         releaseLocalPress()
                     }

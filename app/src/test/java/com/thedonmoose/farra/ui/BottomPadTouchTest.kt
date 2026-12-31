@@ -148,6 +148,39 @@ class BottomPadTouchTest {
     }
 
     @Test
+    fun buttonsStayHeldAfterSlidingOffUntilLift() {
+        val freeGlide = touch { padGlide() }
+
+        for ((label, mask) in BUTTONS) {
+            val otherButton = buttonCenter(BUTTONS.keys.single { it != label })
+
+            val slide = touch {
+                down(BUTTON_FINGER, buttonCenter(label))
+                for (target in listOf(padPoint + SECOND_FINGER_OFFSET, otherButton, OUTSIDE_SCREEN)) {
+                    moveTo(BUTTON_FINGER, target)
+                }
+            }
+            assertEquals(label, listOf(Event.Button(mask, true)), slide)
+
+            assertEquals(label, freeGlide, touch { padGlide() })
+            assertEquals(label, listOf(Event.Button(mask, false)), touch { up(BUTTON_FINGER) })
+        }
+    }
+
+    @Test
+    fun cancelReleasesButtonAfterSlidingOff() {
+        for ((label, mask) in BUTTONS) {
+            val slide = touch {
+                down(BUTTON_FINGER, buttonCenter(label))
+                moveTo(BUTTON_FINGER, padPoint)
+            }
+            assertEquals(label, listOf(Event.Button(mask, true)), slide)
+
+            assertEquals(label, listOf(Event.Button(mask, false)), touch { cancel() })
+        }
+    }
+
+    @Test
     fun glidesNormallyWhileButtonIsHeld() {
         val freeGlide = touch { padGlide() }
         assertTrue(cursorTravel(freeGlide) > 0)
@@ -276,6 +309,7 @@ class BottomPadTouchTest {
         const val STEP_PX = 20f
         const val GLIDE_STEPS = 8
         val SECOND_FINGER_OFFSET = Offset(150f, 0f)
+        val OUTSIDE_SCREEN = Offset(-50f, -50f)
         val LONG_PRESS_WAIT: Duration = Duration.ofMillis(AppSettings.DEFAULT_LONG_PRESS_DRAG_TIMEOUT_MS + 100L)
         val BUTTONS = mapOf("Left" to HidDescriptors.BUTTON_LEFT, "Right" to HidDescriptors.BUTTON_RIGHT)
     }

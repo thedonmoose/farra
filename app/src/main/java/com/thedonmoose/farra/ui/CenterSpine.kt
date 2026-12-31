@@ -99,7 +99,6 @@ private fun SpineClickKey(
         enabled = enabled,
         hapticsEnabled = hapticsEnabled,
         onButtonChanged = { down -> onButtonHeld(buttonMask, down) },
-        holdUntilLift = true,
     ) { pressed ->
         Box(
             modifier = Modifier

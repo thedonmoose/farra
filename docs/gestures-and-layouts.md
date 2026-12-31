@@ -43,7 +43,7 @@ Selecting a trigger without its permission requests it (notification runtime pro
 | `BOTTOM` (default) | `TouchpadSurfaceView` (`weight(1f)`) → `RawMouseButtonPanel` bar (`84dp`, split `LEFT` \| `RIGHT`, each with a held-state LED) |
 | `SPINE_LEFT` (`Spine L`) / `SPINE_RIGHT` (`Spine R`) | `84dp` column (`LEFT`, `ScrollStrip`, `RIGHT` at `168:112:118`) on that edge, beside a full-height `TouchpadSurfaceView` |
 
-In every `PadLayout`, each control receives only its own pointers, so `LEFT` / `RIGHT` can be held (or the strip scrolled) while another finger glides on the pad. In the spine layouts the buttons stay held until the finger lifts, even if it slides off; in `BOTTOM`, sliding off releases them.
+In every `PadLayout`, each control receives only its own pointers, so `LEFT` / `RIGHT` can be held (or the strip scrolled) while another finger glides on the pad. `LEFT` / `RIGHT` stay held until the finger lifts, even if it slides off the button.
 
 ### Gesture Behavior
 
@@ -56,7 +56,7 @@ In every `PadLayout`, each control receives only its own pointers, so `LEFT` / `
 | 1-finger drag on `ScrollStrip` | Vertical scroll (`Scroll`) | `ScrollStripEngine` tracks the first pointer only, with the same `scrollStep` and `naturalScroll` direction as 2-finger scroll. A drag keeps scrolling past the strip edges; a tap does nothing. |
 | 2-finger tap | Right click (`TapClick(BUTTON_RIGHT)`) | Both pointers lift within `twoFingerTapTimeoutMs` (`260 ms`), supporting staggered release (`TwoFingerTapCompleting`) within `tapSlop`. |
 | 3+ fingers | Ignored (`IgnoredMultiTouch`) | Cancels active scroll/tap tracking until all pointers lift. |
-| Raw `Left` / `Right` panels | Hold-to-drag mouse buttons | `awaitFirstDown` presses immediately with `CLOCK_TICK` haptic; `waitForUpOrCancellation` `finally` releases. `UhidCommandBridge` refcounts `LEFT_SOURCE_BUTTON` independently from `LEFT_SOURCE_DRAG`. |
+| Raw `Left` / `Right` panels | Hold-to-drag mouse buttons | `awaitFirstDown` presses immediately with `CLOCK_TICK` haptic; the press is held until that finger lifts or the touch is cancelled, then `finally` releases. `UhidCommandBridge` refcounts `LEFT_SOURCE_BUTTON` independently from `LEFT_SOURCE_DRAG`. |
 | Edge gesture exclusion | Vertical edge swipe protection | `TouchpadSurfaceView.onLayout` sets `systemGestureExclusionRects` on left/right edges (`24dp` wide, centered up to `200dp` tall — Android's per-edge limit). |
 
 ### Touchpad Configuration (`TouchpadConfig` & `AppSettings`)
