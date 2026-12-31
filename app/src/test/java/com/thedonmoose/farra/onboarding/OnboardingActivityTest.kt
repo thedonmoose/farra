@@ -10,10 +10,14 @@ import android.os.Bundle
 import android.os.Looper
 import android.provider.Settings
 import android.view.Display
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -505,6 +509,199 @@ class OnboardingActivityTest {
         assertEquals(OnboardingStep.CONNECT, step)
         press(KeyEvent.KEYCODE_BUTTON_B)
         assertEquals(OnboardingStep.WELCOME, step)
+    }
+
+    private var clock = 1_000L
+
+    private fun key(code: Int, action: Int, repeat: Int = 0, at: Long = ++clock) {
+        activity.dispatchKeyEvent(KeyEvent(at, at, action, code, repeat))
+        compose.waitForIdle()
+    }
+
+    private fun tap(code: Int) {
+        key(code, KeyEvent.ACTION_DOWN)
+        key(code, KeyEvent.ACTION_UP)
+    }
+
+    private fun joystick(axis: Int, vararg values: Float, at: Long = ++clock) {
+        val properties = arrayOf(MotionEvent.PointerProperties().apply { id = 0 })
+        fun coords(value: Float) = arrayOf(MotionEvent.PointerCoords().apply { setAxisValue(axis, value) })
+        val event = MotionEvent.obtain(
+            at, at, MotionEvent.ACTION_MOVE, 1, properties, coords(values.first()),
+            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_JOYSTICK, 0,
+        )
+        values.drop(1).forEachIndexed { index, value -> event.addBatch(at + index + 1, coords(value), 0) }
+        clock = at + values.size
+        activity.dispatchGenericMotionEvent(event)
+        event.recycle()
+        compose.waitForIdle()
+    }
+
+    private fun showsSelected(tag: String): Boolean {
+        compose.waitForIdle()
+        return compose.onAllNodes(hasTestTag(tag) and isSelected()).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun awaitPad(layout: PadLayout) = await { saved.padLayout == layout && showsSelected(layout.tileTag) }
+
+    private fun awaitKeyboard(layout: KeyboardLayoutId) =
+        await { saved.keyboardLayout == layout && showsSelected(layout.tileTag) }
+
+    private fun settleSettings() {
+        val runtime = FarraRuntime.acquire(app)
+        val marker = !saved.hapticsEnabled
+        runtime.update { it.copy(hapticsEnabled = marker) }
+        await { saved.hapticsEnabled == marker }
+        runtime.release()
+    }
+
+    @Test
+    fun controlsShowShoulderAndTriggerBadges() {
+        launch()
+        openControls()
+
+        compose.onNodeWithContentDescription("LB and RB change Pad Buttons").assertExists()
+        compose.onNodeWithContentDescription("LT and RT change Keyboard Layout").assertExists()
+    }
+
+    @Test
+    fun shouldersStepPadButtonsAndWrap() {
+        launch()
+        openControls()
+
+        tap(KeyEvent.KEYCODE_BUTTON_R1)
+        awaitPad(PadLayout.SPINE_LEFT)
+        assertEquals(InputMode.PAD, OnboardingSession.state.value?.inputMode)
+        tap(KeyEvent.KEYCODE_BUTTON_R1)
+        awaitPad(PadLayout.SPINE_RIGHT)
+        tap(KeyEvent.KEYCODE_BUTTON_R1)
+        awaitPad(PadLayout.BOTTOM)
+        tap(KeyEvent.KEYCODE_BUTTON_L1)
+        awaitPad(PadLayout.SPINE_RIGHT)
+    }
+
+    @Test
+    fun quickShoulderPressesAllCountAndRepeatsDoNot() {
+        launch()
+        openControls()
+
+        tap(KeyEvent.KEYCODE_BUTTON_R1)
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_DOWN)
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_DOWN, repeat = 1)
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_DOWN, repeat = 2)
+        key(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.ACTION_UP)
+        settleSettings()
+
+        assertEquals(PadLayout.SPINE_RIGHT, saved.padLayout)
+    }
+
+    @Test
+    fun triggerKeysStepTheKeyboardLayout() {
+        launch()
+        openControls()
+
+        tap(KeyEvent.KEYCODE_BUTTON_R2)
+        awaitKeyboard(KeyboardLayoutId.MECHANICAL_65)
+        assertEquals(InputMode.KEYS, OnboardingSession.state.value?.inputMode)
+        tap(KeyEvent.KEYCODE_BUTTON_L2)
+        awaitKeyboard(KeyboardLayoutId.THUMB_FIRST_HYBRID)
+        tap(KeyEvent.KEYCODE_BUTTON_L2)
+        awaitKeyboard(KeyboardLayoutId.SPLIT_THUMB_HANDHELD)
+    }
+
+    @Test
+    fun analogTriggersStepOncePerPullWithHysteresis() {
+        launch()
+        openControls()
+
+        joystick(MotionEvent.AXIS_RTRIGGER, 0.2f, 0.45f)
+        settleSettings()
+        assertEquals(KeyboardLayoutId.THUMB_FIRST_HYBRID, saved.keyboardLayout)
+
+        joystick(MotionEvent.AXIS_RTRIGGER, 0.6f, 0.9f, 0.3f, 0.8f)
+        settleSettings()
+        assertEquals(KeyboardLayoutId.MECHANICAL_65, saved.keyboardLayout)
+
+        joystick(MotionEvent.AXIS_RTRIGGER, 0.1f)
+        joystick(MotionEvent.AXIS_RTRIGGER, 1f)
+        awaitKeyboard(KeyboardLayoutId.SPLIT_THUMB_HANDHELD)
+
+        joystick(MotionEvent.AXIS_LTRIGGER, 1f)
+        awaitKeyboard(KeyboardLayoutId.MECHANICAL_65)
+    }
+
+    @Test
+    fun brakeAndGasAxesWorkAsTriggers() {
+        launch()
+        openControls()
+
+        joystick(MotionEvent.AXIS_GAS, 1f, 0f)
+        awaitKeyboard(KeyboardLayoutId.MECHANICAL_65)
+        joystick(MotionEvent.AXIS_BRAKE, 1f, 0f)
+        awaitKeyboard(KeyboardLayoutId.THUMB_FIRST_HYBRID)
+    }
+
+    @Test
+    fun aPullThatSendsKeyAndAxisStepsOnce() {
+        launch()
+        openControls()
+
+        key(KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.ACTION_DOWN)
+        joystick(MotionEvent.AXIS_RTRIGGER, 0.7f, 1f)
+        key(KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.ACTION_UP)
+        joystick(MotionEvent.AXIS_RTRIGGER, 0f)
+        settleSettings()
+        assertEquals(KeyboardLayoutId.MECHANICAL_65, saved.keyboardLayout)
+
+        joystick(MotionEvent.AXIS_RTRIGGER, 0.7f)
+        key(KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.ACTION_DOWN)
+        joystick(MotionEvent.AXIS_RTRIGGER, 0f)
+        key(KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.ACTION_UP)
+        settleSettings()
+        assertEquals(KeyboardLayoutId.SPLIT_THUMB_HANDHELD, saved.keyboardLayout)
+    }
+
+    @Test
+    fun anAxisBatchDeliveredAfterTheKeyReleaseIsTheSamePull() {
+        launch()
+        openControls()
+        val pulledAt = clock + 10
+
+        key(KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.ACTION_DOWN, at = pulledAt)
+        key(KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.ACTION_UP, at = pulledAt + 40)
+        joystick(MotionEvent.AXIS_RTRIGGER, 0.8f, 1f, 0f, at = pulledAt + 5)
+        settleSettings()
+
+        assertEquals(KeyboardLayoutId.MECHANICAL_65, saved.keyboardLayout)
+    }
+
+    @Test
+    fun shouldersAndTriggersOnlyWorkOnControls() {
+        launch()
+        fun pressEverything() {
+            tap(KeyEvent.KEYCODE_BUTTON_L1)
+            tap(KeyEvent.KEYCODE_BUTTON_R1)
+            tap(KeyEvent.KEYCODE_BUTTON_L2)
+            tap(KeyEvent.KEYCODE_BUTTON_R2)
+            joystick(MotionEvent.AXIS_LTRIGGER, 1f, 0f)
+            joystick(MotionEvent.AXIS_RTRIGGER, 1f, 0f)
+        }
+
+        pressEverything()
+        click("Start")
+        await { shows("Connected") }
+        pressEverything()
+        joystick(MotionEvent.AXIS_RTRIGGER, 1f)
+        click("Continue")
+        joystick(MotionEvent.AXIS_RTRIGGER, 1f)
+        click("Continue")
+        pressEverything()
+        click("Continue")
+        pressEverything()
+        settleSettings()
+
+        assertEquals(PadLayout.BOTTOM, saved.padLayout)
+        assertEquals(KeyboardLayoutId.THUMB_FIRST_HYBRID, saved.keyboardLayout)
     }
 
     @Test

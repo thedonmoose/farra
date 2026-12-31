@@ -11,7 +11,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.Display
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -36,6 +38,7 @@ import com.thedonmoose.farra.startOnDisplay
 import com.thedonmoose.farra.ui.InputMode
 import com.thedonmoose.farra.ui.theme.FarraTheme
 import kotlinx.coroutines.delay
+import kotlin.math.max
 
 class OnboardingActivity : ComponentActivity() {
     private lateinit var viewModel: MainViewModel
@@ -44,6 +47,8 @@ class OnboardingActivity : ComponentActivity() {
     private var secondaryDisplayId by mutableIntStateOf(Display.DEFAULT_DISPLAY)
     private var isQuitting = false
     private var completed = false
+    private val leftTrigger = TriggerPull()
+    private val rightTrigger = TriggerPull()
     private val quitHandler: () -> Unit = { quit() }
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -154,15 +159,68 @@ class OnboardingActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode != KeyEvent.KEYCODE_BUTTON_A && event.keyCode != KeyEvent.KEYCODE_BUTTON_B) {
-            return super.dispatchKeyEvent(event)
-        }
-        if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
-            val footer = footer() ?: return true
-            val button = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) footer.primary else footer.back
-            if (button != null && button.enabled) perform(button.action)
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B -> onFooterKey(event)
+            KeyEvent.KEYCODE_BUTTON_L1 -> if (event.isFirstPress) stepPadLayout(PREVIOUS)
+            KeyEvent.KEYCODE_BUTTON_R1 -> if (event.isFirstPress) stepPadLayout(NEXT)
+            KeyEvent.KEYCODE_BUTTON_L2 -> onTriggerKey(event, leftTrigger, PREVIOUS)
+            KeyEvent.KEYCODE_BUTTON_R2 -> onTriggerKey(event, rightTrigger, NEXT)
+            else -> return super.dispatchKeyEvent(event)
         }
         return true
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.actionMasked == MotionEvent.ACTION_MOVE) {
+            onTriggerAxis(event, leftTrigger, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE, PREVIOUS)
+            onTriggerAxis(event, rightTrigger, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, NEXT)
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    private val KeyEvent.isFirstPress: Boolean
+        get() = action == KeyEvent.ACTION_DOWN && repeatCount == 0
+
+    private fun onFooterKey(event: KeyEvent) {
+        if (event.action != KeyEvent.ACTION_UP || event.isCanceled) return
+        val footer = footer() ?: return
+        val button = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) footer.primary else footer.back
+        if (button != null && button.enabled) perform(button.action)
+    }
+
+    private fun onTriggerKey(event: KeyEvent, trigger: TriggerPull, delta: Int) {
+        if (event.action == KeyEvent.ACTION_UP) {
+            trigger.keyUp(event.eventTime)
+        } else if (event.isFirstPress && trigger.keyDown(event.eventTime)) {
+            stepKeyboardLayout(delta)
+        }
+    }
+
+    private fun onTriggerAxis(event: MotionEvent, trigger: TriggerPull, axis: Int, alternateAxis: Int, delta: Int) {
+        for (sample in 0 until event.historySize) {
+            val value = max(
+                event.getHistoricalAxisValue(axis, sample),
+                event.getHistoricalAxisValue(alternateAxis, sample),
+            )
+            if (trigger.axis(value, event.getHistoricalEventTime(sample))) stepKeyboardLayout(delta)
+        }
+        val value = max(event.getAxisValue(axis), event.getAxisValue(alternateAxis))
+        if (trigger.axis(value, event.eventTime)) stepKeyboardLayout(delta)
+    }
+
+    private fun controlsAcceptInput(): Boolean =
+        currentState?.step == OnboardingStep.CONTROLS && viewModel.settingsLoaded.value
+
+    private fun stepPadLayout(delta: Int) {
+        if (!controlsAcceptInput()) return
+        viewModel.stepPadLayout(delta)
+        OnboardingSession.update { it.copy(inputMode = InputMode.PAD) }
+    }
+
+    private fun stepKeyboardLayout(delta: Int) {
+        if (!controlsAcceptInput()) return
+        viewModel.stepKeyboardLayout(delta)
+        OnboardingSession.update { it.copy(inputMode = InputMode.KEYS) }
     }
 
     private fun footer(): OnboardingFooter? {
@@ -325,6 +383,8 @@ class OnboardingActivity : ComponentActivity() {
         private const val KEY_STATE = "onboarding_state"
         private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         private const val RESTORE_PREVIEW_MS = 2_200L
+        private const val PREVIOUS = -1
+        private const val NEXT = 1
 
         fun intent(context: Context, rerun: Boolean): Intent =
             Intent(context, OnboardingActivity::class.java)

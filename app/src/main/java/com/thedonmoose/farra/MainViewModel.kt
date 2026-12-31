@@ -44,6 +44,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runtime.update { it.copy(padLayout = padLayout) }
     }
 
+    fun stepPadLayout(delta: Int) {
+        runtime.update { it.copy(padLayout = PadLayout.entries.stepFrom(it.padLayout, delta)) }
+    }
+
+    fun stepKeyboardLayout(delta: Int) {
+        runtime.update { it.copy(keyboardLayout = KeyboardLayoutId.entries.stepFrom(it.keyboardLayout, delta)) }
+    }
+
     fun setHapticsEnabled(hapticsEnabled: Boolean) {
         runtime.update { it.copy(hapticsEnabled = hapticsEnabled) }
     }
@@ -135,3 +143,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() = runtime.release()
 }
+
+private fun <T> List<T>.stepFrom(current: T, delta: Int): T = this[(indexOf(current) + delta).mod(size)]

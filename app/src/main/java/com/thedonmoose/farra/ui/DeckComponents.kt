@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -59,6 +60,7 @@ import com.thedonmoose.farra.ui.theme.deckWell
 internal const val DISABLED_ALPHA = 0.42f
 private val PanelShape = RoundedCornerShape(8.dp)
 private val PanelHorizontalPadding = 12.dp
+private val GlyphSize = 19.dp
 
 internal enum class DeckButtonStyle { DEFAULT, PRIMARY, DANGER }
 
@@ -278,15 +280,7 @@ internal fun DeckButton(
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             if (glyph != null) {
-                Box(
-                    modifier = Modifier
-                        .size(19.dp)
-                        .border(1.5.dp, ink, CircleShape)
-                        .clearAndSetSemantics {},
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(text = glyph, style = FarraTheme.typography.note, color = ink, maxLines = 1)
-                }
+                GamepadGlyph(label = glyph, ink = ink, modifier = Modifier.clearAndSetSemantics {})
             }
             Text(
                 text = label,
@@ -296,6 +290,20 @@ internal fun DeckButton(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+@Composable
+internal fun GamepadGlyph(label: String, ink: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .height(GlyphSize)
+            .widthIn(min = GlyphSize)
+            .border(1.5.dp, ink, CircleShape)
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = label, style = FarraTheme.typography.note, color = ink, maxLines = 1)
     }
 }
 
