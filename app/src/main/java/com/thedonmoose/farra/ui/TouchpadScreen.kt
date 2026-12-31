@@ -185,7 +185,6 @@ fun TouchpadScreen(
                     modifier = Modifier
                         .weight(if (inputMode == InputMode.PAD) 1f else 0.42f)
                         .fillMaxWidth(),
-                    input = if (inputMode == InputMode.PAD) TouchpadInput.SCOPED else TouchpadInput.VIEW,
                 )
             }
 

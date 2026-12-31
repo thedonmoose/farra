@@ -8,11 +8,11 @@ data class CenterSpineBounds(
 
 object CenterSpineGeometry {
     private const val TOTAL_COLS = 26
-    private const val TOTAL_ROWS = 5
-    private const val GAP_START_COL = 10
-    private const val GAP_COLS = 6
-    private const val PAD_ROWS = 3
-    private const val BUTTON_COLS = 2
+    internal const val TOTAL_ROWS = 5
+    internal const val GAP_START_COL = 10
+    internal const val GAP_COLS = 6
+    internal const val PAD_ROWS = 3
+    internal const val BUTTON_COLS = 2
 
     fun bounds(widthPx: Int, heightPx: Int): CenterSpineBounds {
         fun cell(row: Int, startCol: Int, colSpan: Int): PreviewRect = KeyGridGeometry.cellBounds(

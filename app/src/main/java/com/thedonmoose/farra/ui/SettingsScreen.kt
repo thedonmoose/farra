@@ -445,7 +445,7 @@ private fun TouchpadSettingsCard(
         DeckDivider()
         SettingsSwitchRow(
             title = "Natural Scroll",
-            subtitle = "Content follows two-finger movement direction",
+            subtitle = "Content follows scroll movement direction",
             checked = naturalScroll,
             onCheckedChange = onNaturalScrollChange,
             enabled = enabled,

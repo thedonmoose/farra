@@ -695,6 +695,33 @@ class UhidCommandBridgeTest {
     }
 
     @Test
+    fun tapClickIsIgnoredForAButtonThatAnySourceAlreadyHolds() {
+        val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
+        val service = FakeFarraService()
+        val bridge = UhidCommandBridge(state, sleeper = {})
+        connectShizuku(bridge, service)
+        drain(bridge)
+
+        val holds = listOf<Pair<Int, (Boolean) -> Unit>>(
+            HidDescriptors.BUTTON_LEFT to { bridge.setButtonHeld(HidDescriptors.BUTTON_LEFT, it) },
+            HidDescriptors.BUTTON_LEFT to { bridge.setTouchpadDragHeld(it) },
+            HidDescriptors.BUTTON_LEFT to { bridge.setLeftButtonHeld(it) },
+            HidDescriptors.BUTTON_RIGHT to { bridge.setButtonHeld(HidDescriptors.BUTTON_RIGHT, it) },
+        )
+        for ((button, hold) in holds) {
+            service.calls.clear()
+
+            hold(true)
+            bridge.tapClick(button)
+            hold(false)
+            drain(bridge)
+
+            assertEquals(listOf("button($button,true)", "button($button,false)"), service.calls)
+        }
+        bridge.release()
+    }
+
+    @Test
     fun multiSourceLeftHoldKeepsButtonHeldUntilAllSourcesRelease() {
         val state = MutableStateFlow(BackendUiState(connection = ConnectionState.Binding))
         val service = FakeFarraService()

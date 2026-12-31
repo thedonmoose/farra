@@ -46,7 +46,6 @@ internal fun CenterSpine(
                 hiddenFromAccessibility = hiddenFromAccessibility,
                 holder = holder,
                 onTouchpadAction = onTouchpadAction,
-                input = TouchpadInput.SCOPED,
                 tuning = PadTuning.CENTER_SPINE,
                 plateInset = 1.5.dp,
                 backdrop = FarraTheme.colors.recess,

@@ -43,21 +43,21 @@ Selecting a trigger without its permission requests it (notification runtime pro
 | `BOTTOM` (default) | `TouchpadSurfaceView` (`weight(1f)`) → `RawMouseButtonPanel` bar (`84dp`, split `LEFT` \| `RIGHT`, each with a held-state LED) |
 | `SPINE_LEFT` (`Spine L`) / `SPINE_RIGHT` (`Spine R`) | `84dp` column (`LEFT`, `ScrollStrip`, `RIGHT` at `168:112:118`) on that edge, beside a full-height `TouchpadSurfaceView` |
 
-In every `PadLayout`, each control receives only its own pointers, so `LEFT` / `RIGHT` can be held (or the strip scrolled) while another finger glides on the pad. `LEFT` / `RIGHT` stay held until the finger lifts, even if it slides off the button.
+In every `PadLayout`, `Center Spine`, and the `KEYS` strip, each control receives only its own pointers, so a button or key can be held (or the scroll strip scrolled) while another finger glides on the pad. `LEFT` / `RIGHT` stay held until the finger lifts, even if it slides off the button.
 
 ### Gesture Behavior
 
 | Input | Behavior | Implementation Notes |
 |---|---|---|
-| 1-finger move | Relative cursor motion (`TouchpadAction.Move`) | Enters `SingleMove` once distance `> tapSlop`; scales deltas with smoothstep velocity curve (`3t² - 2t³`) and `SubPixelAccumulator`. `TouchpadSurfaceView` replays `MotionEvent` history (`0 until historySize`) before current samples. |
-| 1-finger tap | Zero-delay left click (`TapClick(BUTTON_LEFT)`) | Release within `tapSlop` and `tapTimeoutMs` (`220 ms`). No double-tap-drag wait is imposed, so single taps fire immediately on `UP`. |
+| 1-finger move | Relative cursor motion (`TouchpadAction.Move`) | Enters `SingleMove` once distance `> tapSlop`; scales deltas with smoothstep velocity curve (`3t² - 2t³`) and `SubPixelAccumulator`. `TouchpadPane` replays each pointer's historical samples before current ones. |
+| 1-finger tap | Zero-delay left click (`TapClick(BUTTON_LEFT)`) | Release within `tapSlop` and `tapTimeoutMs` (`220 ms`). No double-tap-drag wait is imposed, so single taps fire immediately on `UP`. Ignored while `LEFT` is already held, so a held drag is not dropped. |
 | Long-press & drag | Left-button drag (`DragStart` → `DragEnd`) | When `AppSettings.longPressDragEnabled` (default `true`), holding 1 finger within `longPressSlop` for `longPressTimeoutMs` (`AppSettings.longPressDragTimeoutMs`, default `500 ms`, `250..1000 ms`) triggers `LONG_PRESS` haptic, orange crosshair and well border, and `LEFT_SOURCE_DRAG` hold until pointer release. Moving past `longPressSlop` cancels long-press without emitting motion until `tapSlop` is exceeded. |
 | 2-finger scroll | Natural vertical & horizontal scroll (`Scroll`) | Triggered when either finger exceeds `twoFingerSlop`; averages both deltas, divides by `scrollStep`, and accumulates via `SubPixelAccumulator`. With `naturalScroll = true`, dragging down (`+dy`) emits `+vertical` and dragging right (`+dx`) emits `-horizontal`. |
 | 1-finger drag on `ScrollStrip` | Vertical scroll (`Scroll`) | `ScrollStripEngine` tracks the first pointer only, with the same `scrollStep` and `naturalScroll` direction as 2-finger scroll. A drag keeps scrolling past the strip edges; a tap does nothing. |
-| 2-finger tap | Right click (`TapClick(BUTTON_RIGHT)`) | Both pointers lift within `twoFingerTapTimeoutMs` (`260 ms`), supporting staggered release (`TwoFingerTapCompleting`) within `tapSlop`. |
+| 2-finger tap | Right click (`TapClick(BUTTON_RIGHT)`) | Both pointers lift within `twoFingerTapTimeoutMs` (`260 ms`), supporting staggered release (`TwoFingerTapCompleting`) within `tapSlop`. Ignored while `RIGHT` is already held. |
 | 3+ fingers | Ignored (`IgnoredMultiTouch`) | Cancels active scroll/tap tracking until all pointers lift. |
 | Raw `Left` / `Right` panels | Hold-to-drag mouse buttons | `awaitFirstDown` presses immediately with `CLOCK_TICK` haptic; the press is held until that finger lifts or the touch is cancelled, then `finally` releases. `UhidCommandBridge` refcounts `LEFT_SOURCE_BUTTON` independently from `LEFT_SOURCE_DRAG`. |
-| Edge gesture exclusion | Vertical edge swipe protection | `TouchpadSurfaceView.onLayout` sets `systemGestureExclusionRects` on left/right edges (`24dp` wide, centered up to `200dp` tall — Android's per-edge limit). |
+| Edge gesture exclusion | Vertical edge swipe protection | `TouchpadSurfaceView.onLayout` sets `systemGestureExclusionRects` on left/right edges (`24dp` wide, centered up to `200dp` tall — Android's per-edge limit). The Vertical Spine `LEFT`, `ScrollStrip`, and `RIGHT` controls also set `systemGestureExclusion()`, subject to the same limit. |
 
 ### Touchpad Configuration (`TouchpadConfig` & `AppSettings`)
 
@@ -84,7 +84,7 @@ Layout: `TouchpadTopBar` (`46dp`) → `TouchpadSurfaceView` (`weight(0.42f)`, 42
 
 ### Input & Engine Mechanics
 
-- **Strip drag capture:** `TouchpadSurfaceView` calls `parent?.requestDisallowInterceptTouchEvent(true)` on `ACTION_DOWN`, so drags starting in the 42% strip continue smoothly across the keyboard area without triggering key presses.
+- **Strip drag capture:** A drag that starts in the 42% strip stays with the strip when it crosses the keyboard area, without triggering key presses.
 - **Keyboard layout (`AppSettings.keyboardLayout`, persisted as `keyboard_layout`):** Selected in `SettingsScreen` > `Keyboard` > `Layout` (default `THUMB_FIRST_HYBRID`): `Thumb-First`, `65% Mech`, or `Split-Thumb`. Changing layouts cleanly resets active pointers, releases held keys, and returns to `KeyboardLayer.PRIMARY`.
 - **Modifier behavior (`AppSettings.modifierBehavior`, persisted as `modifier_behavior`):** `HOLD` (default) emits `KeyDown` on press and `KeyUp` on release for modifiers (`⇧`, `Ctrl`, `Alt`, `⌘`) without latching. `STICKY` latches a modifier released without a non-modifier key pressed during the hold; the latch is released after the next non-modifier key's `KeyUp`, by tapping the latched modifier again, by switching back to `HOLD`, or by `reset()`. Holding a modifier while pressing another key is a chord and never latches. Held and latched modifiers render pressed with an orange LED (`KeyboardUiSnapshot.latchedUsages`).
 - **Double-tap `⇧` = Caps Lock:** A press of the same `⇧` key within `SHIFT_DOUBLE_TAP_WINDOW_MS` (`300 ms`) of its previous tap release emits `KEY_CAPS_LOCK` (`0x39`) `KeyDown`/`KeyUp` instead of `KEY_LEFT_SHIFT`; the host toggles. A `⇧` hold during which another key was pressed does not count as a tap, and any non-`⇧` key press between taps cancels the double-tap. In `STICKY` mode the first tap latches `⇧`; the Caps Lock tap releases that latch. While host `capsLockOn` is `true`, a single bare tap of `⇧` releases `KEY_LEFT_SHIFT` without latching, clears the double-tap detector, and emits `KEY_CAPS_LOCK` `KeyDown`/`KeyUp` to disengage Caps Lock; chording `⇧` with another key does not toggle Caps Lock. Switching layers (`!#1` / `ABC`) while `capsLockOn` is `true` also clears the double-tap detector and emits `KEY_CAPS_LOCK` `KeyDown`/`KeyUp` so returning to `PRIMARY` leaves Caps Lock off. `reset()` clears the detector and releases a held Caps Lock usage.

@@ -30,13 +30,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.thedonmoose.farra.keyboard.CenterSpineGeometry
 import com.thedonmoose.farra.settings.KeyboardLayoutId
 import com.thedonmoose.farra.ui.theme.CapTone
 import com.thedonmoose.farra.ui.theme.FarraTheme
@@ -51,10 +51,6 @@ private const val SCHEMATIC_INSET = 10f
 private const val SCHEMATIC_CONTENT_WIDTH = SCHEMATIC_WIDTH - SCHEMATIC_INSET * 2
 private const val TOP_PAD_HEIGHT = 163.2f
 private const val TOP_PAD_KEYS_TOP = 181.2f
-private const val SCHEMATIC_ROWS = 5
-private const val SPINE_START_COL = 10
-private const val SPINE_COLS = 6
-private const val CLICK_COLS = 2
 
 internal enum class SchematicRole { SCREEN, PAD, KEY, MODIFIER, SPACE, ENTER, ARROW, CLICK }
 
@@ -91,9 +87,9 @@ private val MechanicalRuns = listOf(
 )
 
 private val SplitThumbRuns = listOf(
-    listOf(keys(10), gap(6), keys(10)),
-    listOf(keys(10), gap(6), keys(10)),
-    listOf(keys(10), gap(6), keys(10)),
+    listOf(keys(10), gap(CenterSpineGeometry.GAP_COLS), keys(10)),
+    listOf(keys(10), gap(CenterSpineGeometry.GAP_COLS), keys(10)),
+    listOf(keys(10), gap(CenterSpineGeometry.GAP_COLS), keys(10)),
     listOf(keys(10), gap(2), Arrow, gap(2), keys(10)),
     listOf(keys(5), space(5), Arrow, Arrow, Arrow, space(5), keys(2), enter(3)),
 )
@@ -107,7 +103,7 @@ internal fun layoutSchematic(layout: KeyboardLayoutId): List<SchematicShape> {
     }
     val colWidth = SCHEMATIC_CONTENT_WIDTH / rows.first().sumOf { it.cols }
     val keysTop = if (split) SCHEMATIC_INSET else TOP_PAD_KEYS_TOP
-    val rowHeight = (SCHEMATIC_HEIGHT - SCHEMATIC_INSET - keysTop) / SCHEMATIC_ROWS
+    val rowHeight = (SCHEMATIC_HEIGHT - SCHEMATIC_INSET - keysTop) / CenterSpineGeometry.TOTAL_ROWS
 
     fun cell(role: SchematicRole, col: Int, cols: Int, top: Float, height: Float, gapX: Float, gapY: Float, radius: Float) =
         SchematicShape(
@@ -124,10 +120,12 @@ internal fun layoutSchematic(layout: KeyboardLayoutId): List<SchematicShape> {
     return buildList {
         add(SchematicShape(SchematicRole.SCREEN, Rect(0f, 0f, SCHEMATIC_WIDTH, SCHEMATIC_HEIGHT), 16f))
         if (split) {
-            add(cell(SchematicRole.PAD, SPINE_START_COL, SPINE_COLS, keysTop, rowHeight * 3, 5f, 4f, 12f))
-            val clickTop = keysTop + rowHeight * 3
-            for (col in listOf(SPINE_START_COL, SPINE_START_COL + SPINE_COLS - CLICK_COLS)) {
-                add(cell(SchematicRole.CLICK, col, CLICK_COLS, clickTop, rowHeight, 5f, 5f, 7f))
+            val spineStart = CenterSpineGeometry.GAP_START_COL
+            val clickCols = CenterSpineGeometry.BUTTON_COLS
+            val padHeight = rowHeight * CenterSpineGeometry.PAD_ROWS
+            add(cell(SchematicRole.PAD, spineStart, CenterSpineGeometry.GAP_COLS, keysTop, padHeight, 5f, 4f, 12f))
+            for (col in listOf(spineStart, spineStart + CenterSpineGeometry.GAP_COLS - clickCols)) {
+                add(cell(SchematicRole.CLICK, col, clickCols, keysTop + padHeight, rowHeight, 5f, 5f, 7f))
             }
         } else {
             val pad = Rect(
@@ -151,11 +149,6 @@ internal fun layoutSchematic(layout: KeyboardLayoutId): List<SchematicShape> {
     }
 }
 
-private val PadRim = Color(0xFF4A4F58)
-private val PadSelectedFill = Color(0xFF46271A)
-private val ModifierFill = Color(0xFF2C2F35)
-private val ModifierSelectedFill = Color(0xFF676C76)
-
 @Composable
 private fun LayoutSchematic(layout: KeyboardLayoutId, selected: Boolean) {
     val colors = FarraTheme.colors
@@ -169,9 +162,9 @@ private fun LayoutSchematic(layout: KeyboardLayoutId, selected: Boolean) {
             val radius = CornerRadius(shape.radius * scale)
             val fill = when (shape.role) {
                 SchematicRole.SCREEN -> colors.recess
-                SchematicRole.PAD -> if (selected) PadSelectedFill else colors.plate
+                SchematicRole.PAD -> if (selected) colors.schematicPadSelected else colors.plate
                 SchematicRole.KEY, SchematicRole.CLICK -> if (selected) colors.inkDim else colors.ledOff
-                SchematicRole.MODIFIER -> if (selected) ModifierSelectedFill else ModifierFill
+                SchematicRole.MODIFIER -> if (selected) colors.schematicModifierSelected else colors.schematicModifier
                 SchematicRole.SPACE -> if (selected) colors.inkMod else colors.inkFaint
                 SchematicRole.ENTER -> if (selected) colors.accent else colors.accent.copy(alpha = 0.45f)
                 SchematicRole.ARROW -> if (selected) colors.ink else colors.inkDim
@@ -179,7 +172,7 @@ private fun LayoutSchematic(layout: KeyboardLayoutId, selected: Boolean) {
             drawRoundRect(fill, topLeft, extent, radius)
             val rim = when (shape.role) {
                 SchematicRole.SCREEN -> if (selected) colors.inkDim else colors.ledOff
-                SchematicRole.PAD -> if (selected) colors.accent else PadRim
+                SchematicRole.PAD -> if (selected) colors.accent else colors.schematicPadRim
                 else -> null
             }
             if (rim != null) {

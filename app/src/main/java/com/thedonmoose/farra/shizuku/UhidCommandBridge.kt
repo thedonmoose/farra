@@ -375,7 +375,11 @@ internal class UhidCommandBridge(
         val masked = buttonMask and HidDescriptors.BUTTON_MASK_ALL
         if (masked == 0) return
         enqueueBackendCall("Tap click") { backend ->
-            performMomentaryClick(backend, masked, holdMillis = 0L)
+            val heldMask = synchronized(stateLock) { computeHeldMask(leftHoldSources, otherHeldButtonsMask) }
+            val unheld = masked and heldMask.inv()
+            if (unheld != 0) {
+                performMomentaryClick(backend, unheld, holdMillis = 0L)
+            }
         }
     }
 

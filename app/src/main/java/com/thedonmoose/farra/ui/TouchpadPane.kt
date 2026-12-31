@@ -28,8 +28,6 @@ import com.thedonmoose.farra.touchpad.TouchpadSurfaceView
 import com.thedonmoose.farra.ui.theme.FarraTheme
 import com.thedonmoose.farra.ui.theme.toTouchpadPalette
 
-internal enum class TouchpadInput { VIEW, SCOPED }
-
 internal class TouchpadViewHolder(var view: TouchpadSurfaceView? = null)
 
 @Composable
@@ -40,7 +38,6 @@ internal fun TouchpadPane(
     holder: TouchpadViewHolder,
     onTouchpadAction: (TouchpadAction) -> Unit,
     modifier: Modifier = Modifier,
-    input: TouchpadInput = TouchpadInput.VIEW,
     tuning: PadTuning = PadTuning.DEFAULT,
     plateInset: Dp = 6.dp,
     backdrop: Color = FarraTheme.colors.chassis,
@@ -95,13 +92,11 @@ internal fun TouchpadPane(
                 }
             },
         )
-        if (input == TouchpadInput.SCOPED) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .scopedTouchInput(enabled) { holder.view },
-            )
-        }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .scopedTouchInput(enabled) { holder.view },
+        )
     }
 }
 

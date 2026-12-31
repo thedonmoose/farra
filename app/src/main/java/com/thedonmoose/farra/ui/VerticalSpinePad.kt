@@ -103,7 +103,6 @@ internal fun VerticalSpinePad(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),
-            input = TouchpadInput.SCOPED,
         )
         if (settings.padLayout == PadLayout.SPINE_RIGHT) {
             rail()
@@ -176,7 +175,7 @@ private fun SpineMouseButton(
         enabled = enabled,
         hapticsEnabled = hapticsEnabled,
         onButtonChanged = { down -> onButtonHeld(buttonMask, down) },
-        modifier = modifier,
+        modifier = modifier.systemGestureExclusion(),
     ) { pressed ->
         Column(
             modifier = Modifier
