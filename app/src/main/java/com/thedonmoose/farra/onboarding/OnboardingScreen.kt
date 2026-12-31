@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -54,9 +55,11 @@ internal data class OnboardingUi(
     val footer: OnboardingFooter
         get() = onboardingFooter(state, backend.connection, restorePick, notificationRuntimeGranted, loaded)
 
+    val reservesNotificationSlot: Boolean
+        get() = state.step == OnboardingStep.MINIMIZE && state.rationale == null
+
     val showsNotificationPreview: Boolean
-        get() = state.step == OnboardingStep.MINIMIZE &&
-            state.rationale == null &&
+        get() = reservesNotificationSlot &&
             !state.restorePreviewed &&
             restorePick == RestoreTrigger.NOTIFICATION
 }
@@ -78,6 +81,9 @@ internal const val DEVICE_NOTE = "Tested on AYN Thor · expected on Retroid Pock
 private val BarHeight = 46.dp
 private val FooterHeight = 68.dp
 private val StackedBelow = 600.dp
+private val NotificationSlotHeight = 96.dp
+private val BodyTopPadding = 26.dp
+private val BodyTopPaddingUnderSlot = 8.dp
 
 @Composable
 internal fun OnboardingScreen(ui: OnboardingUi, callbacks: OnboardingCallbacks) {
@@ -86,31 +92,37 @@ internal fun OnboardingScreen(ui: OnboardingUi, callbacks: OnboardingCallbacks) 
         color = FarraTheme.colors.chassis,
         contentColor = FarraTheme.colors.ink,
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding(),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                OnboardingTopBar(ui = ui, onQuit = callbacks.onQuit)
-                OnboardingBody(
-                    ui = ui,
-                    callbacks = callbacks,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                )
-                OnboardingFooterBar(ui = ui, onAction = callbacks.onAction)
+            OnboardingTopBar(ui = ui, onQuit = callbacks.onQuit)
+            if (ui.reservesNotificationSlot) {
+                NotificationSlot(visible = ui.showsNotificationPreview, onRestore = callbacks.onPreviewRestore)
             }
-            if (ui.showsNotificationPreview) {
-                NotificationPreview(
-                    onRestore = callbacks.onPreviewRestore,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 4.dp, start = 8.dp, end = 8.dp),
-                )
-            }
+            OnboardingBody(
+                ui = ui,
+                callbacks = callbacks,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+            OnboardingFooterBar(ui = ui, onAction = callbacks.onAction)
         }
+    }
+}
+
+@Composable
+private fun NotificationSlot(visible: Boolean, onRestore: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = NotificationSlotHeight)
+            .padding(top = 8.dp, start = 8.dp, end = 8.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        if (visible) NotificationPreview(onRestore = onRestore)
     }
 }
 
@@ -174,19 +186,20 @@ private fun OnboardingBody(
                 StepContent(ui, callbacks)
             }
         } else {
+            val topPadding = if (ui.reservesNotificationSlot) BodyTopPaddingUnderSlot else BodyTopPadding
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(start = 32.dp, end = 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(32.dp),
             ) {
-                ScrollingColumn(width = headingWidth(ui.state)) { Heading(ui) }
+                ScrollingColumn(width = headingWidth(ui.state), topPadding = topPadding) { Heading(ui) }
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
-                        .padding(top = 26.dp, bottom = 4.dp),
+                        .padding(top = topPadding, bottom = 4.dp),
                 ) {
                     StepContent(ui, callbacks)
                 }
@@ -196,13 +209,13 @@ private fun OnboardingBody(
 }
 
 @Composable
-private fun ScrollingColumn(width: Dp, content: @Composable ColumnScope.() -> Unit) {
+private fun ScrollingColumn(width: Dp, topPadding: Dp, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .width(width)
             .fillMaxHeight()
             .verticalScroll(rememberScrollState())
-            .padding(top = 26.dp),
+            .padding(top = topPadding),
         content = content,
     )
 }

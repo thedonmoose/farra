@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.view.Display
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -245,6 +246,58 @@ class OnboardingActivityTest {
 
         clickTile(RestoreTrigger.FLOATING_PILL.tileTag)
         compose.onNodeWithText(NOTIFICATION_PREVIEW_NOTE).assertDoesNotExist()
+    }
+
+    private fun assertPreviewClearsContent() {
+        val preview = compose.onNodeWithContentDescription("Farra notification preview").getUnclippedBoundsInRoot()
+        val content = listOf(compose.onNodeWithText("When you minimize Farra")) +
+            RestoreTrigger.entries.map { compose.onNodeWithTag(it.tileTag) }
+        for (node in content) {
+            assertTrue(preview.bottom <= node.getUnclippedBoundsInRoot().top)
+        }
+    }
+
+    private fun tileTop() =
+        compose.onNodeWithTag(RestoreTrigger.NONE.tileTag).getUnclippedBoundsInRoot().top
+
+    @Test
+    fun notificationPreviewSitsAboveTheHeadingAndOptionsWithoutMovingThem() {
+        launch()
+        openMinimize()
+        val before = tileTop()
+
+        clickTile(RestoreTrigger.NOTIFICATION.tileTag)
+
+        assertPreviewClearsContent()
+        assertEquals(before, tileTop())
+    }
+
+    @Test
+    fun expandedNotificationPreviewStillClearsContent() {
+        launch()
+        openMinimize()
+        clickTile(RestoreTrigger.NOTIFICATION.tileTag)
+
+        compose.onNodeWithContentDescription("Show notification actions").performClick()
+        compose.waitForIdle()
+
+        assertPreviewClearsContent()
+    }
+
+    @Test
+    @Config(qualifiers = "w832dp-h400dp-land-369dpi")
+    fun notificationPreviewAndOptionsFitWhenSystemBarsTakeHeight() {
+        launch()
+        openMinimize()
+
+        clickTile(RestoreTrigger.NOTIFICATION.tileTag)
+
+        assertPreviewClearsContent()
+        val footerTop = compose.onNodeWithText("Continue").getUnclippedBoundsInRoot().top
+        for (trigger in RestoreTrigger.entries) {
+            val tile = compose.onNodeWithTag(trigger.tileTag).getUnclippedBoundsInRoot()
+            assertTrue(tile.bottom <= footerTop)
+        }
     }
 
     @Test
