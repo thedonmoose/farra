@@ -73,9 +73,9 @@ private fun TopBarIconButton(
 
 @Composable
 internal fun TopBarActions(
-    onOpenSettings: () -> Unit,
     onQuit: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSettings: (() -> Unit)? = null,
     onMinimize: (() -> Unit)? = null,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -86,11 +86,13 @@ internal fun TopBarActions(
                 onClick = onMinimize,
             )
         }
-        TopBarIconButton(
-            iconRes = R.drawable.ic_settings,
-            description = "Settings",
-            onClick = onOpenSettings,
-        )
+        if (onOpenSettings != null) {
+            TopBarIconButton(
+                iconRes = R.drawable.ic_settings,
+                description = "Settings",
+                onClick = onOpenSettings,
+            )
+        }
         TopBarIconButton(
             iconRes = R.drawable.ic_close,
             description = "Quit Farra",

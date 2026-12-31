@@ -2,12 +2,15 @@ package com.thedonmoose.farra.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 
 private const val SETTINGS_PREFS_NAME = "farra_settings"
 
 class SharedPreferencesKeyValueStore(
     private val prefs: SharedPreferences,
 ) : KeyValueStore {
+    override fun contains(key: String): Boolean = prefs.contains(key)
+
     override fun getFloat(key: String, defaultValue: Float): Float =
         prefs.getFloat(key, defaultValue)
 
@@ -44,9 +47,17 @@ class SharedPreferencesKeyValueStore(
     }
 }
 
-fun createSettingsStore(context: Context): SettingsStore =
-    KeyValueSettingsStore(
-        SharedPreferencesKeyValueStore(
-            context.applicationContext.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE),
+fun createSettingsStore(context: Context): SettingsStore {
+    val appContext = context.applicationContext
+    return KeyValueSettingsStore(
+        store = SharedPreferencesKeyValueStore(
+            appContext.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE),
         ),
+        upgradedInstall = { appContext.isUpgradedInstall() },
     )
+}
+
+private fun Context.isUpgradedInstall(): Boolean {
+    val info = packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+    return info.lastUpdateTime > info.firstInstallTime
+}

@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
@@ -91,6 +92,7 @@ fun TouchpadScreen(
     onReleaseAll: () -> Unit,
     uhidCallbacks: UhidDebugCallbacks,
     capsLockOn: Boolean = false,
+    brandLedColor: Color = FarraTheme.colors.success,
 ) {
     val touchpadHolder = remember { TouchpadViewHolder() }
     val keypressPreviewState = remember { KeypressPreviewState() }
@@ -136,6 +138,7 @@ fun TouchpadScreen(
                 onReleaseAll()
             }
             TouchpadTopBar(
+                brandLedColor = brandLedColor,
                 inputMode = inputMode,
                 onMinimize = {
                     prepareForExit()
@@ -381,6 +384,7 @@ private fun DebugSheetOverlay(
 
 @Composable
 private fun TouchpadTopBar(
+    brandLedColor: Color,
     inputMode: InputMode,
     onMinimize: () -> Unit,
     onQuit: () -> Unit,
@@ -394,7 +398,7 @@ private fun TouchpadTopBar(
             .deckBar()
             .padding(start = 14.dp, end = 4.dp),
         start = {
-            BrandCluster(ledColor = FarraTheme.colors.success)
+            BrandCluster(ledColor = brandLedColor)
         },
         center = {
             DeckSegmentedControl(

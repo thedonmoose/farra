@@ -1,0 +1,512 @@
+package com.thedonmoose.farra.onboarding
+
+import android.Manifest
+import android.app.Activity
+import android.app.Application
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
+import android.os.Bundle
+import android.os.Looper
+import android.provider.Settings
+import android.view.Display
+import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.ViewModelProvider
+import com.thedonmoose.farra.FarraRuntime
+import com.thedonmoose.farra.MainActivity
+import com.thedonmoose.farra.settings.KeyboardLayoutId
+import com.thedonmoose.farra.settings.PadLayout
+import com.thedonmoose.farra.settings.RestoreTrigger
+import com.thedonmoose.farra.settings.createSettingsStore
+import com.thedonmoose.farra.shizuku.ConnectionState
+import com.thedonmoose.farra.ui.InputMode
+import com.thedonmoose.farra.ui.tileTag
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDisplayManager
+import org.robolectric.shadows.ShadowSettings
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w832dp-h468dp-land-369dpi", application = Application::class)
+class OnboardingActivityTest {
+
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    private val device = FakeDevice()
+    private val app: Application get() = RuntimeEnvironment.getApplication()
+    private lateinit var controller: ActivityController<OnboardingActivity>
+    private val activity: OnboardingActivity get() = controller.get()
+
+    @Before
+    fun setUp() {
+        forgetCachedViewModelApplication()
+        device.install()
+        ShadowSettings.setCanDrawOverlays(false)
+    }
+
+    @After
+    fun tearDown() {
+        OnboardingSession.resetForTest()
+        FarraRuntime.resetForTest()
+    }
+
+    private fun forgetCachedViewModelApplication() {
+        ViewModelProvider.AndroidViewModelFactory::class.java
+            .getDeclaredField("_instance")
+            .apply { isAccessible = true }
+            .set(null, null)
+    }
+
+    private fun launch(rerun: Boolean = false, savedState: Bundle? = null) {
+        controller = Robolectric.buildActivity(OnboardingActivity::class.java, OnboardingActivity.intent(app, rerun))
+        controller.create(savedState).start().resume().visible()
+        compose.waitForIdle()
+    }
+
+    private fun await(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + TIMEOUT_MS
+        while (!condition()) {
+            check(System.currentTimeMillis() < deadline) { "Condition not met" }
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        compose.waitForIdle()
+    }
+
+    private val saved get() = createSettingsStore(app).load()
+
+    private val step get() = OnboardingSession.state.value?.step
+
+    private fun click(label: String) {
+        compose.onNodeWithText(label).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun clickTile(tag: String) {
+        compose.onNodeWithTag(tag).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    private fun openControls() {
+        click("Start")
+        await { shows("Connected") }
+        click("Continue")
+    }
+
+    private fun openMinimize() {
+        openControls()
+        click("Continue")
+        assertEquals(OnboardingStep.MINIMIZE, step)
+    }
+
+    private fun shows(text: String): Boolean {
+        compose.waitForIdle()
+        return compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun nextSettingsIntent(): Intent? = shadowOf(activity).peekNextStartedActivityForResult()?.intent
+
+    private fun answerNotificationPrompt(grant: Boolean) {
+        val request = shadowOf(activity).lastRequestedPermission
+        if (grant) shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val result = if (grant) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
+        activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions, intArrayOf(result))
+        compose.waitForIdle()
+    }
+
+    private fun returnFromSettings() {
+        val request = shadowOf(activity).nextStartedActivityForResult
+        shadowOf(activity).receiveResult(request.intent, Activity.RESULT_CANCELED, null)
+        compose.waitForIdle()
+    }
+
+    private fun addSecondScreen(): Int {
+        val id = ShadowDisplayManager.addDisplay("w538dp-h468dp-369dpi")
+        val display = app.getSystemService(DisplayManager::class.java).getDisplay(id)
+        shadowOf(display).setFlags(Display.FLAG_PRESENTATION)
+        return id
+    }
+
+    private fun startedIntents(): List<Intent> = generateSequence { shadowOf(app).nextStartedActivity }.toList()
+
+    @Test
+    fun walksWelcomeConnectControlsAndSavesPicks() {
+        launch()
+        compose.onNodeWithText("The bottom screen becomes a mouse and keyboard").assertExists()
+        compose.onNodeWithText(DEVICE_NOTE).assertExists()
+        compose.onNodeWithContentDescription("Step 1 of 5").assertExists()
+
+        openControls()
+        compose.onNodeWithText("Choose your controls").assertExists()
+        clickTile(PadLayout.SPINE_LEFT.tileTag)
+        await { saved.padLayout == PadLayout.SPINE_LEFT }
+        assertEquals(InputMode.PAD, OnboardingSession.state.value?.inputMode)
+        clickTile(KeyboardLayoutId.SPLIT_THUMB_HANDHELD.tileTag)
+        await { saved.keyboardLayout == KeyboardLayoutId.SPLIT_THUMB_HANDHELD }
+        assertEquals(InputMode.KEYS, OnboardingSession.state.value?.inputMode)
+        compose.onNodeWithTag(KeyboardLayoutId.SPLIT_THUMB_HANDHELD.tileTag).assertIsSelected()
+        assertFalse(saved.onboardingCompleted)
+    }
+
+    @Test
+    fun shizukuPermissionIsRequestedFromTheConnectStep() {
+        device.directWorks = false
+        device.shizukuState = ConnectionState.PermissionRequired(permanentlyDenied = false)
+        launch()
+        click("Start")
+        await { shows("Shizuku needs permission") }
+        assertEquals(0, device.permissionRequests)
+
+        click("Grant Shizuku Permission")
+
+        await { shows("Farra is running through Shizuku.") }
+        assertEquals(1, device.permissionRequests)
+        click("Continue")
+        assertEquals(OnboardingStep.CONTROLS, step)
+    }
+
+    @Test
+    fun unsupportedDeviceStopsSetupUntilRetryFindsABackend() {
+        device.directWorks = false
+        launch()
+        click("Start")
+        await { shows("Can’t connect on this device") }
+        compose.onNodeWithText("Continue").assertDoesNotExist()
+
+        click("Retry")
+        await { shows("Checked again. No change.") }
+
+        device.directWorks = true
+        click("Retry")
+        await { shows("Connected") }
+        click("Continue")
+        assertEquals(OnboardingStep.CONTROLS, step)
+    }
+
+    @Test
+    fun togglingMinimizeOptionsNeverAsksForAPermission() {
+        launch()
+        openMinimize()
+
+        for (trigger in listOf(
+            RestoreTrigger.NOTIFICATION,
+            RestoreTrigger.FLOATING_PILL,
+            RestoreTrigger.NONE,
+            RestoreTrigger.NOTIFICATION,
+            RestoreTrigger.FLOATING_PILL,
+        )) {
+            clickTile(trigger.tileTag)
+            compose.onNodeWithTag(trigger.tileTag).assertIsSelected()
+        }
+
+        assertNull(shadowOf(activity).lastRequestedPermission)
+        assertNull(nextSettingsIntent())
+        assertEquals(RestoreTrigger.NONE, saved.restoreTrigger)
+    }
+
+    @Test
+    fun notificationPreviewShowsOnlyForThatPick() {
+        launch()
+        openMinimize()
+        compose.onNodeWithText(NOTIFICATION_PREVIEW_NOTE).assertDoesNotExist()
+
+        clickTile(RestoreTrigger.NOTIFICATION.tileTag)
+        compose.onNodeWithText(NOTIFICATION_PREVIEW_NOTE).assertExists()
+
+        click("Tap to restore the touchpad")
+        assertEquals(true, OnboardingSession.state.value?.restorePreviewed)
+        compose.onNodeWithText(NOTIFICATION_PREVIEW_NOTE).assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
+        assertEquals(false, OnboardingSession.state.value?.restorePreviewed)
+
+        clickTile(RestoreTrigger.FLOATING_PILL.tileTag)
+        compose.onNodeWithText(NOTIFICATION_PREVIEW_NOTE).assertDoesNotExist()
+    }
+
+    @Test
+    fun noneAdvancesStraightToTryIt() {
+        launch()
+        openMinimize()
+
+        click("Continue")
+
+        assertEquals(OnboardingStep.TRY_IT, step)
+        assertNull(shadowOf(activity).lastRequestedPermission)
+    }
+
+    @Test
+    fun alreadyGrantedPermissionSkipsTheRationale() {
+        ShadowSettings.setCanDrawOverlays(true)
+        launch()
+        openMinimize()
+
+        clickTile(RestoreTrigger.FLOATING_PILL.tileTag)
+        click("Continue")
+
+        assertEquals(OnboardingStep.TRY_IT, step)
+        await { saved.restoreTrigger == RestoreTrigger.FLOATING_PILL }
+    }
+
+    @Test
+    fun notificationRationaleComesBeforeThePromptAndGrantSaves() {
+        launch()
+        openMinimize()
+        clickTile(RestoreTrigger.NOTIFICATION.tileTag)
+        click("Continue")
+        compose.onNodeWithText("Android will ask to send notifications").assertExists()
+        assertNull(shadowOf(activity).lastRequestedPermission)
+
+        click("Continue to Android prompt")
+        assertEquals(
+            listOf(Manifest.permission.POST_NOTIFICATIONS),
+            shadowOf(activity).lastRequestedPermission.requestedPermissions.toList(),
+        )
+        answerNotificationPrompt(grant = true)
+
+        assertEquals(OnboardingStep.TRY_IT, step)
+        await { saved.restoreTrigger == RestoreTrigger.NOTIFICATION }
+    }
+
+    @Test
+    fun notificationRefusalOffersRetryThenSettings() {
+        launch()
+        openMinimize()
+        clickTile(RestoreTrigger.NOTIFICATION.tileTag)
+        click("Continue")
+        click("Continue to Android prompt")
+        answerNotificationPrompt(grant = false)
+        compose.onNodeWithText("Notifications are off").assertExists()
+
+        click("Ask again")
+        answerNotificationPrompt(grant = false)
+        click("Open Settings")
+
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, nextSettingsIntent()?.action)
+        returnFromSettings()
+        click("Continue with None")
+        assertEquals(OnboardingStep.TRY_IT, step)
+        assertEquals(RestoreTrigger.NONE, saved.restoreTrigger)
+    }
+
+    @Test
+    fun overlayGrantSavesPullTabWhenSettingsReturnsAResult() {
+        launch()
+        openMinimize()
+        clickTile(RestoreTrigger.FLOATING_PILL.tileTag)
+        click("Continue")
+        compose.onNodeWithText("Android will ask to display over apps").assertExists()
+        assertNull(nextSettingsIntent())
+
+        click("Open Android Settings")
+        assertEquals(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, nextSettingsIntent()?.action)
+        ShadowSettings.setCanDrawOverlays(true)
+        returnFromSettings()
+
+        assertEquals(OnboardingStep.TRY_IT, step)
+        await { saved.restoreTrigger == RestoreTrigger.FLOATING_PILL }
+        assertFalse(startedIntents().any { it.component?.className == MainActivity::class.java.name })
+    }
+
+    @Test
+    fun overlayGrantSavesPullTabOnResumeWithoutAResult() {
+        launch()
+        openMinimize()
+        clickTile(RestoreTrigger.FLOATING_PILL.tileTag)
+        click("Continue")
+        click("Open Android Settings")
+        controller.pause().stop()
+
+        ShadowSettings.setCanDrawOverlays(true)
+        controller.restart().start().resume()
+        compose.waitForIdle()
+
+        assertEquals(OnboardingStep.TRY_IT, step)
+        await { saved.restoreTrigger == RestoreTrigger.FLOATING_PILL }
+    }
+
+    @Test
+    fun overlayGrantSurvivesProcessDeathWhileSettingsIsOpen() {
+        launch()
+        openMinimize()
+        clickTile(RestoreTrigger.FLOATING_PILL.tileTag)
+        click("Continue")
+        click("Open Android Settings")
+        val state = Bundle()
+        controller.saveInstanceState(state).pause().stop()
+        OnboardingSession.resetForTest()
+
+        ShadowSettings.setCanDrawOverlays(true)
+        launch(savedState = state)
+
+        await { saved.restoreTrigger == RestoreTrigger.FLOATING_PILL }
+        assertEquals(OnboardingStep.TRY_IT, step)
+    }
+
+    @Test
+    fun overlayRefusalContinuesWithNone() {
+        launch()
+        openMinimize()
+        clickTile(RestoreTrigger.FLOATING_PILL.tileTag)
+        click("Continue")
+        click("Open Android Settings")
+        returnFromSettings()
+        compose.onNodeWithText("The Pull Tab is off").assertExists()
+
+        click("Continue with None")
+
+        assertEquals(OnboardingStep.TRY_IT, step)
+        assertEquals(RestoreTrigger.NONE, saved.restoreTrigger)
+    }
+
+    @Test
+    fun useNoneInsteadSkipsThePrompt() {
+        launch()
+        openMinimize()
+        clickTile(RestoreTrigger.NOTIFICATION.tileTag)
+        click("Continue")
+
+        click("Use None instead")
+
+        assertEquals(OnboardingStep.TRY_IT, step)
+        assertNull(shadowOf(activity).lastRequestedPermission)
+    }
+
+    @Test
+    fun finishOnASingleScreenCompletesAndOpensFarraThere() {
+        launch()
+        compose.onNodeWithText(NO_SECOND_SCREEN_NOTE).assertExists()
+        openMinimize()
+        click("Continue")
+        startedIntents()
+
+        click("Finish")
+
+        await { saved.onboardingCompleted }
+        assertTrue(activity.isFinishing)
+        assertNull(OnboardingSession.state.value)
+        assertEquals(MainActivity::class.java.name, startedIntents().single().component?.className)
+    }
+
+    @Test
+    fun secondScreenGetsFarraForThePreview() {
+        val second = addSecondScreen()
+        launch()
+
+        val preview = shadowOf(activity).peekNextStartedActivityForResult()
+
+        assertNotNull(preview)
+        assertEquals(MainActivity::class.java.name, preview.intent.component?.className)
+        assertEquals(second, preview.options?.getInt(LAUNCH_DISPLAY_ID))
+        compose.onNodeWithText(NO_SECOND_SCREEN_NOTE).assertDoesNotExist()
+    }
+
+    @Test
+    fun finishWithThePreviewShowingDoesNotRelaunchFarra() {
+        OnboardingSession.previewDisplayId = addSecondScreen()
+        launch()
+        openMinimize()
+        click("Continue")
+        startedIntents()
+
+        click("Finish")
+
+        await { saved.onboardingCompleted }
+        assertTrue(startedIntents().isEmpty())
+    }
+
+    @Test
+    fun gamepadAContinuesAndBGoesBack() {
+        launch()
+        fun press(code: Int) {
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            compose.waitForIdle()
+        }
+
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        assertEquals(OnboardingStep.WELCOME, step)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(OnboardingStep.CONNECT, step)
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        assertEquals(OnboardingStep.WELCOME, step)
+    }
+
+    @Test
+    fun quitClosesBothScreensAndLeavesSetupUnfinished() {
+        var bottomClosed = false
+        OnboardingSession.registerQuit { bottomClosed = true }
+        launch()
+        openControls()
+
+        compose.onNodeWithContentDescription("Quit Farra").performClick()
+
+        await { activity.isFinishing }
+        assertTrue(bottomClosed)
+        assertFalse(saved.onboardingCompleted)
+    }
+
+    @Test
+    fun removingAnUnfinishedFirstRunClosesTheBottomScreen() {
+        var bottomClosed = false
+        OnboardingSession.registerQuit { bottomClosed = true }
+        launch()
+
+        activity.finish()
+        controller.pause().stop().destroy()
+
+        assertTrue(bottomClosed)
+        assertNull(OnboardingSession.state.value)
+    }
+
+    @Test
+    fun backOnWelcomeKeepsAFirstRunAlive() {
+        launch()
+
+        activity.onBackPressedDispatcher.onBackPressed()
+
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun backOnWelcomeCancelsARerunWithoutQuitting() {
+        var bottomClosed = false
+        OnboardingSession.registerQuit { bottomClosed = true }
+        launch(rerun = true)
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        controller.pause().stop().destroy()
+
+        assertTrue(activity.isFinishing)
+        assertFalse(bottomClosed)
+        assertNull(OnboardingSession.state.value)
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 5_000L
+        const val LAUNCH_DISPLAY_ID = "android.activity.launchDisplayId"
+    }
+}

@@ -1,138 +1,87 @@
 package com.thedonmoose.farra
 
 import android.app.Application
-import android.os.Handler
-import android.os.Looper
-import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import com.thedonmoose.farra.keyboard.KeyboardAction
-import com.thedonmoose.farra.restore.RestoreSession
 import com.thedonmoose.farra.settings.AppSettings
 import com.thedonmoose.farra.settings.KeyboardLayoutId
 import com.thedonmoose.farra.settings.ModifierBehavior
 import com.thedonmoose.farra.settings.PadLayout
 import com.thedonmoose.farra.settings.RestoreTrigger
-import com.thedonmoose.farra.settings.SettingsRepository
-import com.thedonmoose.farra.settings.createSettingsStore
 import com.thedonmoose.farra.shizuku.BackendMode
 import com.thedonmoose.farra.shizuku.BackendUiState
-import com.thedonmoose.farra.shizuku.HidBackendController
 import com.thedonmoose.farra.touchpad.TouchpadAction
 import kotlinx.coroutines.flow.StateFlow
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
-    private val settingsRepository = SettingsRepository(
-        storeProvider = { createSettingsStore(application) },
-        loadOnInit = false,
-    )
-    private val backendController = HidBackendController(application)
-    private val settingsExecutor = Executors.newSingleThreadExecutor()
-    private val executorLock = Any()
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private var released = false
+    private val runtime = FarraRuntime.acquire(application)
+    private val backendController = runtime.backend
 
     val state: StateFlow<BackendUiState> = backendController.state
 
     val capsLockOn: StateFlow<Boolean> = backendController.capsLockOn
 
-    val settings: StateFlow<AppSettings> = settingsRepository.settings
-    val settingsLoaded: StateFlow<Boolean> = settingsRepository.loaded
-
-    init {
-        settingsExecutor.execute {
-            runCatching {
-                val initial = settingsRepository.ensureLoaded()
-                postToMain { backendController.start(initial.backendMode) }
-            }.onFailure {
-                Log.e(TAG, "Failed to load settings", it)
-                postToMain { backendController.start(AppSettings().backendMode) }
-            }
-        }
-    }
+    val settings: StateFlow<AppSettings> = runtime.settings
+    val settingsLoaded: StateFlow<Boolean> = runtime.settingsLoaded
 
     fun setBackendMode(mode: BackendMode) {
-        updateSettings(applyBackendMode = true) { it.copy(backendMode = mode) }
+        runtime.update(applyBackendMode = true) { it.copy(backendMode = mode) }
     }
 
     fun setPointerSensitivity(pointerSensitivity: Float) {
-        updateSettings { it.copy(pointerSensitivity = pointerSensitivity) }
+        runtime.update { it.copy(pointerSensitivity = pointerSensitivity) }
     }
 
     fun setScrollSpeed(scrollSpeed: Float) {
-        updateSettings { it.copy(scrollSpeed = scrollSpeed) }
+        runtime.update { it.copy(scrollSpeed = scrollSpeed) }
     }
 
     fun setNaturalScroll(naturalScroll: Boolean) {
-        updateSettings { it.copy(naturalScroll = naturalScroll) }
+        runtime.update { it.copy(naturalScroll = naturalScroll) }
     }
 
     fun setPadLayout(padLayout: PadLayout) {
-        updateSettings { it.copy(padLayout = padLayout) }
+        runtime.update { it.copy(padLayout = padLayout) }
     }
 
     fun setHapticsEnabled(hapticsEnabled: Boolean) {
-        updateSettings { it.copy(hapticsEnabled = hapticsEnabled) }
+        runtime.update { it.copy(hapticsEnabled = hapticsEnabled) }
     }
 
     fun setKeypressPreviewEnabled(keypressPreviewEnabled: Boolean) {
-        updateSettings { it.copy(keypressPreviewEnabled = keypressPreviewEnabled) }
+        runtime.update { it.copy(keypressPreviewEnabled = keypressPreviewEnabled) }
     }
 
     fun setKeepScreenOn(keepScreenOn: Boolean) {
-        updateSettings { it.copy(keepScreenOn = keepScreenOn) }
+        runtime.update { it.copy(keepScreenOn = keepScreenOn) }
     }
 
     fun setRestoreTrigger(restoreTrigger: RestoreTrigger) {
-        updateSettings { it.copy(restoreTrigger = restoreTrigger) }
+        runtime.update { it.copy(restoreTrigger = restoreTrigger) }
     }
 
     fun setKeyboardLayout(keyboardLayout: KeyboardLayoutId) {
-        updateSettings { it.copy(keyboardLayout = keyboardLayout) }
+        runtime.update { it.copy(keyboardLayout = keyboardLayout) }
     }
 
     fun setModifierBehavior(modifierBehavior: ModifierBehavior) {
-        updateSettings { it.copy(modifierBehavior = modifierBehavior) }
+        runtime.update { it.copy(modifierBehavior = modifierBehavior) }
     }
 
     fun setLongPressDragEnabled(enabled: Boolean) {
-        updateSettings { it.copy(longPressDragEnabled = enabled) }
+        runtime.update { it.copy(longPressDragEnabled = enabled) }
     }
 
     fun setLongPressDragTimeoutMs(timeoutMs: Int) {
-        updateSettings { it.copy(longPressDragTimeoutMs = timeoutMs) }
+        runtime.update { it.copy(longPressDragTimeoutMs = timeoutMs) }
+    }
+
+    fun completeOnboarding() {
+        runtime.update { it.copy(onboardingCompleted = true) }
     }
 
     fun resetSettingsToDefaults() {
-        updateSettings(applyBackendMode = true) { AppSettings() }
-    }
-
-    private fun isReleased(): Boolean = synchronized(executorLock) { released }
-
-    private fun postToMain(block: () -> Unit) {
-        mainHandler.post {
-            if (!isReleased()) block()
-        }
-    }
-
-    private fun updateSettings(
-        applyBackendMode: Boolean = false,
-        transform: (AppSettings) -> AppSettings,
-    ) {
-        synchronized(executorLock) {
-            if (released) return
-            settingsExecutor.execute {
-                runCatching {
-                    val updated = settingsRepository.update(transform)
-                    if (applyBackendMode) {
-                        postToMain { backendController.setBackendMode(updated.backendMode) }
-                    }
-                }.onFailure {
-                    Log.e(TAG, "Failed to update settings", it)
-                }
-            }
-        }
+        runtime.update(applyBackendMode = true) { it.resetToDefaults() }
     }
 
     fun requestPermission() = backendController.requestPermission()
@@ -182,37 +131,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun releaseAll() = backendController.releaseAll()
 
-    fun quit(onFinished: () -> Unit) {
-        val finished = AtomicBoolean(false)
-        val finishOnce = {
-            if (finished.compareAndSet(false, true)) {
-                mainHandler.post(onFinished)
-            }
-        }
-        mainHandler.postDelayed(finishOnce, QUIT_TIMEOUT_MS)
-        backendController.releaseAll()
-        backendController.release { finishOnce() }
-    }
+    fun quit(onFinished: () -> Unit) = runtime.quit(onFinished)
 
-    private val headlessQuit: (() -> Unit) -> Unit = { onFinished -> quit(onFinished) }
-
-    init {
-        RestoreSession.registerFallback(headlessQuit)
-    }
-
-    override fun onCleared() {
-        RestoreSession.unregisterFallback(headlessQuit)
-        backendController.releaseAll()
-        backendController.release()
-        synchronized(executorLock) {
-            released = true
-            settingsExecutor.shutdown()
-        }
-        mainHandler.removeCallbacksAndMessages(null)
-    }
-
-    private companion object {
-        const val TAG = "MainViewModel"
-        const val QUIT_TIMEOUT_MS = 400L
-    }
+    override fun onCleared() = runtime.release()
 }
