@@ -1,9 +1,7 @@
 package com.thedonmoose.farra.ui
 
 import android.app.Application
-import android.content.ComponentName
 import android.os.Looper
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,11 +26,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -270,13 +266,6 @@ class BottomPadTouchTest {
     private fun pad(action: TouchpadAction): Event = Event.Pad(action)
 
     private fun padAction(event: Event): TouchpadAction = (event as Event.Pad).action
-
-    private class HostActivityRule : ExternalResource() {
-        override fun before() {
-            val app = RuntimeEnvironment.getApplication()
-            shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, ComponentActivity::class.java))
-        }
-    }
 
     private companion object {
         const val PAD_FINGER = 0

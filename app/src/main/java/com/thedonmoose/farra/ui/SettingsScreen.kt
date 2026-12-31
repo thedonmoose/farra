@@ -227,12 +227,13 @@ fun SettingsScreen(
                                 },
                                 onKeepScreenOnChange = onKeepScreenOnChange,
                                 onKeypressPreviewEnabledChange = onKeypressPreviewEnabledChange,
+                                debugPanelEnabled = sessionActionsEnabled,
+                                onOpenDebugPanel = onOpenDebugPanel,
                             )
                         }
                         val sessionCard: @Composable () -> Unit = {
                             SessionActionsCard(
                                 enabled = sessionActionsEnabled,
-                                onOpenDebugPanel = onOpenDebugPanel,
                                 onReleaseAllInputs = onReleaseAllInputs,
                                 onDisconnect = onDisconnect,
                             )
@@ -532,7 +533,6 @@ private val ModifierBehavior.label: String
 @Composable
 private fun SessionActionsCard(
     enabled: Boolean,
-    onOpenDebugPanel: () -> Unit,
     onReleaseAllInputs: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
@@ -545,12 +545,6 @@ private fun SessionActionsCard(
             },
             style = FarraTheme.typography.body,
             color = FarraTheme.colors.inkDim,
-        )
-        DeckButton(
-            label = "Debug Panel",
-            onClick = onOpenDebugPanel,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth(),
         )
         DeckButton(
             label = "Release All Inputs",
@@ -648,6 +642,8 @@ private fun AdvancedSettingsCard(
     onLongPressTimeoutCommit: () -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
     onKeypressPreviewEnabledChange: (Boolean) -> Unit,
+    debugPanelEnabled: Boolean,
+    onOpenDebugPanel: () -> Unit,
 ) {
     val bringIntoView = remember { BringIntoViewRequester() }
     LaunchedEffect(expanded) {
@@ -705,6 +701,13 @@ private fun AdvancedSettingsCard(
             checked = settings.keypressPreviewEnabled,
             onCheckedChange = onKeypressPreviewEnabledChange,
             enabled = enabled,
+        )
+        DeckDivider()
+        DeckButton(
+            label = "Debug Panel",
+            onClick = onOpenDebugPanel,
+            enabled = debugPanelEnabled,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
