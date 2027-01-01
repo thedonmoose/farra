@@ -168,10 +168,10 @@ class OnboardingActivityTest {
         openControls()
         compose.onNodeWithText("Choose your controls").assertExists()
         clickTile(PadLayout.SPINE_LEFT.tileTag)
-        await { saved.padLayout == PadLayout.SPINE_LEFT }
+        awaitPad(PadLayout.SPINE_LEFT)
         assertEquals(InputMode.PAD, OnboardingSession.state.value?.inputMode)
         clickTile(KeyboardLayoutId.SPLIT_THUMB_HANDHELD.tileTag)
-        await { saved.keyboardLayout == KeyboardLayoutId.SPLIT_THUMB_HANDHELD }
+        awaitKeyboard(KeyboardLayoutId.SPLIT_THUMB_HANDHELD)
         assertEquals(InputMode.KEYS, OnboardingSession.state.value?.inputMode)
         compose.onNodeWithTag(KeyboardLayoutId.SPLIT_THUMB_HANDHELD.tileTag).assertIsSelected()
         assertFalse(saved.onboardingCompleted)
