@@ -27,8 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -38,7 +36,6 @@ import com.thedonmoose.farra.R
 import com.thedonmoose.farra.settings.AppSettings
 import com.thedonmoose.farra.settings.PadLayout
 import com.thedonmoose.farra.settings.RestoreTrigger
-import com.thedonmoose.farra.ui.GamepadGlyph
 import com.thedonmoose.farra.ui.KeyboardLayoutSelector
 import com.thedonmoose.farra.ui.SchematicSelector
 import com.thedonmoose.farra.ui.SelectableTile
@@ -66,7 +63,7 @@ private fun OnboardingPanel(modifier: Modifier = Modifier, content: @Composable 
 @Composable
 internal fun ControlsPanel(settings: AppSettings, loaded: Boolean, callbacks: OnboardingCallbacks) {
     OnboardingPanel {
-        ControlHeader(title = "Pad Buttons", previous = "LB", next = "RB")
+        ControlHeader(title = "Pad Buttons", pair = ShoulderPair.BUMPERS)
         SchematicSelector(
             options = PadLayout.entries,
             selected = settings.padLayout,
@@ -79,8 +76,7 @@ internal fun ControlsPanel(settings: AppSettings, loaded: Boolean, callbacks: On
         )
         ControlHeader(
             title = "Keyboard Layout",
-            previous = "LT",
-            next = "RT",
+            pair = ShoulderPair.TRIGGERS,
             modifier = Modifier.padding(top = 4.dp),
         )
         KeyboardLayoutSelector(
@@ -94,19 +90,13 @@ internal fun ControlsPanel(settings: AppSettings, loaded: Boolean, callbacks: On
 }
 
 @Composable
-private fun ControlHeader(title: String, previous: String, next: String, modifier: Modifier = Modifier) {
+private fun ControlHeader(title: String, pair: ShoulderPair, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text = title, style = FarraTheme.typography.label, modifier = Modifier.weight(1f))
-        Row(
-            modifier = Modifier.clearAndSetSemantics { contentDescription = "$previous and $next change $title" },
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            GamepadGlyph(label = previous, ink = FarraTheme.colors.inkMod)
-            GamepadGlyph(label = next, ink = FarraTheme.colors.inkMod)
-        }
+        CycleHint(pair = pair, title = title)
     }
 }
 

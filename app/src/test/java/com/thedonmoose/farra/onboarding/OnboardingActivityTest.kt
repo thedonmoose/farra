@@ -15,6 +15,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
@@ -562,6 +563,40 @@ class OnboardingActivityTest {
 
         compose.onNodeWithContentDescription("LB and RB change Pad Buttons").assertExists()
         compose.onNodeWithContentDescription("LT and RT change Keyboard Layout").assertExists()
+    }
+
+    private fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot()
+
+    @Test
+    fun bumpersAreFlatAndTriggersAreDeeper() {
+        launch()
+        openControls()
+
+        for (label in listOf("LB", "RB")) {
+            val bumper = bounds(glyphTag(label))
+            assertTrue(bumper.right - bumper.left >= (bumper.bottom - bumper.top) * 1.8f)
+        }
+        for (label in listOf("LT", "RT")) {
+            val trigger = bounds(glyphTag(label))
+            val bumper = bounds(glyphTag("LB"))
+            assertTrue(trigger.bottom - trigger.top > (bumper.bottom - bumper.top) * 1.4f)
+        }
+    }
+
+    @Test
+    fun chevronsFrameEachPair() {
+        launch()
+        openControls()
+
+        for (pair in ShoulderPair.entries) {
+            val left = bounds(chevronTag(pair.previous))
+            val previous = bounds(glyphTag(pair.previous))
+            val next = bounds(glyphTag(pair.next))
+            val right = bounds(chevronTag(pair.next))
+            assertTrue(left.right <= previous.left)
+            assertTrue(previous.right <= next.left)
+            assertTrue(next.right <= right.left)
+        }
     }
 
     @Test

@@ -294,7 +294,7 @@ internal fun DeckButton(
 }
 
 @Composable
-internal fun GamepadGlyph(label: String, ink: Color, modifier: Modifier = Modifier) {
+private fun GamepadGlyph(label: String, ink: Color, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .height(GlyphSize)
