@@ -58,6 +58,9 @@ class MainActivity : ComponentActivity() {
     private val minimizeFallback = Runnable { revealHomeIfStillResumed() }
     private val quitFromNotification: () -> Unit = { quitApp() }
     private val quitFromOnboarding: () -> Unit = { quitApp() }
+    private val closeOnboardingPreview: () -> Unit = {
+        if (currentDisplayId != Display.DEFAULT_DISPLAY) finishAndRemoveTask()
+    }
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -79,6 +82,7 @@ class MainActivity : ComponentActivity() {
         refreshRestorePermissions()
         RestoreSession.register(quitFromNotification)
         OnboardingSession.registerQuit(quitFromOnboarding)
+        OnboardingSession.registerClosePreview(closeOnboardingPreview)
         updateNonFocusableFlag(shouldUseNonFocusableWindow(displayId = currentDisplayId))
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
@@ -420,6 +424,7 @@ class MainActivity : ComponentActivity() {
         cancelMinimizeFallback()
         RestoreSession.unregister(quitFromNotification)
         OnboardingSession.unregisterQuit(quitFromOnboarding)
+        OnboardingSession.unregisterClosePreview(closeOnboardingPreview)
         if (isFinishing) RestoreCoordinator.dismissAll(this)
         super.onDestroy()
     }

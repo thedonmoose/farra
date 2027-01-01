@@ -8,10 +8,17 @@ import kotlinx.coroutines.flow.update
 internal object OnboardingSession {
     private val mutableState = MutableStateFlow<OnboardingState?>(null)
     private val quitHandlers = linkedSetOf<() -> Unit>()
+    private val closePreviewHandlers = linkedSetOf<() -> Unit>()
 
     val state: StateFlow<OnboardingState?> = mutableState.asStateFlow()
 
+    var requestedPreviewDisplayId: Int? = null
+
     var previewDisplayId: Int? = null
+        set(value) {
+            field = value
+            if (value == requestedPreviewDisplayId) requestedPreviewDisplayId = null
+        }
 
     fun start(initial: OnboardingState) {
         mutableState.compareAndSet(null, initial)
@@ -23,6 +30,7 @@ internal object OnboardingSession {
 
     fun end() {
         mutableState.value = null
+        requestedPreviewDisplayId = null
     }
 
     fun registerQuit(handler: () -> Unit) {
@@ -37,9 +45,22 @@ internal object OnboardingSession {
         quitHandlers.toList().forEach { it() }
     }
 
+    fun registerClosePreview(handler: () -> Unit) {
+        closePreviewHandlers.add(handler)
+    }
+
+    fun unregisterClosePreview(handler: () -> Unit) {
+        closePreviewHandlers.remove(handler)
+    }
+
+    fun requestClosePreview() {
+        closePreviewHandlers.toList().forEach { it() }
+    }
+
     fun resetForTest() {
         end()
         quitHandlers.clear()
+        closePreviewHandlers.clear()
         previewDisplayId = null
     }
 }

@@ -53,6 +53,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDisplayManager
 import org.robolectric.shadows.ShadowSettings
+import java.util.concurrent.CountDownLatch
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w832dp-h468dp-land-369dpi", application = Application::class)
@@ -201,9 +202,14 @@ class OnboardingActivityTest {
         await { shows("Can’t connect on this device") }
         compose.onNodeWithText("Continue").assertDoesNotExist()
 
+        val gate = CountDownLatch(1)
+        device.probeGate = gate
         click("Retry")
+        compose.onNodeWithText("Checked again. No change.").assertDoesNotExist()
+        gate.countDown()
         await { shows("Checked again. No change.") }
 
+        device.probeGate = null
         device.directWorks = true
         click("Retry")
         await { shows("Connected") }
@@ -473,11 +479,7 @@ class OnboardingActivityTest {
         val second = addSecondScreen()
         launch()
 
-        val preview = shadowOf(activity).peekNextStartedActivityForResult()
-
-        assertNotNull(preview)
-        assertEquals(MainActivity::class.java.name, preview.intent.component?.className)
-        assertEquals(second, preview.options?.getInt(LAUNCH_DISPLAY_ID))
+        assertEquals(MainActivity::class.java.name to second, requestedActivities().first())
         compose.onNodeWithText(NO_SECOND_SCREEN_NOTE).assertDoesNotExist()
     }
 
@@ -787,6 +789,174 @@ class OnboardingActivityTest {
         assertTrue(activity.isFinishing)
         assertFalse(bottomClosed)
         assertNull(OnboardingSession.state.value)
+    }
+
+    private fun requestedActivities(): List<Pair<String?, Int?>> =
+        generateSequence { shadowOf(activity).nextStartedActivityForResult }
+            .map { it.intent.component?.className to it.options?.getInt(LAUNCH_DISPLAY_ID) }
+            .toList()
+            .asReversed()
+
+    private fun previewThenTopScreen(second: Int) = listOf<Pair<String?, Int?>>(
+        MainActivity::class.java.name to second,
+        OnboardingActivity::class.java.name to Display.DEFAULT_DISPLAY,
+    )
+
+    @Test
+    fun thePreviewRequestHandsFocusBackToTheTopScreenOnce() {
+        val second = addSecondScreen()
+        launch()
+        assertEquals(previewThenTopScreen(second), requestedActivities())
+
+        controller.newIntent(OnboardingActivity.intent(app, false))
+        controller.pause().resume()
+        click("Start")
+
+        assertEquals(emptyList<Pair<String?, Int?>>(), requestedActivities())
+    }
+
+    @Test
+    fun aClosedPreviewIsRequestedAgain() {
+        val second = addSecondScreen()
+        launch()
+        requestedActivities()
+        OnboardingSession.previewDisplayId = second
+        OnboardingSession.previewDisplayId = null
+
+        controller.pause().resume()
+
+        assertEquals(previewThenTopScreen(second), requestedActivities())
+    }
+
+    @Test
+    fun aPreviewThatNeverArrivedIsRequestedAgainAfterSetupWasHidden() {
+        val second = addSecondScreen()
+        launch()
+        requestedActivities()
+
+        controller.pause().stop().restart().start().resume()
+
+        assertEquals(previewThenTopScreen(second), requestedActivities())
+    }
+
+    @Test
+    fun aDisplayChangeWhileStoppedDoesNotRelaunchTheBottomScreen() {
+        addSecondScreen()
+        launch()
+        controller.pause().stop()
+        startedIntents()
+
+        ShadowDisplayManager.addDisplay("w320dp-h240dp")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(startedIntents().isEmpty())
+    }
+
+    @Test
+    fun aButtonReleaseWithoutItsPressIsIgnored() {
+        launch()
+
+        key(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_UP)
+        assertEquals(OnboardingStep.WELCOME, step)
+
+        click("Start")
+        key(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.ACTION_UP)
+        assertEquals(OnboardingStep.CONNECT, step)
+    }
+
+    @Test
+    fun pausingForgetsAPressInFlight() {
+        launch()
+        key(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_DOWN)
+
+        controller.pause().resume()
+        key(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_UP)
+
+        assertEquals(OnboardingStep.WELCOME, step)
+    }
+
+    @Test
+    fun continuingWithTheSavedOptionKeepsItInSetupState() {
+        val store = createSettingsStore(app)
+        store.save(store.load().copy(onboardingCompleted = true, restoreTrigger = RestoreTrigger.FLOATING_PILL))
+        launch(rerun = true)
+        openMinimize()
+        assertNull(OnboardingSession.state.value?.restorePick)
+
+        click("Continue")
+
+        assertEquals(RestoreTrigger.FLOATING_PILL, OnboardingSession.state.value?.restorePick)
+    }
+
+    @Test
+    fun bumpersCycleTheMinimizeOptionsWithoutAsking() {
+        launch()
+        openMinimize()
+        compose.onNodeWithContentDescription("LB and RB change Minimize & Restore").assertExists()
+        fun assertPicked(trigger: RestoreTrigger) {
+            assertEquals(trigger, OnboardingSession.state.value?.restorePick)
+            compose.onNodeWithTag(trigger.tileTag).assertIsSelected()
+        }
+
+        tap(KeyEvent.KEYCODE_BUTTON_R1)
+        assertPicked(RestoreTrigger.NOTIFICATION)
+        tap(KeyEvent.KEYCODE_BUTTON_R1)
+        assertPicked(RestoreTrigger.FLOATING_PILL)
+        tap(KeyEvent.KEYCODE_BUTTON_R1)
+        assertPicked(RestoreTrigger.NONE)
+        tap(KeyEvent.KEYCODE_BUTTON_L1)
+        assertPicked(RestoreTrigger.FLOATING_PILL)
+        key(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.ACTION_DOWN, repeat = 1)
+        assertPicked(RestoreTrigger.FLOATING_PILL)
+        tap(KeyEvent.KEYCODE_BUTTON_L1)
+        assertPicked(RestoreTrigger.NOTIFICATION)
+
+        assertNull(OnboardingSession.state.value?.rationale)
+        assertNull(shadowOf(activity).lastRequestedPermission)
+        assertNull(nextSettingsIntent())
+        settleSettings()
+        assertEquals(RestoreTrigger.NONE, saved.restoreTrigger)
+        assertEquals(PadLayout.BOTTOM, saved.padLayout)
+    }
+
+    @Test
+    fun bumpersLeaveTheChoiceAloneOnTheRationale() {
+        launch()
+        openMinimize()
+        tap(KeyEvent.KEYCODE_BUTTON_R1)
+        click("Continue")
+        assertEquals(Rationale.ASK, OnboardingSession.state.value?.rationale)
+
+        tap(KeyEvent.KEYCODE_BUTTON_R1)
+        tap(KeyEvent.KEYCODE_BUTTON_L1)
+        tap(KeyEvent.KEYCODE_BUTTON_L1)
+
+        assertEquals(RestoreTrigger.NOTIFICATION, OnboardingSession.state.value?.restorePick)
+        assertEquals(Rationale.ASK, OnboardingSession.state.value?.rationale)
+        assertNull(shadowOf(activity).lastRequestedPermission)
+    }
+
+    @Test
+    fun backOnWelcomeClosesTheBottomPreviewOfAFirstRun() {
+        var closes = 0
+        OnboardingSession.registerClosePreview { closes++ }
+        launch()
+
+        activity.onBackPressedDispatcher.onBackPressed()
+
+        assertEquals(1, closes)
+        assertNotNull(OnboardingSession.state.value)
+    }
+
+    @Test
+    fun cancellingARerunLeavesTheBottomScreenOpen() {
+        var closes = 0
+        OnboardingSession.registerClosePreview { closes++ }
+        launch(rerun = true)
+
+        activity.onBackPressedDispatcher.onBackPressed()
+
+        assertEquals(0, closes)
     }
 
     private companion object {

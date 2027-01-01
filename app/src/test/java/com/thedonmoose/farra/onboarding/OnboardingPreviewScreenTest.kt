@@ -5,11 +5,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.thedonmoose.farra.settings.AppSettings
 import com.thedonmoose.farra.settings.RestoreTrigger
 import com.thedonmoose.farra.shizuku.ActiveBackend
@@ -94,6 +98,43 @@ class OnboardingPreviewScreenTest {
             compose.onNodeWithContentDescription("Preview").assertExists()
             compose.onNodeWithText("KEYS").assertDoesNotExist()
         }
+    }
+
+    private fun tapQuit() {
+        compose.onRoot().performTouchInput { click(Offset(width - 24 * density, 23 * density)) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun quitStaysReachableOnTheIntroPreviews() {
+        for (step in listOf(OnboardingStep.WELCOME, OnboardingStep.CONNECT)) {
+            show(step)
+            compose.onNodeWithContentDescription("Preview").assertTopPositionInRootIsEqualTo(46.dp)
+            tapQuit()
+        }
+
+        assertEquals(2, quits)
+    }
+
+    @Test
+    fun tryItLeavesOnlyTheModeSwitchAndQuitActive() {
+        show(OnboardingStep.TRY_IT)
+
+        compose.onNodeWithContentDescription("Minimize Farra").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Settings").assertDoesNotExist()
+        compose.onNodeWithText("KEYS").performClick()
+        compose.onNodeWithContentDescription("Quit Farra").performClick()
+
+        assertEquals(listOf(InputMode.KEYS), modes)
+        assertEquals(1, quits)
+    }
+
+    @Test
+    fun controlsKeepTheFullTopBar() {
+        show(OnboardingStep.CONTROLS)
+
+        compose.onNodeWithContentDescription("Minimize Farra").assertExists()
+        compose.onNodeWithContentDescription("Settings").assertExists()
     }
 
     @Test

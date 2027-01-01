@@ -1,6 +1,7 @@
 package com.thedonmoose.farra.onboarding
 
 import android.Manifest
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thedonmoose.farra.MainActivity
@@ -35,6 +37,7 @@ import com.thedonmoose.farra.settings.RestoreTrigger
 import com.thedonmoose.farra.settings.isPermissionGranted
 import com.thedonmoose.farra.shizuku.ConnectionState
 import com.thedonmoose.farra.startOnDisplay
+import com.thedonmoose.farra.stepFrom
 import com.thedonmoose.farra.ui.InputMode
 import com.thedonmoose.farra.ui.theme.FarraTheme
 import kotlinx.coroutines.delay
@@ -47,6 +50,7 @@ class OnboardingActivity : ComponentActivity() {
     private var secondaryDisplayId by mutableIntStateOf(Display.DEFAULT_DISPLAY)
     private var isQuitting = false
     private var completed = false
+    private val heldFooterKeys = mutableSetOf<Int>()
     private val leftTrigger = TriggerPull()
     private val rightTrigger = TriggerPull()
     private val quitHandler: () -> Unit = { quit() }
@@ -137,6 +141,16 @@ class OnboardingActivity : ComponentActivity() {
         refreshStaleConnection()
     }
 
+    override fun onPause() {
+        heldFooterKeys.clear()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        OnboardingSession.requestedPreviewDisplayId = null
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         ensurePreview()
@@ -161,8 +175,8 @@ class OnboardingActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         when (event.keyCode) {
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B -> onFooterKey(event)
-            KeyEvent.KEYCODE_BUTTON_L1 -> if (event.isFirstPress) stepPadLayout(PREVIOUS)
-            KeyEvent.KEYCODE_BUTTON_R1 -> if (event.isFirstPress) stepPadLayout(NEXT)
+            KeyEvent.KEYCODE_BUTTON_L1 -> if (event.isFirstPress) onBumper(PREVIOUS)
+            KeyEvent.KEYCODE_BUTTON_R1 -> if (event.isFirstPress) onBumper(NEXT)
             KeyEvent.KEYCODE_BUTTON_L2 -> onTriggerKey(event, leftTrigger, PREVIOUS)
             KeyEvent.KEYCODE_BUTTON_R2 -> onTriggerKey(event, rightTrigger, NEXT)
             else -> return super.dispatchKeyEvent(event)
@@ -182,7 +196,8 @@ class OnboardingActivity : ComponentActivity() {
         get() = action == KeyEvent.ACTION_DOWN && repeatCount == 0
 
     private fun onFooterKey(event: KeyEvent) {
-        if (event.action != KeyEvent.ACTION_UP || event.isCanceled) return
+        if (event.isFirstPress) heldFooterKeys.add(event.keyCode)
+        if (event.action != KeyEvent.ACTION_UP || !heldFooterKeys.remove(event.keyCode) || event.isCanceled) return
         val footer = footer() ?: return
         val button = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) footer.primary else footer.back
         if (button != null && button.enabled) perform(button.action)
@@ -210,6 +225,19 @@ class OnboardingActivity : ComponentActivity() {
 
     private fun controlsAcceptInput(): Boolean =
         currentState?.step == OnboardingStep.CONTROLS && viewModel.settingsLoaded.value
+
+    private fun onBumper(delta: Int) {
+        stepPadLayout(delta)
+        stepRestorePick(delta)
+    }
+
+    private fun stepRestorePick(delta: Int) {
+        val state = currentState ?: return
+        if (state.step != OnboardingStep.MINIMIZE || state.rationale != null) return
+        if (!viewModel.settingsLoaded.value) return
+        val settings = viewModel.settings.value
+        OnboardingSession.update { it.pick(RestoreTrigger.entries.stepFrom(it.restorePick(settings), delta)) }
+    }
 
     private fun stepPadLayout(delta: Int) {
         if (!controlsAcceptInput()) return
@@ -241,8 +269,8 @@ class OnboardingActivity : ComponentActivity() {
             OnboardingAction.GRANT_SHIZUKU -> viewModel.requestPermission()
             OnboardingAction.OPEN_SHIZUKU -> openShizuku()
             OnboardingAction.RETRY -> {
-                OnboardingSession.update { it.copy(connectionRetried = true) }
-                viewModel.refresh()
+                OnboardingSession.update { it.copy(connectionRetried = false) }
+                viewModel.refresh { OnboardingSession.update { it.copy(connectionRetried = true) } }
             }
             OnboardingAction.CONNECT -> viewModel.connect()
             OnboardingAction.PROMPT_PERMISSION -> promptPermission()
@@ -263,7 +291,7 @@ class OnboardingActivity : ComponentActivity() {
         if (stage == null) {
             keepRestore(pick)
         } else {
-            OnboardingSession.update { it.explain(stage) }
+            OnboardingSession.update { it.copy(restorePick = pick).explain(stage) }
         }
     }
 
@@ -337,14 +365,20 @@ class OnboardingActivity : ComponentActivity() {
 
     private fun onDisplaysChanged() {
         secondaryDisplayId = selectLaunchDisplayId(this)
-        ensurePreview()
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) ensurePreview()
     }
 
     private fun ensurePreview() {
         val target = secondaryDisplayId
-        if (target == Display.DEFAULT_DISPLAY || currentState == null) return
+        val state = currentState ?: return
+        if (target == Display.DEFAULT_DISPLAY) return
         if (OnboardingSession.previewDisplayId == target) return
-        startOnDisplay(farraIntent(), target)
+        if (OnboardingSession.requestedPreviewDisplayId == target) return
+        OnboardingSession.requestedPreviewDisplayId = target
+        val onTarget = ActivityOptions.makeBasic().setLaunchDisplayId(target).toBundle()
+        if (runCatching { startActivity(farraIntent(), onTarget) }.isSuccess) {
+            startOnDisplay(intent(this, state.rerun), Display.DEFAULT_DISPLAY)
+        }
     }
 
     private fun farraIntent(): Intent = Intent(this, MainActivity::class.java)
@@ -356,7 +390,10 @@ class OnboardingActivity : ComponentActivity() {
         when {
             state.canGoBack -> OnboardingSession.update { it.back() }
             state.rerun -> finishAndRemoveTask()
-            else -> moveTaskToBack(true)
+            else -> {
+                OnboardingSession.requestClosePreview()
+                moveTaskToBack(true)
+            }
         }
     }
 

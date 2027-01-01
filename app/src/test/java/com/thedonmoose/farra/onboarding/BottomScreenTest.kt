@@ -17,6 +17,7 @@ import com.thedonmoose.farra.MainActivity
 import com.thedonmoose.farra.settings.createSettingsStore
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -91,6 +92,17 @@ class BottomScreenTest {
 
         compose.onNodeWithContentDescription("Preview").assertDoesNotExist()
         assertTrue(!activity.isFocusable())
+    }
+
+    @Test
+    fun theBottomPreviewCanBeClosedWithoutEndingSetup() {
+        OnboardingSession.start(OnboardingState())
+        val activity = launchOnSecondScreen()
+
+        OnboardingSession.requestClosePreview()
+
+        assertTrue(activity.isFinishing)
+        assertNotNull(OnboardingSession.state.value)
     }
 
     @Test

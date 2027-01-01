@@ -98,7 +98,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun disconnect() = backendController.disconnect()
 
-    fun refresh() = backendController.refresh()
+    fun refresh(onChecked: () -> Unit = {}) = backendController.refresh(onChecked)
 
     fun ensureUhidDevices() = backendController.ensureUhidDevices()
 
@@ -144,4 +144,4 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() = runtime.release()
 }
 
-private fun <T> List<T>.stepFrom(current: T, delta: Int): T = this[(indexOf(current) + delta).mod(size)]
+internal fun <T> List<T>.stepFrom(current: T, delta: Int): T = this[(indexOf(current) + delta).mod(size)]

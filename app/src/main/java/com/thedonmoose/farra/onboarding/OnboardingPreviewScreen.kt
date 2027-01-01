@@ -8,11 +8,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import com.thedonmoose.farra.shizuku.ConnectionState
 import com.thedonmoose.farra.touchpad.TouchpadAction
 import com.thedonmoose.farra.ui.InputMode
 import com.thedonmoose.farra.ui.TouchpadScreen
+import com.thedonmoose.farra.ui.TouchpadTopBarHeight
 import com.thedonmoose.farra.ui.UhidDebugCallbacks
 
 private const val DIMMED_ALPHA = 0.38f
@@ -83,6 +86,8 @@ internal fun OnboardingPreviewScreen(
     LaunchedEffect(drop) { drop.animateTo(0f, tween(DROP_MS, easing = DropEasing)) }
     LaunchedEffect(live) { if (!live) onReleaseAll() }
 
+    val inertAction: (() -> Unit)? = if (live && state.step != OnboardingStep.TRY_IT) ({}) else null
+
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -100,8 +105,8 @@ internal fun OnboardingPreviewScreen(
                 showDebugSheet = false,
                 onShowDebugSheetChange = {},
                 onInputModeChange = onInputModeChange,
-                onOpenSettings = {},
-                onMinimize = {},
+                onOpenSettings = inertAction,
+                onMinimize = inertAction,
                 onQuit = onQuit,
                 onSelectBackendMode = {},
                 onTouchpadAction = onTouchpadAction,
@@ -117,6 +122,9 @@ internal fun OnboardingPreviewScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .systemBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(top = TouchpadTopBarHeight)
                     .semantics { contentDescription = "Preview" }
                     .pointerInput(Unit) {
                         awaitPointerEventScope {

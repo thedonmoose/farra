@@ -80,6 +80,13 @@ class LaunchActivityTest {
     }
 
     @Test
+    fun unreadableSettingsOpenSetupInsteadOfCrashing() {
+        prefs.edit().putString("onboarding_completed", "yes").commit()
+
+        assertEquals(OnboardingActivity::class.java.name, launchedClass())
+    }
+
+    @Test
     fun completedSetupOpensFarra() {
         completeSetup()
 

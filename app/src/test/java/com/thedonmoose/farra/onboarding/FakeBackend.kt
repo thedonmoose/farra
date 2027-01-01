@@ -12,11 +12,15 @@ import com.thedonmoose.farra.shizuku.UhidUiState
 import com.thedonmoose.farra.uhid.HidBackend
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 internal class FakeDevice(
     var directWorks: Boolean = true,
     var shizukuState: ConnectionState = ConnectionState.NotInstalled,
 ) {
+    @Volatile
+    var probeGate: CountDownLatch? = null
     var controllersCreated = 0
     var permissionRequests = 0
 
@@ -28,10 +32,19 @@ internal class FakeDevice(
         controllersCreated++
         return HidBackendController(
             context = context,
-            directBackendFactory = { FakeHidBackend { directWorks } },
+            directBackendFactory = {
+                FakeHidBackend {
+                    probeGate?.await(GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    directWorks
+                }
+            },
             identityProvider = { BackendIdentity(uid = 10155, pid = 999) },
             shizukuFactory = { state, _, _ -> FakeGateway(state) },
         )
+    }
+
+    private companion object {
+        const val GATE_TIMEOUT_SECONDS = 5L
     }
 
     private inner class FakeGateway(private val state: MutableStateFlow<BackendUiState>) : ShizukuGateway {

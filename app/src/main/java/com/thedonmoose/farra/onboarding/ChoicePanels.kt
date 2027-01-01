@@ -112,6 +112,14 @@ internal val RestoreTrigger.description: String
 
 @Composable
 internal fun RestorePanel(selected: RestoreTrigger, loaded: Boolean, onSelect: (RestoreTrigger) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ControlHeader(title = "Minimize & Restore", pair = ShoulderPair.BUMPERS)
+        RestoreOptions(selected, loaded, onSelect)
+    }
+}
+
+@Composable
+private fun RestoreOptions(selected: RestoreTrigger, loaded: Boolean, onSelect: (RestoreTrigger) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()

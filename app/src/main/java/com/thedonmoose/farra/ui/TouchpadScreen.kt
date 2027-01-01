@@ -67,6 +67,8 @@ import com.thedonmoose.farra.uhid.HidDescriptors
 import com.thedonmoose.farra.ui.theme.FarraTheme
 import com.thedonmoose.farra.ui.theme.deckBar
 
+internal val TouchpadTopBarHeight = 46.dp
+
 enum class InputMode {
     PAD,
     KEYS,
@@ -82,8 +84,8 @@ fun TouchpadScreen(
     showDebugSheet: Boolean,
     onShowDebugSheetChange: (Boolean) -> Unit,
     onInputModeChange: (InputMode) -> Unit,
-    onOpenSettings: () -> Unit,
-    onMinimize: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
+    onMinimize: (() -> Unit)?,
     onQuit: () -> Unit,
     onSelectBackendMode: (BackendMode) -> Unit,
     onTouchpadAction: (TouchpadAction) -> Unit,
@@ -140,9 +142,11 @@ fun TouchpadScreen(
             TouchpadTopBar(
                 brandLedColor = brandLedColor,
                 inputMode = inputMode,
-                onMinimize = {
-                    prepareForExit()
-                    onMinimize()
+                onMinimize = onMinimize?.let { minimize ->
+                    {
+                        prepareForExit()
+                        minimize()
+                    }
                 },
                 onQuit = {
                     prepareForExit()
@@ -155,11 +159,13 @@ fun TouchpadScreen(
                         onInputModeChange(nextMode)
                     }
                 },
-                onOpenSettings = {
-                    onShowDebugSheetChange(false)
-                    touchpadHolder.view?.resetInput()
-                    onReleaseAll()
-                    onOpenSettings()
+                onOpenSettings = onOpenSettings?.let { openSettings ->
+                    {
+                        onShowDebugSheetChange(false)
+                        touchpadHolder.view?.resetInput()
+                        onReleaseAll()
+                        openSettings()
+                    }
                 },
             )
             if (inputMode == InputMode.PAD && settings.padLayout != PadLayout.BOTTOM) {
@@ -386,15 +392,15 @@ private fun DebugSheetOverlay(
 private fun TouchpadTopBar(
     brandLedColor: Color,
     inputMode: InputMode,
-    onMinimize: () -> Unit,
+    onMinimize: (() -> Unit)?,
     onQuit: () -> Unit,
     onSelectMode: (InputMode) -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
 ) {
     TopBarLayout(
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .height(TouchpadTopBarHeight)
             .deckBar()
             .padding(start = 14.dp, end = 4.dp),
         start = {
