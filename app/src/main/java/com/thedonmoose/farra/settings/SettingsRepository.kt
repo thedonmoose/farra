@@ -51,5 +51,5 @@ class SettingsRepository(
         next
     }
 
-    fun resetToDefaults(): AppSettings = update { AppSettings() }
+    fun resetToDefaults(): AppSettings = update { it.resetToDefaults() }
 }

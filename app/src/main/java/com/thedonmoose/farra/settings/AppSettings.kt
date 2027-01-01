@@ -16,7 +16,10 @@ data class AppSettings(
     val modifierBehavior: ModifierBehavior = ModifierBehavior.HOLD,
     val longPressDragEnabled: Boolean = true,
     val longPressDragTimeoutMs: Int = DEFAULT_LONG_PRESS_DRAG_TIMEOUT_MS,
+    val onboardingCompleted: Boolean = false,
 ) {
+    fun resetToDefaults(): AppSettings = AppSettings(onboardingCompleted = onboardingCompleted)
+
     fun sanitized(): AppSettings = copy(
         pointerSensitivity = sanitizeFloat(
             value = pointerSensitivity,

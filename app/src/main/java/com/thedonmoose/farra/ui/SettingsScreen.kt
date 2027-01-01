@@ -96,6 +96,7 @@ fun SettingsScreen(
     onSelectRestoreTrigger: (RestoreTrigger) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onResetDefaults: () -> Unit,
+    onRunSetupAgain: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
 
@@ -127,7 +128,7 @@ fun SettingsScreen(
     LaunchedEffect(settings.scrollSpeed) {
         if (!scrollSpeedInteracting) scrollSpeedDraft = settings.scrollSpeed
     }
-    val hasChanges = settings != AppSettings()
+    val hasChanges = settings != settings.resetToDefaults()
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -231,6 +232,7 @@ fun SettingsScreen(
                                 onOpenDebugPanel = onOpenDebugPanel,
                                 onReleaseAllInputs = onReleaseAllInputs,
                                 onDisconnect = onDisconnect,
+                                onRunSetupAgain = onRunSetupAgain,
                             )
                         }
                         if (useTwoColumns) {
@@ -505,14 +507,14 @@ private fun <T> SettingsSelector(
     }
 }
 
-private val PadLayout.label: String
+internal val PadLayout.label: String
     get() = when (this) {
         PadLayout.BOTTOM -> "Bottom"
         PadLayout.SPINE_LEFT -> "Spine L"
         PadLayout.SPINE_RIGHT -> "Spine R"
     }
 
-private val KeyboardLayoutId.label: String
+internal val KeyboardLayoutId.label: String
     get() = when (this) {
         KeyboardLayoutId.THUMB_FIRST_HYBRID -> "Thumb-First"
         KeyboardLayoutId.MECHANICAL_65 -> "65% Mech"
@@ -609,6 +611,7 @@ private fun AdvancedSettingsCard(
     onOpenDebugPanel: () -> Unit,
     onReleaseAllInputs: () -> Unit,
     onDisconnect: () -> Unit,
+    onRunSetupAgain: () -> Unit,
 ) {
     val bringIntoView = remember { BringIntoViewRequester() }
     LaunchedEffect(expanded) {
@@ -666,6 +669,13 @@ private fun AdvancedSettingsCard(
             checked = settings.keypressPreviewEnabled,
             onCheckedChange = onKeypressPreviewEnabledChange,
             enabled = enabled,
+        )
+        DeckDivider()
+        DeckButton(
+            label = "Run Setup Again",
+            onClick = onRunSetupAgain,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
         )
         DeckDivider()
         if (!sessionActionsEnabled) {

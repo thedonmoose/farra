@@ -72,7 +72,7 @@ class HidBackendController internal constructor(
         }
     }
 
-    fun refresh() {
+    fun refresh(onChecked: () -> Unit = {}) {
         synchronized(shizukuOpLock) {
             val action: (() -> Unit)? = synchronized(stateLock) {
                 if (!isStarted.get()) return
@@ -112,6 +112,7 @@ class HidBackendController internal constructor(
                 }
             }
             action?.invoke()
+            uhidBridge.submit(onChecked)
         }
     }
 

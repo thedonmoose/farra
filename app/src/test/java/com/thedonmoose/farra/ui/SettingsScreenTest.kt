@@ -45,6 +45,7 @@ class SettingsScreenTest {
 
     private val opened = mutableListOf<String>()
     private var connected by mutableStateOf(true)
+    private var completed by mutableStateOf(false)
     private var keyboardLayout by mutableStateOf(AppSettings().keyboardLayout)
     private val chosenLayouts = mutableListOf<KeyboardLayoutId>()
 
@@ -53,7 +54,7 @@ class SettingsScreenTest {
         compose.setContent {
             FarraTheme {
                 SettingsScreen(
-                    settings = AppSettings(keyboardLayout = keyboardLayout),
+                    settings = AppSettings(keyboardLayout = keyboardLayout, onboardingCompleted = completed),
                     loaded = true,
                     onBack = {},
                     onPointerSensitivityChange = {},
@@ -80,6 +81,7 @@ class SettingsScreenTest {
                     onSelectRestoreTrigger = {},
                     onOpenNotificationSettings = {},
                     onResetDefaults = {},
+                    onRunSetupAgain = { opened += RUN_SETUP },
                 )
             }
         }
@@ -107,6 +109,25 @@ class SettingsScreenTest {
 
         for (label in SESSION_ACTIONS) compose.onNodeWithText(label).performScrollTo().performClick()
         assertEquals(SESSION_ACTIONS, opened)
+    }
+
+    @Test
+    fun runSetupAgainLivesInAdvancedAndWorksWithoutAConnection() {
+        connected = false
+        toggleAdvanced()
+        assertTrue(topOf("Keypress Preview") < topOf(RUN_SETUP))
+        assertTrue(topOf(RUN_SETUP) < topOf(DEBUG_PANEL))
+
+        compose.onNodeWithText(RUN_SETUP).performScrollTo().performClick()
+        assertEquals(listOf(RUN_SETUP), opened)
+    }
+
+    @Test
+    fun resetStaysDisabledWhenOnlyOnboardingWasCompleted() {
+        compose.onNodeWithText("Reset").assertIsNotEnabled()
+        completed = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Reset").assertIsNotEnabled()
     }
 
     @Test
@@ -169,6 +190,7 @@ class SettingsScreenTest {
         const val DISCONNECT = "Disconnect"
         const val DISCONNECTED_HINT = "Available while connected."
         val SESSION_ACTIONS = listOf(DEBUG_PANEL, RELEASE_ALL, DISCONNECT)
+        const val RUN_SETUP = "Run Setup Again"
         val LAYOUT_LABELS = mapOf(
             KeyboardLayoutId.THUMB_FIRST_HYBRID to "Thumb-First",
             KeyboardLayoutId.MECHANICAL_65 to "65% Mech",
@@ -180,6 +202,7 @@ class SettingsScreenTest {
             "Long-Press Delay",
             "Keep Screen On",
             "Keypress Preview",
+            RUN_SETUP,
             DEBUG_PANEL,
             RELEASE_ALL,
             DISCONNECT,

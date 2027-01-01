@@ -8,6 +8,8 @@ private const val SETTINGS_PREFS_NAME = "farra_settings"
 class SharedPreferencesKeyValueStore(
     private val prefs: SharedPreferences,
 ) : KeyValueStore {
+    override fun contains(key: String): Boolean = prefs.contains(key)
+
     override fun getFloat(key: String, defaultValue: Float): Float =
         prefs.getFloat(key, defaultValue)
 

@@ -13,6 +13,8 @@ interface KeyValueEditor {
 }
 
 interface KeyValueStore {
+    fun contains(key: String): Boolean
+
     fun getFloat(key: String, defaultValue: Float): Float
 
     fun getInt(key: String, defaultValue: Int): Int
@@ -30,7 +32,9 @@ interface SettingsStore {
     fun save(settings: AppSettings)
 }
 
-class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
+class KeyValueSettingsStore(
+    private val store: KeyValueStore,
+) : SettingsStore {
     override fun load(): AppSettings {
         val defaults = AppSettings()
         val backendModeName = store.getString(KEY_BACKEND_MODE, null)
@@ -63,6 +67,7 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             modifierBehavior = modifierBehavior,
             longPressDragEnabled = store.getBoolean(KEY_LONG_PRESS_DRAG_ENABLED, defaults.longPressDragEnabled),
             longPressDragTimeoutMs = store.getInt(KEY_LONG_PRESS_DRAG_TIMEOUT_MS, defaults.longPressDragTimeoutMs),
+            onboardingCompleted = loadOnboardingCompleted(),
         ).sanitized()
     }
 
@@ -82,7 +87,15 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
             putString(KEY_MODIFIER_BEHAVIOR, sanitized.modifierBehavior.name)
             putBoolean(KEY_LONG_PRESS_DRAG_ENABLED, sanitized.longPressDragEnabled)
             putInt(KEY_LONG_PRESS_DRAG_TIMEOUT_MS, sanitized.longPressDragTimeoutMs)
+            putBoolean(KEY_ONBOARDING_COMPLETED, sanitized.onboardingCompleted)
         }
+    }
+
+    private fun loadOnboardingCompleted(): Boolean {
+        if (store.contains(KEY_ONBOARDING_COMPLETED)) return store.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+        val hasSavedSettings = store.contains(KEY_BACKEND_MODE)
+        if (hasSavedSettings) store.edit { putBoolean(KEY_ONBOARDING_COMPLETED, true) }
+        return hasSavedSettings
     }
 
     private fun loadPadLayout(): PadLayout? {
@@ -108,6 +121,7 @@ class KeyValueSettingsStore(private val store: KeyValueStore) : SettingsStore {
         const val KEY_MODIFIER_BEHAVIOR = "modifier_behavior"
         const val KEY_LONG_PRESS_DRAG_ENABLED = "long_press_drag_enabled"
         const val KEY_LONG_PRESS_DRAG_TIMEOUT_MS = "long_press_drag_timeout_ms"
+        const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
 
         const val LEGACY_KEY_PAD_SPINE_SIDE = "pad_spine_side"
         const val LEGACY_PAD_LAYOUT_VERTICAL_SPINE = "VERTICAL_SPINE"

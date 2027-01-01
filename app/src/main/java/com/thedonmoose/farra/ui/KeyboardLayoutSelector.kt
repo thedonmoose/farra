@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thedonmoose.farra.keyboard.CenterSpineGeometry
 import com.thedonmoose.farra.settings.KeyboardLayoutId
+import com.thedonmoose.farra.settings.PadLayout
 import com.thedonmoose.farra.ui.theme.CapTone
 import com.thedonmoose.farra.ui.theme.FarraTheme
 import com.thedonmoose.farra.ui.theme.deckCap
@@ -149,10 +151,33 @@ internal fun layoutSchematic(layout: KeyboardLayoutId): List<SchematicShape> {
     }
 }
 
+internal fun padSchematic(layout: PadLayout): List<SchematicShape> {
+    fun shape(role: SchematicRole, left: Float, top: Float, width: Float, height: Float, radius: Float) =
+        SchematicShape(role, Rect(left, top, left + width, top + height), radius)
+
+    val screen = shape(SchematicRole.SCREEN, 0f, 0f, SCHEMATIC_WIDTH, SCHEMATIC_HEIGHT, 16f)
+    if (layout == PadLayout.BOTTOM) {
+        return listOf(
+            screen,
+            shape(SchematicRole.PAD, 12f, 12f, 514f, 306f, 14f),
+            shape(SchematicRole.KEY, 12f, 334f, 250f, 76f, 12f),
+            shape(SchematicRole.KEY, 276f, 334f, 250f, 76f, 12f),
+        )
+    }
+    val left = layout == PadLayout.SPINE_LEFT
+    val rail = if (left) 12f else 432f
+    return listOf(
+        screen,
+        shape(SchematicRole.PAD, if (left) 122f else 12f, 12f, 404f, 398f, 14f),
+        shape(SchematicRole.KEY, rail, 12f, 94f, 160f, 12f),
+        shape(SchematicRole.MODIFIER, rail, 186f, 94f, 106f, 12f),
+        shape(SchematicRole.KEY, rail, 306f, 94f, 104f, 12f),
+    )
+}
+
 @Composable
-private fun LayoutSchematic(layout: KeyboardLayoutId, selected: Boolean) {
+private fun Schematic(shapes: List<SchematicShape>, selected: Boolean) {
     val colors = FarraTheme.colors
-    val shapes = remember(layout) { layoutSchematic(layout) }
     Canvas(modifier = Modifier.size(width = 61.dp, height = 48.dp)) {
         val scale = size.width / SCHEMATIC_WIDTH
         val line = 1.dp.toPx()
@@ -191,12 +216,38 @@ private fun LayoutSchematic(layout: KeyboardLayoutId, selected: Boolean) {
 internal val KeyboardLayoutId.tileTag: String
     get() = "layout_tile_$name"
 
+internal val PadLayout.tileTag: String
+    get() = "pad_tile_$name"
+
 @Composable
 internal fun KeyboardLayoutSelector(
     selected: KeyboardLayoutId,
     label: (KeyboardLayoutId) -> String,
     enabled: Boolean,
     onSelect: (KeyboardLayoutId) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SchematicSelector(
+        options = KeyboardLayoutId.entries,
+        selected = selected,
+        label = label,
+        tag = { it.tileTag },
+        schematic = ::layoutSchematic,
+        enabled = enabled,
+        onSelect = onSelect,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun <T> SchematicSelector(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    tag: (T) -> String,
+    schematic: (T) -> List<SchematicShape>,
+    enabled: Boolean,
+    onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -208,13 +259,15 @@ internal fun KeyboardLayoutSelector(
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        for (layout in KeyboardLayoutId.entries) {
-            LayoutTile(
-                layout = layout,
-                label = label(layout),
-                selected = layout == selected,
+        for (option in options) {
+            val shapes = remember(option) { schematic(option) }
+            SchematicTile(
+                shapes = shapes,
+                tag = tag(option),
+                label = label(option),
+                selected = option == selected,
                 enabled = enabled,
-                onClick = { onSelect(layout) },
+                onClick = { onSelect(option) },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
@@ -224,13 +277,50 @@ internal fun KeyboardLayoutSelector(
 }
 
 @Composable
-private fun LayoutTile(
-    layout: KeyboardLayoutId,
+private fun SchematicTile(
+    shapes: List<SchematicShape>,
+    tag: String,
     label: String,
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+) {
+    val colors = FarraTheme.colors
+    SelectableTile(
+        selected = selected,
+        enabled = enabled,
+        onClick = onClick,
+        modifier = modifier.testTag(tag),
+    ) {
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Schematic(shapes = shapes, selected = selected)
+            BasicText(
+                text = label,
+                style = FarraTheme.typography.control.copy(
+                    color = if (selected) colors.ink else colors.inkDim,
+                    textAlign = TextAlign.Center,
+                ),
+                modifier = Modifier.padding(horizontal = 4.dp),
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 11.5.sp, stepSize = 0.5.sp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SelectableTile(
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = FarraTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -246,7 +336,6 @@ private fun LayoutTile(
                 role = Role.RadioButton,
                 onClick = onClick,
             )
-            .testTag(layout.tileTag)
             .then(
                 if (selected) {
                     Modifier.deckCap(
@@ -269,24 +358,7 @@ private fun LayoutTile(
             size = 5.dp,
             modifier = Modifier.padding(start = 6.dp, top = 6.dp),
         )
-        Column(
-            modifier = Modifier.align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            LayoutSchematic(layout = layout, selected = selected)
-            BasicText(
-                text = label,
-                style = FarraTheme.typography.control.copy(
-                    color = if (selected) colors.ink else colors.inkDim,
-                    textAlign = TextAlign.Center,
-                ),
-                modifier = Modifier.padding(horizontal = 4.dp),
-                maxLines = 1,
-                softWrap = false,
-                autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 11.5.sp, stepSize = 0.5.sp),
-            )
-        }
+        content()
     }
 }
 

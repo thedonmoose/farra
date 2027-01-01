@@ -20,8 +20,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -43,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +60,7 @@ import com.thedonmoose.farra.ui.theme.deckWell
 internal const val DISABLED_ALPHA = 0.42f
 private val PanelShape = RoundedCornerShape(8.dp)
 private val PanelHorizontalPadding = 12.dp
+private val GlyphSize = 19.dp
 
 internal enum class DeckButtonStyle { DEFAULT, PRIMARY, DANGER }
 
@@ -236,6 +240,7 @@ internal fun DeckButton(
     style: DeckButtonStyle = DeckButtonStyle.DEFAULT,
     enabled: Boolean = true,
     minHeight: Dp = 42.dp,
+    glyph: String? = null,
 ) {
     val colors = FarraTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -265,17 +270,40 @@ internal fun DeckButton(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = FarraTheme.typography.control,
-            color = when (style) {
-                DeckButtonStyle.DEFAULT -> colors.ink
-                DeckButtonStyle.PRIMARY -> colors.onAccent
-                DeckButtonStyle.DANGER -> colors.dangerInk
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val ink = when (style) {
+            DeckButtonStyle.DEFAULT -> colors.ink
+            DeckButtonStyle.PRIMARY -> colors.onAccent
+            DeckButtonStyle.DANGER -> colors.dangerInk
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            if (glyph != null) {
+                GamepadGlyph(label = glyph, ink = ink, modifier = Modifier.clearAndSetSemantics {})
+            }
+            Text(
+                text = label,
+                style = FarraTheme.typography.control,
+                color = ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GamepadGlyph(label: String, ink: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .height(GlyphSize)
+            .widthIn(min = GlyphSize)
+            .border(1.5.dp, ink, CircleShape)
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = label, style = FarraTheme.typography.note, color = ink, maxLines = 1)
     }
 }
 

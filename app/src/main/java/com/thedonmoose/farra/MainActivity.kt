@@ -27,6 +27,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thedonmoose.farra.onboarding.OnboardingActivity
+import com.thedonmoose.farra.onboarding.OnboardingPreviewScreen
+import com.thedonmoose.farra.onboarding.OnboardingSession
 import com.thedonmoose.farra.restore.RestoreCoordinator
 import com.thedonmoose.farra.restore.RestoreSession
 import com.thedonmoose.farra.restore.resolveSecondaryHomeIntent
@@ -54,6 +57,10 @@ class MainActivity : ComponentActivity() {
     private val minimizeHandler = Handler(Looper.getMainLooper())
     private val minimizeFallback = Runnable { revealHomeIfStillResumed() }
     private val quitFromNotification: () -> Unit = { quitApp() }
+    private val quitFromOnboarding: () -> Unit = { quitApp() }
+    private val closeOnboardingPreview: () -> Unit = {
+        if (currentDisplayId != Display.DEFAULT_DISPLAY) finishAndRemoveTask()
+    }
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -74,6 +81,8 @@ class MainActivity : ComponentActivity() {
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
         refreshRestorePermissions()
         RestoreSession.register(quitFromNotification)
+        OnboardingSession.registerQuit(quitFromOnboarding)
+        OnboardingSession.registerClosePreview(closeOnboardingPreview)
         updateNonFocusableFlag(shouldUseNonFocusableWindow(displayId = currentDisplayId))
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
@@ -104,6 +113,8 @@ class MainActivity : ComponentActivity() {
             var inputMode by rememberSaveable { mutableStateOf(InputMode.PAD) }
             var showDebugSheet by rememberSaveable { mutableStateOf(false) }
             var keepDebugSheetAcrossSwitch by remember { mutableStateOf(false) }
+            val onboarding by OnboardingSession.state.collectAsStateWithLifecycle()
+            val preview = onboarding?.takeIf { currentDisplayId != Display.DEFAULT_DISPLAY }
             val connection = uiState.connection
             val clearDebugSheet = {
                 showDebugSheet = false
@@ -127,6 +138,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(preview != null) {
+                if (preview != null) {
+                    showSettings = false
+                    clearDebugSheet()
+                    inputMode = InputMode.PAD
+                }
+            }
+
             val nonFocusable = shouldUseNonFocusableWindow(displayId = currentDisplayId)
 
             DisposableEffect(nonFocusable) {
@@ -147,6 +166,23 @@ class MainActivity : ComponentActivity() {
 
             FarraTheme {
                 when {
+                    preview != null -> {
+                        OnboardingPreviewScreen(
+                            state = preview,
+                            uiState = uiState,
+                            settings = settings,
+                            loaded = settingsLoaded,
+                            capsLockOn = capsLockOn,
+                            onInputModeChange = { mode -> OnboardingSession.update { it.copy(inputMode = mode) } },
+                            onTouchpadAction = viewModel::onTouchpadAction,
+                            onKeyboardAction = viewModel::onKeyboardAction,
+                            onButtonHeld = viewModel::setButtonHeld,
+                            onReleaseAll = viewModel::releaseAll,
+                            onPreviewRestore = { OnboardingSession.update { it.copy(restorePreviewed = true) } },
+                            onQuit = ::quitApp,
+                        )
+                    }
+
                     showSettings -> {
                         SettingsScreen(
                             settings = settings,
@@ -181,6 +217,7 @@ class MainActivity : ComponentActivity() {
                             onSelectRestoreTrigger = ::selectRestoreTrigger,
                             onOpenNotificationSettings = ::openNotificationSettings,
                             onResetDefaults = viewModel::resetSettingsToDefaults,
+                            onRunSetupAgain = ::runSetupAgain,
                         )
                     }
 
@@ -283,6 +320,12 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(intent) }
     }
 
+    private fun runSetupAgain() {
+        showSettings = false
+        viewModel.releaseAll()
+        startOnDisplay(OnboardingActivity.intent(this, rerun = true), Display.DEFAULT_DISPLAY)
+    }
+
     private fun minimizeApp() {
         cancelMinimizeFallback()
         viewModel.releaseAll()
@@ -325,6 +368,7 @@ class MainActivity : ComponentActivity() {
     private fun quitApp() {
         if (isQuitting) return
         isQuitting = true
+        OnboardingSession.requestQuit()
         clearPendingMinimize()
         RestoreCoordinator.dismissAll(this)
         viewModel.quit { finishAndRemoveTask() }
@@ -360,7 +404,14 @@ class MainActivity : ComponentActivity() {
         RestoreCoordinator.dismissAll(this)
     }
 
+    override fun onStart() {
+        super.onStart()
+        refreshCurrentDisplayId()
+        OnboardingSession.previewDisplayId = currentDisplayId
+    }
+
     override fun onStop() {
+        if (!isChangingConfigurations) OnboardingSession.previewDisplayId = null
         cancelMinimizeFallback()
         if (pendingMinimizeRestore && !isFinishing && !isChangingConfigurations) {
             pendingMinimizeRestore = false
@@ -372,6 +423,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         cancelMinimizeFallback()
         RestoreSession.unregister(quitFromNotification)
+        OnboardingSession.unregisterQuit(quitFromOnboarding)
+        OnboardingSession.unregisterClosePreview(closeOnboardingPreview)
         if (isFinishing) RestoreCoordinator.dismissAll(this)
         super.onDestroy()
     }

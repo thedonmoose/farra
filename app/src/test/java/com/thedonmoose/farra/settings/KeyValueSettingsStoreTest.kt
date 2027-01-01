@@ -10,6 +10,8 @@ class KeyValueSettingsStoreTest {
     private class FakeKeyValueStore : KeyValueStore {
         val values = linkedMapOf<String, Any>()
 
+        override fun contains(key: String): Boolean = key in values
+
         override fun getFloat(key: String, defaultValue: Float): Float =
             values[key] as? Float ?: defaultValue
 
